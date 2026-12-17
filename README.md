@@ -6,7 +6,7 @@
 [![CI](https://github.com/preflightrig/cli/actions/workflows/ci.yml/badge.svg)](https://github.com/preflightrig/cli/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111317)](https://github.com/preflightrig/cli/blob/main/LICENSE)
 
-[Leer en español](https://github.com/preflightrig/cli/blob/main/README.es.md)
+> **Language:** English | [Español](https://github.com/preflightrig/cli/blob/main/README.es.md)
 
 An agent works without guessing when the repo gives it four things: written instructions, a spec to aim at, tests to prove the change works, and a linter to catch the rest. `preflightrig check` tells you which of those four your repo has, and how to add the ones it lacks.
 

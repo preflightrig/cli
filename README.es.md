@@ -6,7 +6,7 @@
 [![CI](https://github.com/preflightrig/cli/actions/workflows/ci.yml/badge.svg)](https://github.com/preflightrig/cli/actions/workflows/ci.yml)
 [![Licencia: MIT](https://img.shields.io/badge/license-MIT-111317)](https://github.com/preflightrig/cli/blob/main/LICENSE)
 
-[Read in English](https://github.com/preflightrig/cli/blob/main/README.md)
+> **Idioma:** [English](https://github.com/preflightrig/cli/blob/main/README.md) | Español
 
 Un agente trabaja sin adivinar cuando el repositorio le da cuatro cosas: instrucciones escritas, una spec a la que apuntar, tests que demuestran que el cambio funciona y un linter que atrapa el resto. `preflightrig check` te dice cuáles de esas cuatro tiene tu repositorio y cómo añadir las que faltan.
 
