@@ -33,7 +33,8 @@ export const LINTER_FILES = [
   ".oxlintrc.json",
   "oxlint.config.ts",
 ];
-const NPM_PLACEHOLDER = /no test specified/i;
+// npm init writes: echo "Error: no test specified" && exit 1 (pnpm and yarn copy it).
+const NPM_PLACEHOLDER = /^echo\s+["']?Error: no test specified["']?\s*&&\s*exit 1$/i;
 
 function stat(root, rel) {
   try {
@@ -120,7 +121,7 @@ export function checkTests(root) {
   if (typeof script !== "string" || script.trim() === "") {
     return fail('Add a "test" script to package.json so an agent can run the tests with `npm test`.');
   }
-  if (NPM_PLACEHOLDER.test(script)) {
+  if (NPM_PLACEHOLDER.test(script.trim())) {
     return fail('The "test" script is the npm init placeholder. Replace it with a real test runner, e.g. "node --test".');
   }
   return pass(`package.json "test": ${script}`);

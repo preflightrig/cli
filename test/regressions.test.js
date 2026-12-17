@@ -100,3 +100,15 @@ describe("F7: the Markdown extension is matched in any case", () => {
       assert.equal(checkSpecs(root).ok, false);
     }));
 });
+
+describe("F8: only npm's placeholder counts as a placeholder", () => {
+  test("a real runner whose comment mentions the phrase passes", () =>
+    withRepo({ "package.json": { scripts: { test: "vitest # no test specified yet for e2e" } } }, (root) => {
+      assert.equal(checkTests(root).ok, true);
+    }));
+
+  test("the placeholder with single quotes still fails", () =>
+    withRepo({ "package.json": { scripts: { test: "echo 'Error: no test specified' && exit 1" } } }, (root) => {
+      assert.equal(checkTests(root).ok, false);
+    }));
+});
