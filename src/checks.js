@@ -55,22 +55,23 @@ function readText(root, rel) {
 /**
  * True if some file under a folder (recursively) has a name that `accept`
  * returns true for. Folders that cannot be read are skipped, not fatal.
+ * Symlinked folders are not entered, so the walk never leaves the repo and
+ * cannot loop; a symlinked file still counts.
  */
 function someFileIn(root, rel, accept = () => true) {
   if (!stat(root, rel)?.isDirectory()) return false;
   const pending = [path.join(root, rel)];
   while (pending.length > 0) {
     const dir = pending.pop();
-    let names;
+    let entries;
     try {
-      names = fs.readdirSync(dir);
+      entries = fs.readdirSync(dir, { withFileTypes: true });
     } catch {
       continue;
     }
-    for (const name of names) {
-      const entry = stat(dir, name);
-      if (entry?.isDirectory()) pending.push(path.join(dir, name));
-      else if (entry?.isFile() && accept(name)) return true;
+    for (const entry of entries) {
+      if (entry.isDirectory()) pending.push(path.join(dir, entry.name));
+      else if (accept(entry.name) && (entry.isFile() || stat(dir, entry.name)?.isFile())) return true;
     }
   }
   return false;

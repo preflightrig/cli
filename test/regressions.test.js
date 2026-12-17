@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { checkAgentInstructions, checkSpecs } from "../src/checks.js";
-import { makeRepo, removeRepo, skipAsRoot } from "./helpers.js";
+import { link, makeRepo, removeRepo, skipAsRoot } from "./helpers.js";
 
 function withRepo(files, fn) {
   const root = makeRepo(files);
@@ -43,5 +43,23 @@ describe("F2: an unreadable instruction file does not crash", () => {
     withRepo({ "AGENTS.md": "# Rules\n", "CLAUDE.md": "# Rules\n" }, (root) => {
       fs.chmodSync(path.join(root, "AGENTS.md"), 0o000);
       assert.equal(checkAgentInstructions(root).found, "CLAUDE.md");
+    }));
+});
+
+describe("F3: the specs walk stays inside the analysed folder", () => {
+  test("does not follow a symlinked folder that points outside", () => {
+    const outside = makeRepo({ "elsewhere.md": "# Not this repo\n" });
+    try {
+      withRepo({ "specs/linked": link(outside) }, (root) => {
+        assert.equal(checkSpecs(root).ok, false);
+      });
+    } finally {
+      removeRepo(outside);
+    }
+  });
+
+  test("a symlink loop ends", () =>
+    withRepo({ "specs/up": link("..") }, (root) => {
+      assert.equal(checkSpecs(root).ok, false);
     }));
 });
