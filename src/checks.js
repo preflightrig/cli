@@ -106,7 +106,7 @@ export function checkAgentInstructions(root) {
 }
 
 export function checkSpecs(root) {
-  const dir = SPEC_DIRS.find((d) => someFileIn(root, d, (f) => f.endsWith(".md")));
+  const dir = SPEC_DIRS.find((d) => someFileIn(root, d, (f) => f.toLowerCase().endsWith(".md")));
   if (dir) return pass(`${dir}/`);
   return fail(
     "Add specs/<change>.md before coding: success criteria the agent can test, and what is out of scope.",

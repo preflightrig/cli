@@ -88,3 +88,15 @@ describe("F6: oxlint.config.ts counts as a linter config", () => {
       assert.deepEqual(checkLinter(root).found, "oxlint.config.ts");
     }));
 });
+
+describe("F7: the Markdown extension is matched in any case", () => {
+  test("specs/README.MD counts", () =>
+    withRepo({ "specs/README.MD": "# Specs\n" }, (root) => {
+      assert.equal(checkSpecs(root).ok, true);
+    }));
+
+  test("specs/login.spec.ts still does not", () =>
+    withRepo({ "specs/login.spec.ts": "it()\n" }, (root) => {
+      assert.equal(checkSpecs(root).ok, false);
+    }));
+});
