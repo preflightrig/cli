@@ -1,6 +1,6 @@
 {
   "name": "preflightrig",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Checks whether a repository is ready for AI coding agents: instructions, specs, tests and a linter.",
   "type": "module",
   "bin": {
