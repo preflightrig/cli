@@ -7,8 +7,13 @@ const LINK = Symbol("link");
 /** Value for makeRepo: creates a symlink to `target` instead of a file. */
 export const link = (target) => ({ [LINK]: target });
 
-/** File permissions do not stop root, so permission tests skip under root. */
-export const skipAsRoot = process.getuid?.() === 0 && "root ignores file permissions";
+/**
+ * chmod 000 cannot make a file unreadable for root, or at all on Windows
+ * (there it only toggles the read-only flag), so permission tests skip there.
+ */
+export const skipAsRoot =
+  (process.platform === "win32" && "Windows has no POSIX read permission") ||
+  (process.getuid?.() === 0 && "root ignores file permissions");
 
 /**
  * Creates a throwaway repo in the OS temp dir.
