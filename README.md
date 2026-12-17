@@ -75,13 +75,46 @@ Requires Node 22 or later. Colour is used only on a terminal, and never when `NO
 | `2` | Usage error: unknown command or option, or the path is not a directory or cannot be read |
 | `3` | Internal error: preflightrig itself failed. Please report it |
 
-So it works as a CI gate as is:
+So it works as a CI gate as is. Copy this file to `.github/workflows/preflightrig.yml`:
 
 ```yaml
-- run: npx preflightrig@0.2 check
+name: preflightrig
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Fails the job if a check is missing. Add --strict to require every check verified.
+      - run: npx --yes preflightrig@0.2 check
 ```
 
-To report without failing the build: `npx preflightrig check || true`.
+It needs no token and no secrets: preflightrig only reads the checked-out files. To report without failing the build, end the line with `|| true`.
+
+## Fix it with your agent
+
+preflightrig tells your agent exactly what is missing, with the file and line. Paste this into Claude Code, Codex, Cursor or Copilot:
+
+```text
+Run `npx preflightrig check` and fix what it reports. For each check that is not
+verified, edit AGENTS.md (or create it) so it names our real spec folder, test
+command and lint command, in backticks. Fix or remove paths it says do not exist.
+Do not invent folders or scripts: if something is missing, tell me instead of
+creating it. Run the check again until nothing is missing, then show me the diff.
+```
+
+The last two rules matter: the goal is instructions that are true, not a green result.
 
 ## What comes next
 

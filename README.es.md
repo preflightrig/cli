@@ -77,13 +77,46 @@ Necesita Node 22 o posterior. Solo usa color en una terminal, y nunca si está d
 | `2` | Error de uso: comando u opción desconocidos, o la ruta no es una carpeta o no se puede leer |
 | `3` | Error interno: ha fallado el propio preflightrig. Avísanos, por favor |
 
-Así que sirve tal cual como control en la integración continua:
+Así que sirve tal cual como control en la integración continua. Copia este archivo en `.github/workflows/preflightrig.yml`:
 
 ```yaml
-- run: npx preflightrig@0.2 check
+name: preflightrig
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Fails the job if a check is missing. Add --strict to require every check verified.
+      - run: npx --yes preflightrig@0.2 check
 ```
 
-Para informar sin romper la build: `npx preflightrig check || true`.
+No necesita token ni secretos: preflightrig solo lee los archivos descargados. Para informar sin romper la build, termina la línea con `|| true`.
+
+## Arréglalo con tu agente
+
+preflightrig le dice a tu agente exactamente qué falta, con archivo y línea. Pega esto en Claude Code, Codex, Cursor o Copilot:
+
+```text
+Ejecuta `npx preflightrig check` y arregla lo que señale. Para cada comprobación que
+no salga verificada, edita AGENTS.md (o créalo) para que nombre nuestra carpeta real
+de specs, el comando de tests y el de lint, entre comillas invertidas. Corrige o quita
+las rutas que dice que no existen. No inventes carpetas ni scripts: si falta algo,
+dímelo en vez de crearlo. Vuelve a ejecutarlo hasta que no falte nada y enséñame el diff.
+```
+
+Las dos últimas reglas importan: el objetivo son instrucciones que digan la verdad, no un resultado en verde.
 
 ## Qué viene después
 
