@@ -81,3 +81,10 @@ describe("F5: an unreadable package.json is not called invalid JSON", () => {
       assert.match(r.hint, /package\.json cannot be read/);
     }));
 });
+
+describe("F6: oxlint.config.ts counts as a linter config", () => {
+  test("as used by vitejs/vite", () =>
+    withRepo({ "oxlint.config.ts": "export default {};\n" }, (root) => {
+      assert.deepEqual(checkLinter(root).found, "oxlint.config.ts");
+    }));
+});

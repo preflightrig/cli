@@ -31,6 +31,7 @@ export const LINTER_FILES = [
   "biome.json",
   "biome.jsonc",
   ".oxlintrc.json",
+  "oxlint.config.ts",
 ];
 const NPM_PLACEHOLDER = /no test specified/i;
 
