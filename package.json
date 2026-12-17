@@ -1,0 +1,45 @@
+{
+  "name": "preflightrig",
+  "version": "0.1.0",
+  "description": "Checks whether a repository is ready for AI coding agents: instructions, specs, tests and a linter.",
+  "type": "module",
+  "bin": {
+    "preflightrig": "bin/preflightrig.js"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "lint": "eslint .",
+    "check:self": "node bin/preflightrig.js check ."
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "ai",
+    "agents",
+    "agents-md",
+    "specs",
+    "cli",
+    "devtools",
+    "ci"
+  ],
+  "author": "Gala Calero (https://galacalero.com)",
+  "license": "MIT",
+  "homepage": "https://galacalero.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/preflightrig/preflightrig.git"
+  },
+  "bugs": {
+    "url": "https://github.com/preflightrig/preflightrig/issues"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0"
+  }
+}

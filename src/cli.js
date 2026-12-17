@@ -1,0 +1,74 @@
+// Argument parsing and dispatch. `run` returns the exit code instead of
+// calling process.exit, so it can be tested in-process.
+import fs from "node:fs";
+import path from "node:path";
+import { runChecks } from "./checks.js";
+import { toReport, formatJson, formatText } from "./report.js";
+
+export const EXIT = { OK: 0, MISSING: 1, USAGE: 2 };
+
+export const VERSION = JSON.parse(
+  fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+).version;
+
+const HELP = `preflightrig v${VERSION}
+Checks whether a repository is ready for AI coding agents.
+
+Usage:
+  npx preflightrig check [dir]    Check dir (default: current directory)
+  npx preflightrig check --json   Print the result as JSON
+  npx preflightrig --version
+  npx preflightrig --help
+
+Exit codes: 0 all checks pass · 1 something is missing · 2 usage error.
+Read-only: never writes to the repo, never uses the network.
+`;
+
+/**
+ * @param {string[]} args argv without node and script
+ * @param {{cwd: string, env: Record<string,string|undefined>, isTTY: boolean,
+ *          stdout: (s: string) => void, stderr: (s: string) => void}} io
+ */
+export function run(args, io) {
+  if (args.length === 0 || args.includes("-h") || args.includes("--help")) {
+    io.stdout(HELP);
+    return EXIT.OK;
+  }
+  if (args.includes("-v") || args.includes("--version")) {
+    io.stdout(`${VERSION}\n`);
+    return EXIT.OK;
+  }
+
+  const [command, ...rest] = args;
+  if (command !== "check") {
+    io.stderr(`Unknown command "${command}". Run: npx preflightrig check\n`);
+    return EXIT.USAGE;
+  }
+
+  const options = rest.filter((a) => a.startsWith("-"));
+  const unknown = options.find((o) => o !== "--json");
+  if (unknown) {
+    io.stderr(`Unknown option "${unknown}". Run: npx preflightrig --help\n`);
+    return EXIT.USAGE;
+  }
+  const dirs = rest.filter((a) => !a.startsWith("-"));
+  if (dirs.length > 1) {
+    io.stderr("Pass one directory at most.\n");
+    return EXIT.USAGE;
+  }
+
+  const root = path.resolve(io.cwd, dirs[0] ?? ".");
+  if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) {
+    io.stderr(`Not a directory: ${root}\n`);
+    return EXIT.USAGE;
+  }
+
+  const report = toReport({ version: VERSION, root, checks: runChecks(root) });
+  if (options.includes("--json")) {
+    io.stdout(formatJson(report));
+  } else {
+    const color = io.isTTY && !io.env.NO_COLOR;
+    io.stdout(formatText(report, { color }));
+  }
+  return report.passed === report.total ? EXIT.OK : EXIT.MISSING;
+}

@@ -1,0 +1,117 @@
+// The four checks of `preflightrig check`. Each one is a pure function:
+// it reads files under `root`, never writes, and returns { ok, found, hint }.
+// `found` says what made it pass; `hint` says how to fix it when it fails.
+import fs from "node:fs";
+import path from "node:path";
+
+export const AGENT_INSTRUCTION_FILES = [
+  "AGENTS.md",
+  "CLAUDE.md",
+  "GEMINI.md",
+  ".github/copilot-instructions.md",
+  ".cursorrules",
+  ".windsurfrules",
+  ".clinerules",
+];
+export const AGENT_INSTRUCTION_DIRS = [".cursor/rules"];
+export const SPEC_DIRS = ["specs", "docs/specs"];
+export const LINTER_FILES = [
+  "eslint.config.js",
+  "eslint.config.mjs",
+  "eslint.config.cjs",
+  "eslint.config.ts",
+  "eslint.config.mts",
+  "eslint.config.cts",
+  ".eslintrc",
+  ".eslintrc.js",
+  ".eslintrc.cjs",
+  ".eslintrc.json",
+  ".eslintrc.yaml",
+  ".eslintrc.yml",
+  "biome.json",
+  "biome.jsonc",
+  ".oxlintrc.json",
+];
+const NPM_PLACEHOLDER = /no test specified/i;
+
+function stat(root, rel) {
+  try {
+    return fs.statSync(path.join(root, rel));
+  } catch {
+    return null;
+  }
+}
+
+function hasContent(root, rel) {
+  if (!stat(root, rel)?.isFile()) return false;
+  return fs.readFileSync(path.join(root, rel), "utf8").trim().length > 0;
+}
+
+/** Files (recursively) under a folder, or [] if it is not a folder. */
+function filesIn(root, rel) {
+  if (!stat(root, rel)?.isDirectory()) return [];
+  return fs
+    .readdirSync(path.join(root, rel), { recursive: true })
+    .filter((f) => stat(root, path.join(rel, f))?.isFile());
+}
+
+function readPackageJson(root) {
+  if (!stat(root, "package.json")?.isFile()) return { pkg: null, error: null };
+  try {
+    return { pkg: JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")), error: null };
+  } catch {
+    return { pkg: null, error: "package.json is not valid JSON." };
+  }
+}
+
+const pass = (found) => ({ ok: true, found, hint: null });
+const fail = (hint) => ({ ok: false, found: null, hint });
+
+export function checkAgentInstructions(root) {
+  const file = AGENT_INSTRUCTION_FILES.find((f) => hasContent(root, f));
+  if (file) return pass(file);
+  const dir = AGENT_INSTRUCTION_DIRS.find((d) => filesIn(root, d).length > 0);
+  if (dir) return pass(`${dir}/`);
+  return fail(
+    "Add an AGENTS.md at the root: what the project is, the commands to build and test, and what not to touch.",
+  );
+}
+
+export function checkSpecs(root) {
+  const dir = SPEC_DIRS.find((d) => filesIn(root, d).some((f) => f.endsWith(".md")));
+  if (dir) return pass(`${dir}/`);
+  return fail(
+    "Add specs/<change>.md before coding: success criteria the agent can test, and what is out of scope.",
+  );
+}
+
+export function checkTests(root) {
+  const { pkg, error } = readPackageJson(root);
+  if (error) return fail(`${error} Fix it so the test script can be read.`);
+  const script = pkg?.scripts?.test;
+  if (typeof script !== "string" || script.trim() === "") {
+    return fail('Add a "test" script to package.json so an agent can run the tests with `npm test`.');
+  }
+  if (NPM_PLACEHOLDER.test(script)) {
+    return fail('The "test" script is the npm init placeholder. Replace it with a real test runner, e.g. "node --test".');
+  }
+  return pass(`package.json "test": ${script}`);
+}
+
+export function checkLinter(root) {
+  const file = LINTER_FILES.find((f) => stat(root, f)?.isFile());
+  if (file) return pass(file);
+  if (readPackageJson(root).pkg?.eslintConfig) return pass('package.json "eslintConfig"');
+  return fail("Add a linter config (ESLint, Biome or Oxlint) so the agent gets the same feedback you do.");
+}
+
+export const CHECKS = [
+  { id: "agent-instructions", title: "Agent instructions", run: checkAgentInstructions },
+  { id: "specs", title: "Specs", run: checkSpecs },
+  { id: "tests", title: "Tests", run: checkTests },
+  { id: "linter", title: "Linter", run: checkLinter },
+];
+
+export function runChecks(root) {
+  return CHECKS.map(({ id, title, run }) => ({ id, title, ...run(root) }));
+}
