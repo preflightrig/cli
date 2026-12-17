@@ -62,6 +62,12 @@ export function run(args, io) {
     io.stderr(`Not a directory: ${root}\n`);
     return EXIT.USAGE;
   }
+  try {
+    fs.readdirSync(root);
+  } catch (err) {
+    io.stderr(`Cannot read directory: ${root} (${err.code ?? err.message})\n`);
+    return EXIT.USAGE;
+  }
 
   const report = toReport({ version: VERSION, root, checks: runChecks(root) });
   if (options.includes("--json")) {

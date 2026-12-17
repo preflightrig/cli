@@ -47,7 +47,7 @@ Requires Node 22 or later. Colour is used only on a terminal, and never when `NO
 | --- | --- |
 | `0` | All four checks pass |
 | `1` | At least one is missing |
-| `2` | Usage error: unknown command or option, or the path is not a directory |
+| `2` | Usage error: unknown command or option, or the path is not a directory or cannot be read |
 
 So it works as a CI gate as is:
 

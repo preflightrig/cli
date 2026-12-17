@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { checkAgentInstructions, checkLinter, checkSpecs, checkTests } from "../src/checks.js";
-import { link, makeRepo, removeRepo, skipAsRoot } from "./helpers.js";
+import { run } from "../src/cli.js";
+import { fixtures, link, makeRepo, removeRepo, skipAsRoot } from "./helpers.js";
 
 function withRepo(files, fn) {
   const root = makeRepo(files);
@@ -110,5 +111,24 @@ describe("F8: only npm's placeholder counts as a placeholder", () => {
   test("the placeholder with single quotes still fails", () =>
     withRepo({ "package.json": { scripts: { test: "echo 'Error: no test specified' && exit 1" } } }, (root) => {
       assert.equal(checkTests(root).ok, false);
+    }));
+});
+
+describe("F9: a target folder that cannot be read is a usage error", () => {
+  test("exit 2 with a message on stderr, not a silent 0/4", { skip: skipAsRoot }, () =>
+    withRepo(fixtures.complete, (root) => {
+      fs.chmodSync(root, 0o000);
+      let out = "";
+      let err = "";
+      const code = run(["check", root, "--json"], {
+        cwd: root,
+        env: {},
+        isTTY: false,
+        stdout: (s) => (out += s),
+        stderr: (s) => (err += s),
+      });
+      assert.equal(code, 2);
+      assert.equal(out, "");
+      assert.match(err, /Cannot read directory/);
     }));
 });
