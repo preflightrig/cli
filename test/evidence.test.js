@@ -60,7 +60,7 @@ describe("extractDeclarations", () => {
 
   test("ignores URLs, absolute paths, globs, placeholders and parent paths", () => {
     const d = extractDeclarations(
-      file("`https://x.dev/a` `/api/users` `src/**/*.ts` `src/<name>.ts` `$HOME/x` `../other/x` `{a,b}/c`\n"),
+      file("`https://x.dev/a` `/api/users` `src/**/*.ts` `src/<name>.ts` `$HOME/x` `../other/x` `{a,b}/c` `app/src/.../ui` `app/…/x`\n"),
     );
     assert.deepEqual(d.paths, []);
   });

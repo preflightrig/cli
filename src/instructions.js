@@ -39,7 +39,8 @@ export function asPath(raw) {
   s = s.replace(/\/+$/, "");
   if (!s || s.includes("://") || s.startsWith("mailto:")) return null;
   if (/^[/~@\-.]/.test(s) && !/^\.[\w-]/.test(s)) return null;
-  if (BAD_PATH_CHARS.test(s) || s.split("/").includes("..")) return null;
+  // ".." leaves the repo; "..." and "…" mean "and so on", not a folder.
+  if (BAD_PATH_CHARS.test(s) || s.split("/").some((seg) => seg === ".." || seg === "..." || seg === "…")) return null;
   if (!isDir && !s.includes("/") && !FILE_EXT.test(s)) return null;
   if (!insideRepo(s)) return null;
   return s;
