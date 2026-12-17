@@ -1,22 +1,20 @@
 # preflightrig
 
-AI agents can already write the code. What they lack is the environment: written instructions, a spec to aim at, tests to prove it works, a linter to catch the rest. `preflightrig check` tells you which of those four your repo has.
+**AI already writes code on its own. It just needs the right environment.**
+
+[![npm](https://img.shields.io/npm/v/preflightrig?color=2563EB&label=npm)](https://www.npmjs.com/package/preflightrig)
+[![CI](https://github.com/preflightrig/cli/actions/workflows/ci.yml/badge.svg)](https://github.com/preflightrig/cli/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-111317)](https://github.com/preflightrig/cli/blob/main/LICENSE)
+
+[Leer en español](https://github.com/preflightrig/cli/blob/main/README.es.md)
+
+An agent works without guessing when the repo gives it four things: written instructions, a spec to aim at, tests to prove the change works, and a linter to catch the rest. `preflightrig check` tells you which of those four your repo has, and how to add the ones it lacks.
 
 ```bash
 npx preflightrig check
 ```
 
-```
-preflightrig check v0.1.0 · /home/me/my-app
-
-  ✓ Agent instructions  AGENTS.md
-  ✗ Specs               missing
-    → Add specs/<change>.md before coding: success criteria the agent can test, and what is out of scope.
-  ✓ Tests               package.json "test": vitest run
-  ✓ Linter              eslint.config.js
-
-3/4 checks passed
-```
+![preflightrig check on a repo with instructions, tests and a linter but no specs: 3/4 checks passed, with a hint to add specs/<change>.md](https://raw.githubusercontent.com/preflightrig/cli/main/docs/check-output.png)
 
 ## What it checks
 
@@ -54,14 +52,14 @@ Requires Node 22 or later. Colour is used only on a terminal, and never when `NO
 So it works as a CI gate as is:
 
 ```yaml
-- run: npx preflightrig@0.1.0 check
+- run: npx preflightrig@0.1 check
 ```
 
 To report without failing the build: `npx preflightrig check || true`.
 
 ## What comes next
 
-v0.1.0 checks that the pieces exist, not how good they are. Planned:
+v0.1 checks that the pieces exist, not how good they are. Planned, in the same package ([roadmap](https://github.com/preflightrig/cli/blob/main/ROADMAP.md)):
 
 - `preflightrig lint-spec`: checks that a spec has testable success criteria, an out-of-scope section and owned decisions.
 - Maturity levels instead of a flat count.
@@ -71,8 +69,8 @@ v0.1.0 checks that the pieces exist, not how good they are. Planned:
 
 ## How this repo is built
 
-With the method it checks for: [`AGENTS.md`](AGENTS.md), a spec per change in [`specs/`](specs/), tests written before the code, ESLint, and CI that runs `preflightrig check` on this repo. It scores 4/4.
+With the method it checks for: [`AGENTS.md`](https://github.com/preflightrig/cli/blob/main/AGENTS.md), a spec per change in [`specs/`](https://github.com/preflightrig/cli/tree/main/specs), decisions in [`decisions/`](https://github.com/preflightrig/cli/tree/main/decisions), tests written before the code, ESLint, and CI that runs `preflightrig check` on this repo. It scores 4/4.
 
 ---
 
-By [Gala Calero](https://galacalero.com). MIT licence.
+Built by [Gala Calero](https://galacalero.com) · [YouTube](https://www.youtube.com/@galacalero) · MIT licence
