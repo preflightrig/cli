@@ -124,6 +124,14 @@ export function checkTests(root) {
   }
   const script = pkg?.scripts?.test;
   if (typeof script !== "string" || script.trim() === "") {
+    const partial = Object.keys(pkg?.scripts ?? {}).filter((name) => name.startsWith("test:"));
+    if (partial.length > 0) {
+      const shown = partial.slice(0, 3).join(", ");
+      const more = partial.length > 3 ? ` and ${partial.length - 3} more` : "";
+      return fail(
+        `You have ${shown}${more}, but no "test" script. Add a "test" script that runs them, so an agent can run \`npm test\`.`,
+      );
+    }
     return fail('Add a "test" script to package.json so an agent can run the tests with `npm test`.');
   }
   if (NPM_PLACEHOLDER.test(script.trim())) {

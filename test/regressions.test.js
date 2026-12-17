@@ -142,3 +142,25 @@ describe("F10: without package.json the tests hint says what v0.1 covers", () =>
       assert.doesNotMatch(r.hint, /Add a "test" script/);
     }));
 });
+
+describe("F11: test:* scripts without a test script are named in the hint", () => {
+  test("as in TheFittClub: test:unit, test:e2e and no test", () =>
+    withRepo(
+      { "package.json": { scripts: { "test:unit": "vitest", "test:e2e": "playwright test", lint: "eslint ." } } },
+      (root) => {
+        const r = checkTests(root);
+        assert.equal(r.ok, false);
+        assert.match(r.hint, /test:unit, test:e2e/);
+        assert.match(r.hint, /"test" script that runs them/);
+        assert.doesNotMatch(r.hint, /lint/);
+      },
+    ));
+
+  test("a long list is shortened", () =>
+    withRepo(
+      { "package.json": { scripts: Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`test:p${n}`, "x"])) } },
+      (root) => {
+        assert.match(checkTests(root).hint, /test:p1, test:p2, test:p3 and 3 more/);
+      },
+    ));
+});

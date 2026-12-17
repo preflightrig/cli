@@ -21,6 +21,7 @@ hint on how to add it.
 - [ ] **Linter** passes when an ESLint, Biome or Oxlint config exists (file list in `src/checks.js`), or `package.json` has an `eslintConfig` key.
 - [ ] Every failed check prints what is missing and a one-line hint.
 - [ ] Without a `package.json`, the Tests hint says this version only detects JavaScript/TypeScript tests and that other languages come next, instead of asking for a `package.json`.
+- [ ] When `package.json` has `test:*` scripts but no `test`, the Tests check still fails and the hint names them (at most three, then "and N more") and asks for a `test` script that runs them.
 - [ ] The output ends with the summary `N/4 checks passed` and the link `https://galacalero.com`.
 - [ ] `--json` prints one JSON object: `version`, `root`, `passed`, `total`, `checks[]` (`id`, `title`, `ok`, `found`, `hint`).
 - [ ] Colour is used only when stdout is a TTY and `NO_COLOR` is unset or empty. Without colour, the output carries the same information.
