@@ -182,15 +182,19 @@ Severity order: crash > false positive > false negative > wrong exit code > conf
 - **D11 After F3**, a symlinked folder under `specs/` does not count even if it points inside the repo. Safer; can be relaxed to "follow if the target stays under the root".
 - **D12 Exit code for internal errors** (R2): a distinct code (e.g. 3) would let CI tell "the tool broke" from "the repo is missing something".
 
-## TheFittClub 0/4
+## TheFittClub
 
-Not reproducible here (no access). From these runs, a clean 0/4 with exit 1 happens when the tool is pointed at a folder that is not the repo root (D3), at a folder it cannot read (F9, now exit 2), or at a non-JS repo without instructions. To check:
+The earlier 0/4 came from running the tool on `/Users/gala/TheFittClub`, a notes folder, not the repo. On the real repo (`/Users/gala/code/thefittclub`, run by Gala on macOS, `git status` unchanged) it scores 2/4: instructions ✓ (`AGENTS.md`), linter ✓ (`eslint.config.mjs`), specs ✗ (no `specs/`, correct), tests ✗. The tests result is correct per spec: there are 13 `test:*` scripts (`test:unit`, `test:e2e`, `test:components`…) and no `test`, so an agent cannot run `npm test`. The hint, "Add a test script", read as if the repo had no tests. Fixed as F11.
 
-```bash
-cd <path-you-ran-it-on> && git rev-parse --show-toplevel && npx preflightrig@0.1.1 check --json | jq -r '.root, (.checks[] | "\(.id) \(.ok) \(.found)")'
-```
+## Follow-up for 0.1.2 (hint text and exit codes only, what passes is unchanged)
 
-If `.root` differs from `--show-toplevel`, it is D3.
+Decided by Gala after the first pass. Each has a failing test first, then the change, and a line in the spec.
+
+- **F10 · D1** Without `package.json`, the Tests hint says this version only detects JavaScript/TypeScript tests and that pytest, go test and cargo test come next.
+- **F11** With `test:*` scripts and no `test`, the hint names up to three of them ("and N more") and asks for a `test` script that runs them.
+- **F12 · D12/R2** Internal errors exit 3 with a one-line message and the issues link on stderr, instead of exit 1 and a stack trace. Documented in `--help`, the spec and both READMEs.
+
+Left for 0.2 because they change what passes: D2 monorepos, D3 subfolders, D4 trivial test scripts, D1 detection for other languages, D7 lowercase `agents.md`.
 
 ## Platforms
 
