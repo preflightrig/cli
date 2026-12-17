@@ -71,3 +71,13 @@ describe("F4: a package.json that starts with a BOM is read", () => {
       assert.equal(checkLinter(root).ok, true);
     }));
 });
+
+describe("F5: an unreadable package.json is not called invalid JSON", () => {
+  test("the hint says it cannot be read", { skip: skipAsRoot }, () =>
+    withRepo({ "package.json": { scripts: { test: "node --test" } } }, (root) => {
+      fs.chmodSync(path.join(root, "package.json"), 0o000);
+      const r = checkTests(root);
+      assert.equal(r.ok, false);
+      assert.match(r.hint, /package\.json cannot be read/);
+    }));
+});

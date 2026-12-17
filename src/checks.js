@@ -78,8 +78,8 @@ function someFileIn(root, rel, accept = () => true) {
 }
 
 function readPackageJson(root) {
-  const { text } = readText(root, "package.json");
-  if (text === null) return { pkg: null, error: null };
+  const { text, error } = readText(root, "package.json");
+  if (text === null) return { pkg: null, error };
   try {
     // npm accepts a leading byte order mark, so this check does too.
     return { pkg: JSON.parse(text.replace(/^\uFEFF/, "")), error: null };
