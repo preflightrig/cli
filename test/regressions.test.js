@@ -164,3 +164,21 @@ describe("F11: test:* scripts without a test script are named in the hint", () =
       },
     ));
 });
+
+describe("F12: an internal error exits 3, not 1", () => {
+  test("a failure while running is reported on stderr with exit 3", () =>
+    withRepo(fixtures.complete, (root) => {
+      let err = "";
+      const code = run(["check", root], {
+        cwd: root,
+        env: {},
+        isTTY: false,
+        stdout: () => {
+          throw new Error("disk on fire");
+        },
+        stderr: (s) => (err += s),
+      });
+      assert.equal(code, 3);
+      assert.match(err, /internal error: disk on fire/);
+    }));
+});

@@ -50,6 +50,7 @@ Necesita Node 22 o posterior. Solo usa color en una terminal, y nunca si está d
 | `0` | Pasan las cuatro comprobaciones |
 | `1` | Falta al menos una |
 | `2` | Error de uso: comando u opción desconocidos, o la ruta no es una carpeta o no se puede leer |
+| `3` | Error interno: ha fallado el propio preflightrig. Repórtalo, por favor |
 
 Así que sirve tal cual como control en la integración continua:
 

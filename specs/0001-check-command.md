@@ -25,7 +25,7 @@ hint on how to add it.
 - [ ] The output ends with the summary `N/4 checks passed` and the link `https://galacalero.com`.
 - [ ] `--json` prints one JSON object: `version`, `root`, `passed`, `total`, `checks[]` (`id`, `title`, `ok`, `found`, `hint`).
 - [ ] Colour is used only when stdout is a TTY and `NO_COLOR` is unset or empty. Without colour, the output carries the same information.
-- [ ] Exit codes: `0` all four pass, `1` at least one is missing, `2` usage error (unknown command or option, path is not a directory or cannot be read).
+- [ ] Exit codes: `0` all four pass, `1` at least one is missing, `2` usage error (unknown command or option, path is not a directory or cannot be read), `3` internal error (the tool failed; message on stderr, never `1`).
 - [ ] The tool's own repository scores 4/4, and CI runs that self-check.
 
 ## Out of scope (next versions)

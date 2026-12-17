@@ -5,7 +5,7 @@ import path from "node:path";
 import { runChecks } from "./checks.js";
 import { toReport, formatJson, formatText } from "./report.js";
 
-export const EXIT = { OK: 0, MISSING: 1, USAGE: 2 };
+export const EXIT = { OK: 0, MISSING: 1, USAGE: 2, INTERNAL: 3 };
 
 export const VERSION = JSON.parse(
   fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"),
@@ -20,7 +20,7 @@ Usage:
   npx preflightrig --version
   npx preflightrig --help
 
-Exit codes: 0 all checks pass · 1 something is missing · 2 usage error.
+Exit codes: 0 all checks pass · 1 something is missing · 2 usage error · 3 internal error.
 Read-only: never writes to the repo, never uses the network.
 `;
 
@@ -30,6 +30,16 @@ Read-only: never writes to the repo, never uses the network.
  *          stdout: (s: string) => void, stderr: (s: string) => void}} io
  */
 export function run(args, io) {
+  try {
+    return dispatch(args, io);
+  } catch (err) {
+    // Exit 1 means "something is missing"; a crash must not look like that in CI.
+    io.stderr(`preflightrig: internal error: ${err?.message ?? err}\nPlease report it: https://github.com/preflightrig/cli/issues\n`);
+    return EXIT.INTERNAL;
+  }
+}
+
+function dispatch(args, io) {
   if (args.length === 0 || args.includes("-h") || args.includes("--help")) {
     io.stdout(HELP);
     return EXIT.OK;
