@@ -42,9 +42,14 @@ function stat(root, rel) {
   }
 }
 
-function hasContent(root, rel) {
-  if (!stat(root, rel)?.isFile()) return false;
-  return fs.readFileSync(path.join(root, rel), "utf8").trim().length > 0;
+/** { text } of a file, { text: null } if absent, or { error } if it cannot be read. */
+function readText(root, rel) {
+  if (!stat(root, rel)?.isFile()) return { text: null, error: null };
+  try {
+    return { text: fs.readFileSync(path.join(root, rel), "utf8"), error: null };
+  } catch (err) {
+    return { text: null, error: `${rel} cannot be read (${err.code ?? err.message}).` };
+  }
 }
 
 /**
@@ -84,10 +89,13 @@ const pass = (found) => ({ ok: true, found, hint: null });
 const fail = (hint) => ({ ok: false, found: null, hint });
 
 export function checkAgentInstructions(root) {
-  const file = AGENT_INSTRUCTION_FILES.find((f) => hasContent(root, f));
+  const reads = AGENT_INSTRUCTION_FILES.map((f) => ({ file: f, ...readText(root, f) }));
+  const file = reads.find((r) => r.text?.trim())?.file;
   if (file) return pass(file);
   const dir = AGENT_INSTRUCTION_DIRS.find((d) => someFileIn(root, d));
   if (dir) return pass(`${dir}/`);
+  const unreadable = reads.find((r) => r.error);
+  if (unreadable) return fail(`${unreadable.error} Fix its permissions so an agent can read it.`);
   return fail(
     "Add an AGENTS.md at the root: what the project is, the commands to build and test, and what not to touch.",
   );
