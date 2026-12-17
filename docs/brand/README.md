@@ -11,4 +11,5 @@ so the two read as one family while staying distinct.
 | Green    | `#10B981` | Check            |
 | Obsidian | `#111317` | Text, dark tiles |
 
-`logo.png` is a 500 × 500 export, used as the GitHub organization avatar.
+`logo-square.svg` is the same mark full-bleed, for places that round the corners themselves
+(GitHub and X avatars). `avatar.png` is its 500 × 500 export, used as the GitHub organization avatar.
