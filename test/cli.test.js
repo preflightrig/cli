@@ -35,20 +35,20 @@ function withRepo(files, fn) {
 }
 
 describe("check: text output", () => {
-  test("complete repo: 4/4, exit 0, link to galacalero.com", () =>
+  test("complete repo: nothing missing, exit 0, link to galacalero.com", () =>
     withRepo(fixtures.complete, (root) => {
       const { code, out } = cli(["check", root]);
       assert.equal(code, 0);
-      assert.match(out, /4\/4 checks passed/);
+      assert.match(out, /0 missing/);
       assert.match(out, /https:\/\/galacalero\.com/);
     }));
 
-  test("empty repo: 0/4, exit 1, one hint per missing check", () =>
+  test("empty repo: all missing, exit 1, one hint per missing check", () =>
     withRepo(fixtures.empty, (root) => {
       const { code, out } = cli(["check", root]);
       assert.equal(code, 1);
-      assert.match(out, /0\/4 checks passed/);
-      assert.equal(out.match(/→/g)?.length, 4);
+      assert.match(out, /0 verified · 0 detected · 5 missing/);
+      assert.equal(out.match(/→/g)?.length, 5);
     }));
 
   test("defaults to the current directory", () =>
@@ -59,7 +59,7 @@ describe("check: text output", () => {
   test("relative path is resolved against cwd", () =>
     withRepo({ "app/AGENTS.md": "x" }, (root) => {
       const { out } = cli(["check", "app"], { cwd: root });
-      assert.match(out, /1\/4 checks passed/);
+      assert.match(out, /2 verified · 0 detected · 3 missing/);
     }));
 });
 
@@ -97,12 +97,14 @@ describe("check --json", () => {
       assert.equal(report.version, pkg.version);
       assert.equal(report.root, root);
       assert.equal(report.passed, 0);
-      assert.equal(report.total, 4);
+      assert.equal(report.total, 5);
       assert.deepEqual(Object.keys(report.checks[0]).sort(), [
+        "evidence",
         "found",
         "hint",
         "id",
         "ok",
+        "status",
         "title",
       ]);
       assert.ok(!out.includes("\x1b["));
@@ -144,7 +146,7 @@ describe("bin (end to end)", () => {
     withRepo(fixtures.complete, (root) => {
       const r = spawnSync(process.execPath, [BIN, "check", root], { encoding: "utf8" });
       assert.equal(r.status, 0, r.stderr);
-      assert.match(r.stdout, /4\/4 checks passed/);
+      assert.match(r.stdout, /0 missing/);
     }));
 
   test("exit 1 when something is missing", () =>

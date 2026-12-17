@@ -41,8 +41,8 @@ test("no runtime dependencies", () => {
   }
 });
 
-test("no network access in shipped code", () => {
-  const forbidden = /node:(http|https|http2|net|dns|tls|dgram)\b|\bfetch\(|WebSocket/;
+test("no network access and no subprocesses in shipped code", () => {
+  const forbidden = /node:(http|https|http2|net|dns|tls|dgram|child_process|worker_threads)\b|\bfetch\(|WebSocket/;
   for (const file of shippedSources()) {
     assert.doesNotMatch(fs.readFileSync(file, "utf8"), forbidden, file);
   }

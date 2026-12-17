@@ -91,8 +91,8 @@ describe("F6: oxlint.config.ts counts as a linter config", () => {
 });
 
 describe("F7: the Markdown extension is matched in any case", () => {
-  test("specs/README.MD counts", () =>
-    withRepo({ "specs/README.MD": "# Specs\n" }, (root) => {
+  test("specs/LOGIN.MD counts", () =>
+    withRepo({ "specs/LOGIN.MD": "# Login\n" }, (root) => {
       assert.equal(checkSpecs(root).ok, true);
     }));
 
@@ -133,26 +133,26 @@ describe("F9: a target folder that cannot be read is a usage error", () => {
     }));
 });
 
-describe("F10: without package.json the tests hint says what v0.1 covers", () => {
+describe("F10: without package.json the tests hint is not JavaScript-only", () => {
   test("it does not tell a Python or Go repo to add package.json", () =>
     withRepo({ "pyproject.toml": "[project]\n" }, (root) => {
       const r = checkTests(root);
       assert.equal(r.ok, false);
-      assert.match(r.hint, /only detects JavaScript\/TypeScript tests/);
-      assert.doesNotMatch(r.hint, /Add a "test" script/);
+      assert.match(r.hint, /pytest/);
+      assert.doesNotMatch(r.hint, /package\.json/);
     }));
 });
 
-describe("F11: test:* scripts without a test script are named in the hint", () => {
+describe("F11: test:* scripts without a test script are detected and named", () => {
   test("as in TheFittClub: test:unit, test:e2e and no test", () =>
     withRepo(
       { "package.json": { scripts: { "test:unit": "vitest", "test:e2e": "playwright test", lint: "eslint ." } } },
       (root) => {
         const r = checkTests(root);
-        assert.equal(r.ok, false);
-        assert.match(r.hint, /test:unit, test:e2e/);
+        assert.equal(r.status, "detected");
+        assert.match(r.found, /test:unit, test:e2e/);
         assert.match(r.hint, /"test" script that runs them/);
-        assert.doesNotMatch(r.hint, /lint/);
+        assert.doesNotMatch(r.found, /lint/);
       },
     ));
 
@@ -160,7 +160,7 @@ describe("F11: test:* scripts without a test script are named in the hint", () =
     withRepo(
       { "package.json": { scripts: Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`test:p${n}`, "x"])) } },
       (root) => {
-        assert.match(checkTests(root).hint, /test:p1, test:p2, test:p3 and 3 more/);
+        assert.match(checkTests(root).found, /test:p1, test:p2, test:p3 and 3 more/);
       },
     ));
 });
