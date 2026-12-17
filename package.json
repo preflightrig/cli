@@ -1,7 +1,7 @@
 {
   "name": "preflightrig",
-  "version": "0.1.1",
-  "description": "Checks whether a repository is ready for AI coding agents: instructions, specs, tests and a linter.",
+  "version": "0.2.0",
+  "description": "Checks whether a repository is ready for AI coding agents: verifies what AGENTS.md declares about specs, tests and linting, with evidence.",
   "type": "module",
   "bin": {
     "preflightrig": "bin/preflightrig.js"

@@ -26,8 +26,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      # Dogfooding: this repo must pass its own check (exit 1 fails the job).
-      - run: node bin/preflightrig.js check .
+      # Dogfooding: every check on this repo must be verified (exit 1 fails the job).
+      - run: node bin/preflightrig.js check . --strict
       # What users get from npm: pack, install the tarball, run the bin.
       - name: Smoke test the packed tarball
         shell: bash

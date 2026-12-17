@@ -4,11 +4,12 @@ How each tool is meant to grow. This is a plan, not a promise: each step starts 
 
 ## `preflightrig check` — readiness check
 
-- **0.1.0 (now):** four checks — agent instructions, specs, tests (JS/TS), linter. Exit 0/1/2. `--json`.
-- **Next:** test detection for Python, Go and Rust. Check that CI runs the tests, not only that they exist.
-- **Later:** maturity levels instead of a flat count, once there are enough checks to tell levels apart. Reuse `lint-spec` to report specs that exist but are empty.
+- **0.1:** four checks by file name — agent instructions, specs, tests (JS/TS), linter.
+- **0.2.0 (now):** declare, then verify ([decisions/0002](decisions/0002-declare-then-verify.md)). Five checks with three statuses (verified, detected, missing) and evidence; stale references in the instructions; tests and linters beyond JavaScript; CI evidence; `--strict`.
+- **Next:** read nested `AGENTS.md` files in monorepo packages; recognise more ways of declaring (tables, prose without backticks) as real repos show them.
+- **Later:** maturity levels instead of a flat count, once there are enough checks to tell levels apart. Reuse `lint-spec` to report declared specs that are empty or vague.
 
-## `preflightrig lint-spec` — spec linter (0.2.0)
+## `preflightrig lint-spec` — spec linter (0.3.0)
 
 - Deterministic rules, no LLM calls: success criteria present, out of scope present, decisions with an owner, no open questions or placeholders.
 - `status: draft` reports without failing; `status: ready` (or no status) fails on errors. `--strict` turns warnings into errors.
