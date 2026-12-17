@@ -17,10 +17,13 @@ Checks whether a repository is ready for AI coding agents.
 Usage:
   npx preflightrig check [dir]    Check dir (default: current directory)
   npx preflightrig check --json   Print the result as JSON
+  npx preflightrig check --strict Fail unless every check is verified
   npx preflightrig --version
   npx preflightrig --help
 
-Exit codes: 0 all checks pass · 1 something is missing · 2 usage error · 3 internal error.
+Statuses: ✓ verified (declared and true) · ~ detected (found, not declared) · ✗ missing.
+Exit codes: 0 nothing missing · 1 something missing (or not verified, with --strict)
+            2 usage error · 3 internal error.
 Read-only: never writes to the repo, never uses the network.
 `;
 
@@ -56,7 +59,7 @@ function dispatch(args, io) {
   }
 
   const options = rest.filter((a) => a.startsWith("-"));
-  const unknown = options.find((o) => o !== "--json");
+  const unknown = options.find((o) => o !== "--json" && o !== "--strict");
   if (unknown) {
     io.stderr(`Unknown option "${unknown}". Run: npx preflightrig --help\n`);
     return EXIT.USAGE;
@@ -86,5 +89,7 @@ function dispatch(args, io) {
     const color = io.isTTY && !io.env.NO_COLOR;
     io.stdout(formatText(report, { color }));
   }
-  return report.passed === report.total ? EXIT.OK : EXIT.MISSING;
+  const strict = options.includes("--strict");
+  const ok = strict ? report.summary.verified === report.total : report.summary.missing === 0;
+  return ok ? EXIT.OK : EXIT.MISSING;
 }
