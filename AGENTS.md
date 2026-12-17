@@ -6,23 +6,25 @@ Published to npm as `preflightrig`. Language of code, docs and output: English.
 ## Rules
 
 - **No runtime dependencies.** Only `node:` built-ins in `bin/` and `src/`. Dev dependencies are fine.
-- **Read-only and offline.** Never write to the analysed repo; never import `node:http`, `node:https`, `node:net`, `node:dns` or call `fetch`. `test/guarantees.test.js` enforces this.
+- **Read-only and offline.** Never write to the analysed repo; never import `node:http`, `node:https`, `node:net`, `node:dns` or `node:child_process`, or call `fetch`. `test/guarantees.test.js` enforces this.
 - **Read before you change direction.** `decisions/` holds the long-lived decisions (name, layout, scope); `ROADMAP.md` says how each tool should grow. A change that contradicts either needs a new decision file first.
 - **Spec first.** Behaviour changes start as a spec in `specs/` (success criteria, out of scope, decisions with owner). Then a failing test, then the code.
-- **One check = one small pure function** in `src/checks.js` that takes a directory and returns `{ ok, found, hint }`.
+- **One check = one small pure function** in `src/checks.js` that takes a context and returns `{ status, ok, found, evidence, hint }`. Status is `verified`, `detected` or `missing` (see `specs/0002-evidence-based-check.md`).
 - Node >= 22, ES modules.
 
 ## Commands
 
 - `npm test` — unit + CLI tests (`node --test`)
 - `npm run lint` — ESLint
-- `node bin/preflightrig.js check .` — self-check; must report 4/4
+- `node bin/preflightrig.js check . --strict` — self-check; every check must be verified
 
 ## Layout
 
 - `bin/preflightrig.js` — entry point, sets the exit code
 - `src/cli.js` — argument parsing and dispatch
-- `src/checks.js` — the four checks
+- `src/checks.js` — the five checks
+- `src/instructions.js` — finds instruction files and the paths and commands they declare
+- `src/files.js` — read-only file helpers
 - `src/report.js` — text and JSON output
 - `specs/` — one spec per change
 - `decisions/` — long-lived decisions, never rewritten (superseded instead)

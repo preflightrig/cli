@@ -5,7 +5,7 @@ import path from "node:path";
 import { runChecks } from "./checks.js";
 import { toReport, formatJson, formatText } from "./report.js";
 
-export const EXIT = { OK: 0, MISSING: 1, USAGE: 2 };
+export const EXIT = { OK: 0, MISSING: 1, USAGE: 2, INTERNAL: 3 };
 
 export const VERSION = JSON.parse(
   fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"),
@@ -17,10 +17,13 @@ Checks whether a repository is ready for AI coding agents.
 Usage:
   npx preflightrig check [dir]    Check dir (default: current directory)
   npx preflightrig check --json   Print the result as JSON
+  npx preflightrig check --strict Fail unless every check is verified
   npx preflightrig --version
   npx preflightrig --help
 
-Exit codes: 0 all checks pass · 1 something is missing · 2 usage error.
+Statuses: ✓ verified (declared and true) · ~ detected (found, not declared) · ✗ missing.
+Exit codes: 0 nothing missing · 1 something missing (or not verified, with --strict)
+            2 usage error · 3 internal error.
 Read-only: never writes to the repo, never uses the network.
 `;
 
@@ -30,6 +33,16 @@ Read-only: never writes to the repo, never uses the network.
  *          stdout: (s: string) => void, stderr: (s: string) => void}} io
  */
 export function run(args, io) {
+  try {
+    return dispatch(args, io);
+  } catch (err) {
+    // Exit 1 means "something is missing"; a crash must not look like that in CI.
+    io.stderr(`preflightrig: internal error: ${err?.message ?? err}\nPlease report it: https://github.com/preflightrig/cli/issues\n`);
+    return EXIT.INTERNAL;
+  }
+}
+
+function dispatch(args, io) {
   if (args.length === 0 || args.includes("-h") || args.includes("--help")) {
     io.stdout(HELP);
     return EXIT.OK;
@@ -46,7 +59,7 @@ export function run(args, io) {
   }
 
   const options = rest.filter((a) => a.startsWith("-"));
-  const unknown = options.find((o) => o !== "--json");
+  const unknown = options.find((o) => o !== "--json" && o !== "--strict");
   if (unknown) {
     io.stderr(`Unknown option "${unknown}". Run: npx preflightrig --help\n`);
     return EXIT.USAGE;
@@ -62,6 +75,12 @@ export function run(args, io) {
     io.stderr(`Not a directory: ${root}\n`);
     return EXIT.USAGE;
   }
+  try {
+    fs.readdirSync(root);
+  } catch (err) {
+    io.stderr(`Cannot read directory: ${root} (${err.code ?? err.message})\n`);
+    return EXIT.USAGE;
+  }
 
   const report = toReport({ version: VERSION, root, checks: runChecks(root) });
   if (options.includes("--json")) {
@@ -70,5 +89,7 @@ export function run(args, io) {
     const color = io.isTTY && !io.env.NO_COLOR;
     io.stdout(formatText(report, { color }));
   }
-  return report.passed === report.total ? EXIT.OK : EXIT.MISSING;
+  const strict = options.includes("--strict");
+  const ok = strict ? report.summary.verified === report.total : report.summary.missing === 0;
+  return ok ? EXIT.OK : EXIT.MISSING;
 }

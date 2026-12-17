@@ -96,7 +96,8 @@ describe("checkTests", () => {
     withRepo({ "package.json": { scripts: { test: "vitest run" } } }, (root) => {
       const r = checkTests(root);
       assert.equal(r.ok, true);
-      assert.match(r.found, /vitest run/);
+      assert.equal(r.found, "npm test");
+      assert.ok(r.evidence.some((e) => /vitest run/.test(e)));
     }));
 
   test("fails with the npm init placeholder", () =>
@@ -154,12 +155,12 @@ describe("checkLinter", () => {
 });
 
 describe("runChecks", () => {
-  test("complete repo: 4 of 4, in a fixed order", () =>
+  test("complete repo: nothing missing, in a fixed order", () =>
     withRepo(fixtures.complete, (root) => {
       const checks = runChecks(root);
       assert.deepEqual(
         checks.map((c) => c.id),
-        ["agent-instructions", "specs", "tests", "linter"],
+        ["agent-instructions", "references", "specs", "tests", "linter"],
       );
       assert.ok(checks.every((c) => c.ok));
     }));
