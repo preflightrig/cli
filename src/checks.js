@@ -81,7 +81,7 @@ function someFileIn(root, rel, accept = () => true) {
 
 function readPackageJson(root) {
   const { text, error } = readText(root, "package.json");
-  if (text === null) return { pkg: null, error };
+  if (text === null) return { pkg: null, error, missing: !error };
   try {
     // npm accepts a leading byte order mark, so this check does too.
     return { pkg: JSON.parse(text.replace(/^\uFEFF/, "")), error: null };
@@ -115,8 +115,13 @@ export function checkSpecs(root) {
 }
 
 export function checkTests(root) {
-  const { pkg, error } = readPackageJson(root);
+  const { pkg, error, missing } = readPackageJson(root);
   if (error) return fail(`${error} Fix it so the test script can be read.`);
+  if (missing) {
+    return fail(
+      "No package.json. This version only detects JavaScript/TypeScript tests (npm test); pytest, go test and cargo test come next.",
+    );
+  }
   const script = pkg?.scripts?.test;
   if (typeof script !== "string" || script.trim() === "") {
     return fail('Add a "test" script to package.json so an agent can run the tests with `npm test`.');

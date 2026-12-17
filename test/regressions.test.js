@@ -132,3 +132,13 @@ describe("F9: a target folder that cannot be read is a usage error", () => {
       assert.match(err, /Cannot read directory/);
     }));
 });
+
+describe("F10: without package.json the tests hint says what v0.1 covers", () => {
+  test("it does not tell a Python or Go repo to add package.json", () =>
+    withRepo({ "pyproject.toml": "[project]\n" }, (root) => {
+      const r = checkTests(root);
+      assert.equal(r.ok, false);
+      assert.match(r.hint, /only detects JavaScript\/TypeScript tests/);
+      assert.doesNotMatch(r.hint, /Add a "test" script/);
+    }));
+});
