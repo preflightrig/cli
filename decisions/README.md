@@ -20,3 +20,4 @@ File name: `NNNN-short-title.md`, numbered in order. Sections:
 ## Index
 
 - [0001 — Name and package layout](0001-name-and-package-layout.md)
+- [0002 — Declare, then verify](0002-declare-then-verify.md)

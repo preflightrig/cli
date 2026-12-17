@@ -1,5 +1,5 @@
 ---
-status: ready
+status: superseded by 0002
 owner: "@gala1234"
 date: 2026-12-17
 version: 0.1.0
