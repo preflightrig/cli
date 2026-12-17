@@ -32,10 +32,10 @@
   "homepage": "https://galacalero.com",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/preflightrig/preflightrig.git"
+    "url": "git+https://github.com/preflightrig/cli.git"
   },
   "bugs": {
-    "url": "https://github.com/preflightrig/preflightrig/issues"
+    "url": "https://github.com/preflightrig/cli/issues"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

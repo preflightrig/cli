@@ -12,8 +12,9 @@ The project started as `entorno-ia`: a CLI that checks whether a repository is r
 
 - **Name: `preflightrig`.** A preflight check is the list run before take-off; a rig is the test bench. Every planned tool acts before an agent's change reaches production.
 - **One package, subcommands.** `preflightrig check`, `preflightrig lint-spec`, `preflightrig risk`. The installer is `create-preflightrig`, so `npm create preflightrig` works.
-- **Reserved:** GitHub organization `preflightrig` (created 2026-12-17, owner `gala1234`), npm scope `@preflightrig` (pending), domain `preflightrig.com` (pending, bought by Gala).
+- **Reserved:** GitHub organization `preflightrig` (created 2026-12-17, owner `gala1234`), code in `preflightrig/cli`, npm organization `@preflightrig` (created 2026-12-17, owner `galacalero`), domain `preflightrig.com` (bought 2026-12-17 on Cloudflare, not serving yet).
 - **Split into `@preflightrig/*` only when a tool needs its own release cycle.** Not before.
+- **Repo name: `cli`, not `preflightrig`.** `preflightrig/preflightrig` read long; `preflightrig/cli` says what is inside and leaves room for sibling repos (`action`, `docs`) without renaming.
 - **Output language: English.** Other languages may come later.
 
 ## Alternatives
