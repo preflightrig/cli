@@ -47,12 +47,28 @@ function hasContent(root, rel) {
   return fs.readFileSync(path.join(root, rel), "utf8").trim().length > 0;
 }
 
-/** Files (recursively) under a folder, or [] if it is not a folder. */
-function filesIn(root, rel) {
-  if (!stat(root, rel)?.isDirectory()) return [];
-  return fs
-    .readdirSync(path.join(root, rel), { recursive: true })
-    .filter((f) => stat(root, path.join(rel, f))?.isFile());
+/**
+ * True if some file under a folder (recursively) has a name that `accept`
+ * returns true for. Folders that cannot be read are skipped, not fatal.
+ */
+function someFileIn(root, rel, accept = () => true) {
+  if (!stat(root, rel)?.isDirectory()) return false;
+  const pending = [path.join(root, rel)];
+  while (pending.length > 0) {
+    const dir = pending.pop();
+    let names;
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      const entry = stat(dir, name);
+      if (entry?.isDirectory()) pending.push(path.join(dir, name));
+      else if (entry?.isFile() && accept(name)) return true;
+    }
+  }
+  return false;
 }
 
 function readPackageJson(root) {
@@ -70,7 +86,7 @@ const fail = (hint) => ({ ok: false, found: null, hint });
 export function checkAgentInstructions(root) {
   const file = AGENT_INSTRUCTION_FILES.find((f) => hasContent(root, f));
   if (file) return pass(file);
-  const dir = AGENT_INSTRUCTION_DIRS.find((d) => filesIn(root, d).length > 0);
+  const dir = AGENT_INSTRUCTION_DIRS.find((d) => someFileIn(root, d));
   if (dir) return pass(`${dir}/`);
   return fail(
     "Add an AGENTS.md at the root: what the project is, the commands to build and test, and what not to touch.",
@@ -78,7 +94,7 @@ export function checkAgentInstructions(root) {
 }
 
 export function checkSpecs(root) {
-  const dir = SPEC_DIRS.find((d) => filesIn(root, d).some((f) => f.endsWith(".md")));
+  const dir = SPEC_DIRS.find((d) => someFileIn(root, d, (f) => f.endsWith(".md")));
   if (dir) return pass(`${dir}/`);
   return fail(
     "Add specs/<change>.md before coding: success criteria the agent can test, and what is out of scope.",

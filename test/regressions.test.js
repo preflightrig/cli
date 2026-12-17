@@ -1,0 +1,31 @@
+// Regressions found by the 2026-12 stress test (docs/test-reports/2026-12-stress-test.md).
+// One describe block per finding; F-numbers match the report.
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { checkSpecs } from "../src/checks.js";
+import { makeRepo, removeRepo, skipAsRoot } from "./helpers.js";
+
+function withRepo(files, fn) {
+  const root = makeRepo(files);
+  try {
+    return fn(root);
+  } finally {
+    removeRepo(root);
+  }
+}
+
+describe("F1: an unreadable folder inside specs/ does not crash", () => {
+  test("still passes on the readable Markdown file", { skip: skipAsRoot }, () =>
+    withRepo({ "specs/ok.md": "# A\n", "specs/locked/b.md": "# B\n" }, (root) => {
+      fs.chmodSync(path.join(root, "specs/locked"), 0o000);
+      assert.equal(checkSpecs(root).ok, true);
+    }));
+
+  test("fails without throwing when nothing readable is left", { skip: skipAsRoot }, () =>
+    withRepo({ "specs/locked/b.md": "# B\n" }, (root) => {
+      fs.chmodSync(path.join(root, "specs/locked"), 0o000);
+      assert.equal(checkSpecs(root).ok, false);
+    }));
+});
