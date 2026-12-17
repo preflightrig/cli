@@ -78,9 +78,11 @@ function someFileIn(root, rel, accept = () => true) {
 }
 
 function readPackageJson(root) {
-  if (!stat(root, "package.json")?.isFile()) return { pkg: null, error: null };
+  const { text } = readText(root, "package.json");
+  if (text === null) return { pkg: null, error: null };
   try {
-    return { pkg: JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")), error: null };
+    // npm accepts a leading byte order mark, so this check does too.
+    return { pkg: JSON.parse(text.replace(/^\uFEFF/, "")), error: null };
   } catch {
     return { pkg: null, error: "package.json is not valid JSON." };
   }

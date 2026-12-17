@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { checkAgentInstructions, checkSpecs } from "../src/checks.js";
+import { checkAgentInstructions, checkLinter, checkSpecs, checkTests } from "../src/checks.js";
 import { link, makeRepo, removeRepo, skipAsRoot } from "./helpers.js";
 
 function withRepo(files, fn) {
@@ -61,5 +61,13 @@ describe("F3: the specs walk stays inside the analysed folder", () => {
   test("a symlink loop ends", () =>
     withRepo({ "specs/up": link("..") }, (root) => {
       assert.equal(checkSpecs(root).ok, false);
+    }));
+});
+
+describe("F4: a package.json that starts with a BOM is read", () => {
+  test("as npm reads it", () =>
+    withRepo({ "package.json": Buffer.from('\uFEFF{"scripts":{"test":"node --test"},"eslintConfig":{"root":true}}') }, (root) => {
+      assert.equal(checkTests(root).ok, true);
+      assert.equal(checkLinter(root).ok, true);
     }));
 });
