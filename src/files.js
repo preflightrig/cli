@@ -1,13 +1,39 @@
-// Read-only file helpers. Nothing here writes, follows a path out of the
-// repo, or throws on a file it cannot read.
+// Read-only file helpers. Nothing here writes, follows a path or a symlink
+// out of the repo, or throws on a file it cannot read.
 import fs from "node:fs";
 import path from "node:path";
 
 export const MAX_FILE_BYTES = 512 * 1024;
 
+const realRoots = new Map();
+
+/** The real path of root, cached: every read is compared against it. */
+function realRoot(root) {
+  if (!realRoots.has(root)) realRoots.set(root, fs.realpathSync(root));
+  return realRoots.get(root);
+}
+
+/**
+ * Stats of root/rel, or null when it is absent, unreadable, or its real path
+ * (after every symlink is resolved) is outside the repo. Every read goes
+ * through here, so a link that leaves the repo is never opened.
+ */
 export function stat(root, rel) {
+  const real = realInside(root, rel);
   try {
-    return fs.statSync(path.join(root, rel));
+    return real ? fs.statSync(real) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The real path of root/rel if it exists and stays inside the repo, else null. */
+function realInside(root, rel) {
+  try {
+    const real = fs.realpathSync(path.join(root, rel));
+    const fromBase = path.relative(realRoot(root), real);
+    const outside = fromBase === ".." || fromBase.startsWith(`..${path.sep}`) || path.isAbsolute(fromBase);
+    return outside ? null : real;
   } catch {
     return null;
   }
@@ -15,10 +41,12 @@ export function stat(root, rel) {
 
 /** { text } of a file, { text: null } if absent, or { error } if it cannot be read. */
 export function readText(root, rel) {
-  const st = stat(root, rel);
+  const real = realInside(root, rel);
+  const st = real && stat(root, rel);
   if (!st?.isFile()) return { text: null, error: null };
   try {
-    const fd = fs.openSync(path.join(root, rel), "r");
+    // Open the vetted real path, not the link the repo names.
+    const fd = fs.openSync(real, "r");
     try {
       const buf = Buffer.alloc(Math.min(st.size, MAX_FILE_BYTES));
       const n = fs.readSync(fd, buf, 0, buf.length, 0);

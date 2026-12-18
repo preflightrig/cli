@@ -53,7 +53,7 @@ Cada resultado lleva sus pruebas (`declared in AGENTS.md:12 · 14 Markdown files
 
 ## Qué no hace
 
-- **No escribe.** Solo lee archivos de la carpeta que le indicas. Un test comprueba que la carpeta queda idéntica, byte a byte, después de ejecutarlo.
+- **No escribe.** Solo lee archivos de la carpeta que le indicas, y nunca sigue un enlace simbólico que salga de ella. Un test comprueba que la carpeta queda idéntica, byte a byte, después de ejecutarlo.
 - **No envía nada ni ejecuta nada.** Sin telemetría, sin llamadas de red, sin subprocesos (ni siquiera `git`). Un test lo garantiza.
 - **No tiene dependencias en tiempo de ejecución.** Solo módulos de Node, así que `npx` arranca en mucho menos de un segundo y no hay nada más que auditar.
 
@@ -66,7 +66,7 @@ npx preflightrig check --json     # resultado para máquinas, con estado y prueb
 npx preflightrig check --strict   # falla si alguna comprobación no está verificada
 ```
 
-Necesita Node 22 o posterior. Solo usa color en una terminal, y nunca si está definida `NO_COLOR`.
+Necesita Node 20 o posterior. Solo usa color en una terminal, y nunca si está definida `NO_COLOR`.
 
 ### Códigos de salida e integración continua
 
@@ -103,6 +103,25 @@ jobs:
 ```
 
 No necesita token ni secretos: preflightrig solo lee los archivos descargados. Para informar sin romper la build, termina la línea con `|| true`.
+
+## En un entorno cerrado
+
+Para bancos, aseguradoras y cualquier equipo con una política de cadena de suministro. [`SECURITY.md`](SECURITY.md) enumera lo que hace y lo que no hace la herramienta, cada promesa con el test que la garantiza, y cómo avisar de una vulnerabilidad.
+
+**Desde la 0.2.1, cada versión lleva procedencia firmada.** Solo la publica [`release.yml`](.github/workflows/release.yml) en este repositorio, nunca un portátil, y npm registra qué commit y qué flujo la construyeron. Compruébalo después de instalar:
+
+```bash
+npm audit signatures
+```
+
+**`npx preflightrig` descarga del registro público en cada uso.** Donde eso esté bloqueado, replica el paquete en tu registro interno (Artifactory, Nexus, Verdaccio…) e instala una versión exacta como dependencia de desarrollo, para que tu lockfile fije su hash de integridad:
+
+```bash
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.2.1
+npx --no-install preflightrig check   # nunca sale a la red
+```
+
+El paquete no tiene dependencias en tiempo de ejecución ni scripts de instalación, así que ese único tarball es todo lo que hay que revisar.
 
 ## Arréglalo con tu agente
 
