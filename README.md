@@ -51,7 +51,7 @@ Every result comes with its evidence (`declared in AGENTS.md:12 · 14 Markdown f
 
 ## What it does not do
 
-- **It does not write.** It only reads files in the folder you point it at. A test checks that the folder is byte-for-byte unchanged after a run.
+- **It does not write.** It only reads files in the folder you point it at, and never follows a symlink out of it. A test checks that the folder is byte-for-byte unchanged after a run.
 - **It does not send anything or run anything.** No telemetry, no network calls, no subprocesses (not even `git`). A test enforces it.
 - **It has no runtime dependencies.** Only Node built-ins, so `npx` starts in well under a second and there is nothing else to audit.
 
@@ -64,7 +64,7 @@ npx preflightrig check --json     # machine-readable result, with status and evi
 npx preflightrig check --strict   # fail unless every check is verified
 ```
 
-Requires Node 22 or later. Colour is used only on a terminal, and never when `NO_COLOR` is set.
+Requires Node 20 or later. Colour is used only on a terminal, and never when `NO_COLOR` is set.
 
 ### Exit codes and CI
 
@@ -101,6 +101,25 @@ jobs:
 ```
 
 It needs no token and no secrets: preflightrig only reads the checked-out files. To report without failing the build, end the line with `|| true`.
+
+## In a locked-down environment
+
+For banks, insurers and any team with a supply-chain policy. [`SECURITY.md`](SECURITY.md) lists what the tool does and does not do, each promise with the test that enforces it, and how to report a vulnerability.
+
+**Every release since 0.2.1 has signed provenance.** It is published only by [`release.yml`](.github/workflows/release.yml) in this repository, never from a laptop, and npm records which commit and workflow built it. Check it after installing:
+
+```bash
+npm audit signatures
+```
+
+**`npx preflightrig` downloads from the public registry on each run.** Where that is blocked, mirror the package in your internal registry (Artifactory, Nexus, Verdaccio…) and install an exact version as a dev dependency, so your lockfile pins its integrity hash:
+
+```bash
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.2.1
+npx --no-install preflightrig check   # never reaches the network
+```
+
+The package has no runtime dependencies and no install scripts, so that one tarball is everything to review.
 
 ## Fix it with your agent
 

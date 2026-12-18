@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -16,16 +17,24 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        node: [22, 24]
+        # 20 is the oldest Node in engines; keep it here while engines allows it.
+        node: [20, 22, 24]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # Third-party actions are pinned to a commit, not a movable tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
       - run: npm run lint
       - run: npm test
+        if: matrix.node != 20
+      # Node 20 has no glob support in --test; it finds test files in a folder instead.
+      - run: node --test test/
+        if: matrix.node == 20
       # Dogfooding: every check on this repo must be verified (exit 1 fails the job).
       - run: node bin/preflightrig.js check . --strict
       # What users get from npm: pack, install the tarball, run the bin.
@@ -35,6 +44,6 @@ jobs:
           npm pack
           mkdir -p "$RUNNER_TEMP/smoke" && cd "$RUNNER_TEMP/smoke"
           npm init -y > /dev/null
-          npm install "$GITHUB_WORKSPACE"/preflightrig-*.tgz
-          npx preflightrig --version
-          npx preflightrig check "$GITHUB_WORKSPACE"
+          npm install --ignore-scripts "$GITHUB_WORKSPACE"/preflightrig-*.tgz
+          npx --no-install preflightrig --version
+          npx --no-install preflightrig check "$GITHUB_WORKSPACE"

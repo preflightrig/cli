@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { run } from "../src/cli.js";
-import { makeRepo, removeRepo, fixtures } from "./helpers.js";
+import { makeRepo, removeRepo, fixtures, link } from "./helpers.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SHIPPED = ["bin", "src"];
@@ -59,5 +59,68 @@ test("read-only: the analysed repo is byte-for-byte unchanged", () => {
     } finally {
       removeRepo(root);
     }
+  }
+});
+
+/** The JSON report for root, without the root path itself. */
+function reportOf(root) {
+  let out = "";
+  run(["check", root, "--json"], { cwd: root, env: {}, isTTY: false, stdout: (s) => (out += s), stderr() {} });
+  const report = JSON.parse(out);
+  delete report.root;
+  return report;
+}
+
+test("never reads a file through a symlink that leaves the repo", () => {
+  // Everything here would turn checks green if it were read.
+  const outside = makeRepo({
+    "AGENTS.md": "# Rules\n\nSpecs live in `specs/`. Run `npm test` and `npm run lint`.\n",
+    "package.json": { scripts: { test: "node --test", lint: "eslint ." } },
+    "login.md": "# Login\n",
+  });
+  const plain = makeRepo({ "specs/": "" });
+  const linked = makeRepo({
+    "AGENTS.md": link(path.join(outside, "AGENTS.md")), // absolute target
+    "specs/login.md": link(path.join(outside, "login.md")),
+  });
+  // A relative target that climbs out of the repo, resolved from the link's folder.
+  fs.symlinkSync(path.relative(linked, path.join(outside, "package.json")), path.join(linked, "package.json"));
+  try {
+    assert.deepEqual(reportOf(linked), reportOf(plain));
+    assert.equal(reportOf(linked).summary.verified, 0);
+  } finally {
+    removeRepo(outside);
+    removeRepo(plain);
+    removeRepo(linked);
+  }
+});
+
+test("still reads a symlink whose target stays inside the repo", () => {
+  const real = makeRepo(fixtures.complete);
+  const linked = makeRepo({
+    "docs/AGENTS.md": "# Rules\n",
+    "AGENTS.md": link("docs/AGENTS.md"),
+    "specs/login.md": "# Login\n",
+    "package.json": { scripts: { test: "node --test" } },
+    "eslint.config.js": "export default [];\n",
+  });
+  try {
+    assert.equal(reportOf(linked).summary.missing, reportOf(real).summary.missing);
+    assert.equal(reportOf(linked).checks[0].status, "verified");
+  } finally {
+    removeRepo(real);
+    removeRepo(linked);
+  }
+});
+
+test("a repo reached through a symlinked path is not mistaken for an escape", () => {
+  const real = makeRepo(fixtures.complete);
+  const holder = makeRepo({ via: link(real) });
+  try {
+    const through = path.join(holder, "via");
+    assert.deepEqual(reportOf(through).summary, reportOf(real).summary);
+  } finally {
+    removeRepo(holder);
+    removeRepo(real);
   }
 });
