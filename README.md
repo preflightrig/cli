@@ -10,46 +10,54 @@
 
 Claude Code, Cursor, Copilot and other coding agents rely on your `AGENTS.md`, `CLAUDE.md` or rules files. When those name a file that was moved or a test script that no longer exists, the agent works from wrong information. In the `AGENTS.md` files of 70 popular repositories, 253 of the 926 paths cited (27%) [were not in the repository](https://github.com/preflightrig/cli/blob/main/decisions/0002-declare-then-verify.md). Some are examples or generated files; others are mistakes that an agent will follow.
 
-`preflightrig check` reads those files, checks the paths, specs, and test and lint commands they name against your repo, and shows the file and line of what is wrong. Run it at the root of your repo. There is nothing to configure, and it changes nothing:
+`preflightrig check` compares what those files say with your repo and shows the file and line of what is wrong. Run it at the root of your repo. There is nothing to configure, and it changes nothing:
 
 ```bash
 npx preflightrig check
 ```
 
-![preflightrig check output: each check marked verified, detected or missing, with the file and line it is based on](https://raw.githubusercontent.com/preflightrig/cli/main/docs/check-output.png)
+![preflightrig check output: a problem, a link in AGENTS.md to a file that is not there; and a question, a path that is not there, with the place where a file of that name is now](https://raw.githubusercontent.com/preflightrig/cli/main/docs/check-output.png)
 
-## The contract
+When all is well it prints one line.
 
-Folder names are not a standard: specs live in `specs/`, `docs/rfcs/`, `decisions/` or `_docs/03-tickets/`, depending on the team. So preflightrig does not guess. **Your agent instructions say where things are; preflightrig checks that it is true.** That is the same thing every agent needs: if your `AGENTS.md` does not say how to run the tests, the agent does not know either.
+## Made for coding agents
 
-A minimal `AGENTS.md` that scores 5 verified:
+An agent that moves or deletes a file rarely notices that `AGENTS.md` still names it. `--changed` tells it, before it finishes:
 
-```markdown
-# AGENTS.md
-
-## Specs
-Write a spec in `specs/` before coding: success criteria and what is out of scope.
-
-## Commands
-- `npm test` — run the tests before every commit
-- `npm run lint` — fix what it reports
+```bash
+git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -
 ```
 
-Write paths and commands in backticks. Any folder name works if the line says what it is, for example: Specs live in `_docs/03-tickets/`. A Markdown file your `AGENTS.md` points to (for example: Read `AI_PROTOCOL.md` first) is read too.
+It answers with two things: what the change made false, and the lines about the files that changed, to read again. In 342 real commits, 4 in 10 had something to read again, usually one line.
 
-## What it checks
+To have your agent run it, add this to your `AGENTS.md`:
 
-Each check is **✓ verified** (declared and true), **~ detected** (found by convention, but nothing tells an agent about it) or **✗ missing** (absent, empty, or declared but false).
+```markdown
+- After moving, renaming, deleting or changing files, run
+  `git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -`
+  and correct the instructions that your change made false.
+```
 
-| Check | ✓ verified | ~ detected | ✗ missing |
-| --- | --- | --- | --- |
-| Agent instructions | `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` or `.cursor/rules/` has content | — | none, or empty |
-| References | every path the instructions cite exists | — | a cited path does not exist (file and line shown) |
-| Specs | a folder the instructions name holds Markdown specs | `specs/`, `docs/adr/`, `rfcs/`, `decisions/`… holds specs | nothing, or a folder with only a README |
-| Tests | a declared test command that exists, or `npm test`, `go test`, `cargo test`, `make test` | `test:*` scripts, or test files with no command | nothing, a declared script that does not exist, or npm's placeholder |
-| Linter | a declared lint command that exists, or a `lint` script | a config only (ESLint, Biome, Oxlint, Ruff, golangci-lint, RuboCop…) | nothing, or a declared script that does not exist |
+[`docs/agents.md`](https://github.com/preflightrig/cli/blob/main/docs/agents.md) has the JSON format, every code, and a hook for Claude Code. It is written for agents and is included in the package.
 
-Every result comes with its evidence (`declared in AGENTS.md:12 · 14 Markdown files · runs in CI: .github/workflows/ci.yml:31`). preflightrig checks what is declared and what exists; it cannot tell whether your team follows it.
+## What it answers
+
+| | When | Example |
+| --- | --- | --- |
+| **✗ Problem** | The files contradict the instructions | A link to a file that is not there; `npm run lint` with no such script; a file this change removed |
+| **? Question** | Something is not where it is named, and the files cannot say why | A path that is not there: it may have moved, or be an example |
+| **Read again** | Only with `--changed`: a line is about a file that changed | Only a reader can tell if it is still true |
+| **Not checked** | It saw something and did not check it | Counted by reason in `--json` |
+
+Only problems fail the command. There is no score: a repo without specs or a linter is not wrong, so it gets one line saying that none is declared.
+
+It reads `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` and `.cursor/rules/`, and the files they import with `@`. It looks at links, and at paths and commands in backticks.
+
+## How far to trust it
+
+We tried it on 40 public repositories it had never seen, with two AI models from different companies as judges. It asked 16 questions; one judge found 9 real mistakes in them and the other 8. An earlier version failed the same test.
+
+**A clean result does not mean your instructions are right.** It misses more than it finds: of 65 false lines that both judges were sure of, it pointed at 12. It checks what files can settle, and a sentence such as "business rules live in the core" needs a reader. The method, the totals and the limits are in [`docs/exam.md`](https://github.com/preflightrig/cli/blob/main/docs/exam.md).
 
 ## What it does not do
 
@@ -60,10 +68,11 @@ Every result comes with its evidence (`declared in AGENTS.md:12 · 14 Markdown f
 ## Usage
 
 ```bash
-npx preflightrig check            # current directory
-npx preflightrig check ../other   # another directory
-npx preflightrig check --json     # machine-readable result, with status and evidence
-npx preflightrig check --strict   # fail unless every check is verified
+npx preflightrig check              # current directory
+npx preflightrig check ../other     # another directory
+npx preflightrig check --changed -  # only what a list of changed files concerns
+npx preflightrig check --json       # for programs and agents
+npx preflightrig check --strict     # fail on questions too
 ```
 
 Requires Node 20 or later. Colour is used only on a terminal, and never when `NO_COLOR` is set.
@@ -72,8 +81,8 @@ Requires Node 20 or later. Colour is used only on a terminal, and never when `NO
 
 | Code | Meaning |
 | --- | --- |
-| `0` | Nothing is missing (with `--strict`: everything is verified) |
-| `1` | At least one check is missing (with `--strict`: or only detected) |
+| `0` | No problems (with `--strict`: no questions either) |
+| `1` | At least one problem (with `--strict`: or a question) |
 | `2` | Usage error: unknown command or option, or the path is not a directory or cannot be read |
 | `3` | Internal error: preflightrig itself failed. Please report it |
 
@@ -98,8 +107,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # Fails the job if a check is missing. Add --strict to require every check verified.
-      - run: npx --yes preflightrig@0.2 check
+      # Fails the job if there is a problem. Add --strict to fail on questions too.
+      - run: npx --yes preflightrig@0.3 check
 ```
 
 It needs no token and no secrets: preflightrig only reads the checked-out files. To report without failing the build, end the line with `|| true`.
@@ -117,7 +126,7 @@ npm audit signatures
 **`npx preflightrig` downloads from the public registry on each run.** Where that is blocked, mirror the package in your internal registry (Artifactory, Nexus, Verdaccio…) and install an exact version as a dev dependency, so your lockfile pins its integrity hash:
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts preflightrig@0.2.2
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.3.0
 npx --no-install preflightrig check   # never reaches the network
 ```
 
@@ -125,31 +134,34 @@ The package has no runtime dependencies and no install scripts, so that one tarb
 
 ## Fix it with your agent
 
-preflightrig tells your agent exactly what is missing, with the file and line. Paste this into Claude Code, Codex, Cursor or Copilot:
+Paste this into Claude Code, Codex, Cursor or Copilot:
 
 ```text
-Run `npx preflightrig check` and fix what it reports. For each check that is not
-verified, edit AGENTS.md (or create it) so it names our real spec folder, test
-command and lint command, in backticks. Fix or remove paths it says do not exist.
-Do not invent folders or scripts: if something is missing, tell me instead of
-creating it. Run the check again until nothing is missing, then show me the diff.
+Run `npx preflightrig check`. Fix the problems in our agent instructions. For each
+question, look in the repo and decide: correct the line if it is wrong, and leave it
+if it is an example or a file created later. Do not create files or scripts to get a
+clean result: if something is missing and you cannot tell what it should be, ask me.
+Then show me the diff.
 ```
 
-The last two rules matter: the goal is instructions that are true, not a green result.
+The goal is instructions that are true, not a clean result.
+
+## Coming from 0.2
+
+- The five checks and their statuses (verified, detected, missing) are gone. There are problems and questions instead.
+- A missing linter, spec folder or test command no longer fails. If your CI relied on that, it needs its own check.
+- `--strict` now fails on questions.
+- `--json` has a new format, with a `schemaVersion`.
 
 ## What comes next
 
-v0.2 checks that the pieces exist and are declared, not how good they are. Planned, in the same package unless noted ([roadmap](https://github.com/preflightrig/cli/blob/main/ROADMAP.md)):
-
-- `preflightrig lint-spec`: checks that a spec has testable success criteria, an out-of-scope section and owned decisions.
-- Maturity levels instead of a flat count.
-- `preflightrig risk`: a go / no-go on a change before it merges.
+Missing less: `make` commands with no Makefile, files named without their folder, line numbers, versions. Then, a comparison of agents working with and without it: we have not measured yet whether it helps them. The plan is in the [roadmap](https://github.com/preflightrig/cli/blob/main/ROADMAP.md).
 
 No `AGENTS.md` yet? [`npm create preflightrig`](https://www.npmjs.com/package/create-preflightrig) offers a short one with commands that exist in your repo, and asks before writing it.
 
 ## How this repo is built
 
-With the method it checks for: [`AGENTS.md`](https://github.com/preflightrig/cli/blob/main/AGENTS.md), a spec per change in [`specs/`](https://github.com/preflightrig/cli/tree/main/specs), decisions in [`decisions/`](https://github.com/preflightrig/cli/tree/main/decisions), tests written before the code, ESLint, and CI that runs `preflightrig check --strict` on this repo. It scores 5 verified.
+With the method it checks for: [`AGENTS.md`](https://github.com/preflightrig/cli/blob/main/AGENTS.md), a spec per change in [`specs/`](https://github.com/preflightrig/cli/tree/main/specs), decisions in [`decisions/`](https://github.com/preflightrig/cli/tree/main/decisions), tests written before the code, ESLint, and CI that runs `preflightrig check --strict` on this repo.
 
 ---
 

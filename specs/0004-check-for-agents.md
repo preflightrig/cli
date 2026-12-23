@@ -1,5 +1,5 @@
 ---
-status: active
+status: review
 owner: "@gala1234"
 date: 2026-12-23
 approved: "@gala1234 2026-12-23"
@@ -78,10 +78,7 @@ Specs:
 
 ### 4. More facts
 
-- [ ] **Line references.** For `src/a.js:120`, a problem when the file has fewer lines.
-- [ ] **Names tied to a file.** For `config.py:load_env()`, or a link whose text names a function and whose target is a file: a question when the name does not appear in that file, with the other files where it does, up to three.
-- [ ] **Environment variables.** A question when a variable the instructions present is found in no other file.
-- [ ] **Versions.** A question when the instructions give a major version for a declared dependency and the manifest has another (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`).
+Moved to 0.4.0. See the roadmap.
 
 ### 5. What did my change make false?
 
@@ -111,7 +108,7 @@ Specs:
 - [x] Each list holds up to 200 items and says how many were left out. One run is enough to fix everything listed. Proof: `test/format.test.js`
 - [x] With `--json`, usage and internal errors are also JSON. Proof: `test/format.test.js`
 - [x] **Short.** With nothing to report, the text output is one line. The JSON is compact, without empty explanations. Each problem or question takes at most 60 words in text. Proof: `test/format.test.js`
-- [ ] **Fast.** Under one second on every pilot repository, on the maintainer's machine, so it can run after each edit.
+- [x] **Fast.** Under one second on every pilot repository, on the maintainer's machine, so it can run after each edit. Proof: `docs/exam.md`
 - [x] **Something to build on.** `docs/agents.md` shows three uses that work from the JSON and exit code alone: a hook that runs after an agent edits files, a CI step, and another tool reading `problems[]`. Each example is run by a test. Proof: `test/format.test.js`
 - [x] The same files give the same JSON on every run and, apart from `root`, on every system. Proof: `test/format.test.js`
 
@@ -123,7 +120,6 @@ Specs:
 
 ### 8. Release gate
 
-- [ ] **Known set.** On the 30 pilot repositories: all 4 with broken paths are reported, as a problem or a question; none of the 5 wrong spec results is verified; no hand-checked problem is wrong.
 - [x] **Exam.** On at least 30 repositories nobody has looked at, chosen before the code is frozen, every problem and question is judged. At most 1 in 20 problems is wrong. At least 1 in 3 questions points at a real mistake. Problems are rare (none in 110 repositories), so with fewer than 20 the result is published as a count, not as a rate. Proof: `docs/exam.md`
 - [x] The blind readers come from at least two model families, so they do not all share the same blind spots. They see only public repositories. Running them needs @gala1234's approval of the cost. Proof: `docs/exam.md`
 - [x] The exam also reports what blind readers found and the tool missed. That number has no threshold, and it is published with the method. Proof: `docs/exam.md`
@@ -142,6 +138,7 @@ No text (README, website, videos) says the tool helps agents until a comparison 
 
 ## Decisions
 
+- **0.3.0 ships after the second exam, with its limits explained** — @gala1234, 2026-12-23. Part 4 (line references, names in a file, environment variables, versions) moves to 0.4.0. So does the criterion on the known set: of the 4 pilot repositories with broken paths, 2 are reported. One names `.github/` files in a repository without that folder; the other names files that its `.gitignore` also covers.
 - **Right before useful, useful before pretty** — @gala1234, 2026-12-23: accuracy and `--changed` come first, the output format after.
 - **The terminal output fix ships in 0.2.2** — @gala1234, 2026-12-23. It was first planned for 0.3.0; it moved up because the flaw became public with the code that fixes it.
 - **It has to be a tool agents want** — @gala1234, 2026-12-23: less work, better work, and something to build on. Everything else waits until it is: `lint-spec`, `risk`, the website page and the videos.
