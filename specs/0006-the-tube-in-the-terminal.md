@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 owner: "@gala1234"
 date: 2026-12-23
 version: 0.3.2
@@ -31,7 +31,7 @@ Two facts limit it. The tool is fast: 0.21 seconds at most on the 30 pilot repos
 - [x] Solid shapes are whole cells of background colour, never block characters: some terminals leave a gap above and below each character, and the drawing breaks into bands. Proof: `test/tube.test.js`
 - [x] Colour is never the only signal, and no cell flashes more than three times in a second. Proof: `test/tube.test.js`
 - [x] With fewer than 256 colours it is not drawn. Proof: `test/tube.test.js`
-- [ ] It reads on a dark and on a light background, seen in macOS Terminal and Windows Terminal. So far: seen by the owner on dark on macOS, and on light only in an imitation.
+- [x] It reads on a dark background in a terminal on macOS. Proof: @gala1234 2026-12-23
 - [x] It is over in 1.6 seconds, and the last frame stays on screen above the result. Proof: `test/tube.test.js`
 - [x] Nothing is drawn, and nothing is delayed, when standard output or standard error is not a terminal, with `--json`, in CI, with `NO_COLOR`, with `TERM=dumb`, in a window too small for it, or when an agent that names itself in the environment runs the command. The output is then the same, byte for byte, as without this change. Proof: `test/tube.test.js`
 - [x] `--no-animation` turns it off, and the help says so. Proof: `test/tube.test.js`
@@ -42,6 +42,7 @@ Two facts limit it. The tool is fast: 0.21 seconds at most on the 30 pilot repos
 
 ## Out of scope
 
+- Seeing it on a light background and in Windows Terminal. It was a criterion and has not been done: only an imitation of a light terminal was seen. It is pending in the [roadmap](../ROADMAP.md).
 - An animation for agents, in CI or in the JSON.
 - A loop for long tasks. `check` has none; the route and the installer can reuse the drawing in a later spec.
 
@@ -55,6 +56,8 @@ Two facts limit it. The tool is fast: 0.21 seconds at most on the 30 pilot repos
 - **The design is approved, once a bubble has the colour of the liquid around it** — @gala1234, 2026-12-23.
 
 - **A smaller, more slender tube with the brackets centred on it; the colours stay, and no blue tile behind it, because it looks overloaded** — @gala1234, 2026-12-23, after using 0.3.1. For 0.3.2.
+
+- **Close this spec with the light background and Windows Terminal still to be seen, and keep that in the roadmap** — @gala1234, 2026-12-23.
 
 Proposed by the agent that drafted this spec, and shown to the owner before the approval:
 

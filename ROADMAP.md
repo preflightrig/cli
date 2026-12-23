@@ -7,8 +7,9 @@ Agents are the primary user of every tool ([decisions/0003](decisions/0003-agent
 - **0.1:** four checks by file name — agent instructions, specs, tests (JS/TS), linter.
 - **0.2:** declare, then verify ([decisions/0002](decisions/0002-declare-then-verify.md)). Five checks with three statuses and evidence.
 - **0.3 (now):** right first, and useful at the moment of a change ([specs/0004](specs/0004-check-for-agents.md), [decisions/0004](decisions/0004-facts-decide-doubts-are-asked.md)): problems, questions and what was not checked instead of grades; `--changed`; an exam on repositories nobody had looked at ([docs/exam.md](docs/exam.md)).
-- **0.4 (next):** miss less. What the exam showed first: `make` and `just` commands without their file or target, files named without their folder, `.github/` files in a repository that has no such folder. Then line references, names tied to a file, environment variables and versions. With another exam on new repositories.
-- **After that:** a comparison of agents with and without the tool; an optional skill; nested `AGENTS.md` files in monorepo packages; recognise more ways of declaring (tables, prose without backticks) as real repos show them.
+- **0.4 (next):** an answer the agent can trust ([specs/0007](specs/0007-the-agent-can-trust-the-answer.md)): it reads every instruction file an agent would load, `--changed` separates what the change broke from what was already wrong, and scripts of any name and `make` targets are checked. With another exam on new repositories, next to other linters.
+- **After that:** a result for every instruction line, so that an agent reads only what is left; a comparison of agents with and without the tool, starting with [specs/0008](specs/0008-does-naming-the-check-help.md); a way to accept a question; an optional skill; `just`; files named without their folder; line references, names tied to a file, environment variables and versions; more ways of declaring (tables, prose without backticks) as real repos show them.
+- **To be seen:** the test tube on a light background and in Windows Terminal. Nobody has looked at it there.
 - **Later:** reuse `lint-spec` to report declared specs that are empty or vague.
 
 ## `preflightrig lint-spec` — spec linter (waiting)
