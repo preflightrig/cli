@@ -5,7 +5,7 @@ input{flex:1;min-width:160px}.g{display:grid;grid-template-columns:repeat(auto-f
 .s{text-align:center}.s svg{width:min(210px,60vw);height:auto}.t{border-radius:10px;padding:14px;display:flex;gap:14px;align-items:flex-start;margin-top:14px;overflow:hidden}.t canvas{width:100px;height:120px;flex:none;}.t div{font:10.5px/10px Menlo,Consolas,monospace;white-space:pre}
 .d{background:#111317;color:#f4f6f8}.l{background:#fff;color:#111317;border:1px solid #e3e7ed}</style>
 <div class="c"><button id="r">Repetir</button><button data-v="1" aria-pressed="false">Velocidad real</button><button data-v=".25" aria-pressed="true">Cámara lenta</button><input id="p" type="range" min="0" max="1800" step="10" value="0" aria-label="Momento de la animación"><span id="n"></span></div><div class="g" id="g"></div>
-<script type="module">// One timeline for both drawings: svg(t) here, for web and video, and terminal(t) in term.js. Everything is a pure function of time.
+<script type="module">const T=(()=>{// One timeline for both drawings: svg(t) here, for web and video, and terminal(t) in term.js. Everything is a pure function of time.
 // 0 fill · 300 paths · 600 scripts · 900 specs · 1200 verdict · 1360 still (a tube broken by the last check lands at 1600).
 const FILL = 300, STEP = 300, MOVE = 190; // each check moves for MOVE, then rests, so the three steps can be counted
 const SHAKE = 200, BURST = 500, POP = 160;
@@ -94,7 +94,9 @@ function columns(t, result, at) {
   if (s.done) text[8] = [[`${SIGN[result]} ${SAY[result]}`, INK[result], true]];
   return text;
 }
-// The tube in a terminal. Whole cells of background colour, so no terminal can leave gaps in it; characters only for
+
+return{state,END,svg,columns}})();const{state,END,svg,columns}=T;
+const Q=(()=>{// The tube in a terminal. Whole cells of background colour, so no terminal can leave gaps in it; characters only for
 // what may float: bubbles. The sign is in the text beside it. A cell is [character, foreground, background, bold].
 
 const COLS = 20, ROWS = 12;
@@ -157,6 +159,7 @@ function terminal(t, result, at) {
   return g;
 }
 
+return{terminal,COLS,ROWS}})();const{terminal,COLS,ROWS}=Q;
 const RES=[["pass","Todo bien"],["problem","Algo falla"],["question","Hay una duda"]],g=document.getElementById("g"),$=i=>document.getElementById(i);
 g.innerHTML=RES.map(([r,n])=>`<section class="w"><h2>${n}</h2><div class="s" id="s-${r}"></div><div class="t d"><canvas id="d-${r}" width="${COLS*12}" height="${ROWS*24}"></canvas><div id="x-${r}"></div></div><div class="t l"><canvas id="l-${r}" width="${COLS*12}" height="${ROWS*24}"></canvas><div id="y-${r}"></div></div></section>`).join("");
 function draw(t){for(const [r] of RES){$("s-"+r).innerHTML=svg(t,r,1,r);const px=terminal(t,r,1);for(const k of "dl"){const c=$(k+"-"+r).getContext("2d");c.clearRect(0,0,COLS*12,ROWS*24);c.font="700 20px Menlo,Consolas,monospace";c.textAlign="center";c.textBaseline="middle";px.forEach((row,y)=>row.forEach(([ch,f,b],x)=>{if(b){c.fillStyle=b;c.fillRect(x*12,y*24,12,24)}if(f){c.fillStyle=f;c.fillText(ch,x*12+6,y*24+12)}}))}
