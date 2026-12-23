@@ -264,7 +264,7 @@ export function checkReferences(x) {
   return missing(
     "Fix or remove these references: an agent that follows them will not find the file.",
     evidence,
-    `${broken.length} of ${plural(checked.length, "cited path")} do not exist`,
+    `${broken.length} of ${plural(checked.length, "cited path")} ${checked.length === 1 ? "does" : "do"} not exist`,
   );
 }
 
