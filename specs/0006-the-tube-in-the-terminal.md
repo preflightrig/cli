@@ -17,15 +17,17 @@ Two facts limit it. The tool is fast: 0.21 seconds at most on the 30 pilot repos
 
 ## Success criteria
 
-- [ ] When a person runs `check` in a terminal, one test tube of four lines fills with purple liquid that bubbles. Purple means: not known yet.
-- [ ] The three groups it checks (paths, scripts, specs) go one after another in the same tube, without a cut. Each one that passes turns its third of the liquid green.
-- [ ] All three pass: the tube is green and shows `✓`.
-- [ ] One has a problem: the tube shakes and breaks in a small burst, and `✗` is left. It stops there; the result below lists everything.
-- [ ] One has a question: its third turns amber, the others go on, and the tube shows `?`.
+- [ ] When a person runs `check` in a terminal, they see two columns: a slender test tube on the left, and on the right the three groups it checks (paths, scripts, specs), marked one by one. It takes 12 lines.
+- [ ] Purple liquid fills the tube and bubbles all the time. Purple means: not known yet.
+- [ ] The three groups go one after another in the same tube, without a cut. Each one that passes turns a third of the liquid green.
+- [ ] The sign is outside the tube, always in the same place: `✓`, `✗` or `?`.
+- [ ] A problem: the tube cracks and breaks in a small burst. The broken tube stays in view, with `✗`.
+- [ ] A question: all the liquid turns amber, with `?`.
 - [ ] With `--changed` it moves the same way, and a line to read again is shown as `?`.
 - [ ] It never says more than the result: a colour or sign appears only for what the check has already found.
-- [ ] The sign and the word are always there: colour alone does not tell the result. Nothing flashes more than three times in a second.
-- [ ] It adds 1.8 seconds at most, in total, and is erased before the result is printed.
+- [ ] Colour is never the only signal, and nothing flashes more than three times in a second.
+- [ ] It reads on a dark and on a light background, seen in macOS Terminal and Windows Terminal. With fewer than 256 colours it is not drawn.
+- [ ] It is over in 1.6 seconds, and the last frame stays on screen above the result.
 - [ ] Nothing is drawn, and nothing is delayed, when standard output or standard error is not a terminal, with `--json`, in CI, with `NO_COLOR`, with `TERM=dumb`, or in a window too narrow for it. The output is then the same, byte for byte, as without this change.
 - [ ] `--no-animation` turns it off, and the help says so.
 - [ ] The cursor is visible again at the end, also after Ctrl+C.
@@ -42,10 +44,10 @@ Two facts limit it. The tool is fast: 0.21 seconds at most on the 30 pilot repos
 
 - **The test tube is the mark everywhere, animated, with kinds by mode, also in the terminal** — @gala1234, 2026-12-23.
 - **Purple bubbles and turns green step by step, with a check at the end; a failure ends in a small explosion that breaks the tube, with a cross** — @gala1234, 2026-12-23. The three checks follow each other in one tube.
+- **Two columns and a longer tube; the sign outside it; all the liquid amber for a question; the broken tube stays next to the cross; clearer, not longer** — @gala1234, 2026-12-23, after seeing the first drawing.
 
 Proposed by the agent that drafted this spec, not approved yet:
 
-- **It delays a person by up to 1.8 seconds.** The check itself takes about 0.1; the animation tells its result step by step. That is the price of seeing it.
-- **Amber for a question.** The owner described success and failure; this is the third result the tool has.
+- **It delays a person by up to 1.6 seconds.** The check itself takes about 0.1; the animation tells its result step by step. That is the price of seeing it.
 - **It goes to standard error**, so that a person who saves the output to a file gets clean text.
 - **It ships in 0.3.1**, with the new videos and GIF in the README.
