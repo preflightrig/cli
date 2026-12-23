@@ -176,6 +176,8 @@ const LATER_ELSEWHERE = new RegExp(
   "iu",
 );
 // "the site repo", but not "this repo" nor "the whole repo".
+// After a command, an arrow tells what it does, and "generates" too.
+const LATER_COMMAND = /\b(e\.g\.|for example|such as|example:)(\s|$)|\b(creates?|adds?|writes?|define) (an?|your|new|the) (\w+ )?(scripts?|commands?|targets?)\b/i;
 const OTHER_REPO = /\b(?:the|our|a|an) ([\w-]+)(?: [\w-]+)? repo(?:sitory)?\b/gi;
 const THIS_REPO = /^(same|whole|entire|current|git|github|gitlab|local|main|root|own|full|public|private|actual|present|target|given|cloned|user|project|source|code|template|npm|pnpm|yarn|bun|node|go|rust|python|typescript|javascript|monorepo|mono)$/i;
 const IN_ANOTHER = /^\s+(?:in|from) (?:the )?`([\w.]+(?:-[\w.]+)+)`/;
@@ -193,7 +195,7 @@ const MADE_FROM_THIS = new RegExp(
 const NEW_BLOCK = /^[\s>]*([-*+|#]|\d+[.)]|$)/;
 
 /** What the words around a path or command, from `index` for `length` characters, say about it. */
-function flagsAt(lines, i, index, length) {
+function flagsAt(lines, i, index, length, isCommand = false) {
   const lineText = lines[i];
   const plain = (s) => s.replace(/\*\*|__/g, "");
   // A paragraph goes on from the line before; a list item, table row or heading does not.
@@ -210,8 +212,8 @@ function flagsAt(lines, i, index, length) {
       [...clause.matchAll(OTHER_REPO)].some(([, which]) => !THIS_REPO.test(which)),
     owner: owner ?? null,
     within: after.match(IN_ANOTHER)?.[1] ?? null,
-    negated: NOT_BEFORE.test(clause) || NOT_AFTER.test(rest) || NOT_ELSEWHERE.test(sentence),
-    later: LATER.test(clause) || LATER_ELSEWHERE.test(sentence),
+    negated: NOT_BEFORE.test(clause) || NOT_AFTER.test(isCommand ? rest.replace(/^\s*(→|->|=>)/, "") : rest) || NOT_ELSEWHERE.test(sentence),
+    later: isCommand ? LATER_COMMAND.test(clause) : LATER.test(clause) || LATER_ELSEWHERE.test(sentence),
     newOnesGo: NEW_ONES_GO.test(clause),
     // One of several places, or only when there is one.
     optional: /^\s+or\b|^\s*或/.test(after) || /`\s+or\s+$|或\s*$/.test(before) || /^[^`]{0,80},\s+if (an?|any|one|there|it|you)\b/i.test(rest),
@@ -246,7 +248,7 @@ export function extractDeclarations(files) {
           const cmd = asCommand(part);
           if (!cmd) continue;
           any = true;
-          commands.push({ ...at, cmd, elsewhere: state.elsewhere, ...flags() });
+          commands.push({ ...at, cmd, elsewhere: state.elsewhere, ...flags(true) });
           const script = scriptFile(cmd);
           const path = script && asPath(script);
           if (path?.ref) paths.push({ ...at, ...path, elsewhere: state.elsewhere, foreign: false, ...flags() });
@@ -293,7 +295,7 @@ export function extractDeclarations(files) {
       at.context = `${heading} ${lineText}`;
       let isMade = null; // the same for all the line
       for (const m of said.matchAll(/`([^`\n]+)`/g)) {
-        const flags = () => ({ ...flagsAt(lines, i, m.index, m[0].length), madeFromThis: (isMade ??= MADE_FROM_THIS.test(at.context)) });
+        const flags = (isCommand) => ({ ...flagsAt(lines, i, m.index, m[0].length, isCommand), madeFromThis: (isMade ??= MADE_FROM_THIS.test(at.context)) });
         if (!readCommands(m[1], { elsewhere: false }, flags)) readPath(m[1], flags);
       }
       for (const { target, at: index } of linkTargets(live)) {

@@ -550,10 +550,10 @@ function checkMake(ctx, d, at, isCompared) {
   const near = isCompared() ? closest(files.map(({ rel, targets: names }) => ({ rel, names: [...names] })), missing[0]) : [seenIn(files[0].rel)];
   return [...there, item("missing-target", at, others.length > 0 ? others : near)];
 }
-/** `make run` needs no rule when run.c or run.sh is there, or a file with that name. */
+/** `make run` needs no rule when run.c or run.sh is there. With a folder called run/, it does nothing. */
 const isMadeAnyway = (ctx, file, name) =>
   name.includes(".") ||
-  foldersOf(ctx, file).some((folder) => namesIn(ctx.root, folder).some((n) => n === name || (n.startsWith(`${name}.`) && /\.(c|cc|cpp|C|p|f|F|r|s|S|mod|sh|y|l|o)$/.test(n))));
+  foldersOf(ctx, file).some((folder) => namesIn(ctx.root, folder).some((n) => n.startsWith(`${name}.`) && /\.(c|cc|cpp|C|p|f|F|r|s|S|mod|sh|y|l|o)$/.test(n)));
 const NOT_TARGETS = new Set("sure a an the it this that these your any changes edits one two no".split(" "));
 
 function checkDeclared(ctx) {

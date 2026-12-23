@@ -118,8 +118,8 @@ export function readMakefile(root, rel) {
       if (given.has(name)) changed.add(name);
       given.add(name);
     }
-    // The rules may be written by the Makefile itself.
-    if (isCut || /\$[({]eval\b|^\.RECIPEPREFIX/m.test(text)) globs.add("*");
+    // The rules may be written by the Makefile itself. `$(eval NAME := x)` only gives a value.
+    if (isCut || /\$[({]eval\s+(?![\w.-]+\s*[:?+]{0,3}=)|^\.RECIPEPREFIX/m.test(text)) globs.add("*");
     for (const line of lines) {
       const include = line.match(/^(-include|sinclude|include)\s+(.*)$/);
       if (include) {
@@ -186,7 +186,7 @@ export function targetsOf(cmd) {
   // "make test   runs the tests", "make test | tee log", "make test - all of them"
   const line = cmd
     .replace(/(?<![\w.-])\w[\w.-]*[:+?]?=("[^"]*("|$)|'[^']*('|$)|\S*)/g, "=")
-    .split(/(?<!\s)\s{2,}(?![-=\s])|\t|\s\d?[|&>]|\s(?:--?|–|—|→|->)\s/)[0];
+    .split(/(?<!\s)\s{2,}(?![-=\s])|\t|\s(?=[A-Z][a-z]+\s)|\s\d?[|&>]|\s(?:--?|–|—|→|->)\s/)[0];
   const words = line.trim().split(/\s+/).slice(1);
   const targets = words.filter((w, i) => !w.startsWith("-") && w !== "=" && !(/^\d+$/.test(w) && /^-[jl]$/.test(words[i - 1])));
   return { targets, isElsewhere: words.some((w) => ELSEWHERE.test(w)) };
