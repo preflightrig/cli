@@ -71,9 +71,12 @@ function statements(text) {
     }
     const whole = joined + line;
     joined = "";
-    if (/^\s*(override\s+)?define\s/.test(whole)) defining++;
-    else if (defining && /^\s*endef(\s|$)/.test(whole)) defining--;
-    else if (!defining && /^(?!\t)|^\s+-?include\s/.test(whole) && whole.trim()) out.push(withoutComment(whole).trim());
+    // Inside a definition, a line that starts with a tab is only text.
+    if (defining && whole.startsWith("\t")) continue;
+    if (/^\s*((override|export)\s+)*define\s/.test(whole)) {
+      if (!defining++) out.push(`${whole.trim().split(/\s+/).find((w) => !/^(override|export|define)$/.test(w)) ?? "_"} != define`);
+    } else if (defining && /^\s*endef(\s|$)/.test(whole)) defining--;
+    else if (!defining && /^(?!\t)|^\s+(-?include\s|[\w.-]+\s*[:?+]?=)/.test(whole) && whole.trim()) out.push(withoutComment(whole).trim());
   }
   return out;
 }
@@ -112,9 +115,13 @@ export function readMakefile(root, rel) {
     const lines = statements(text);
     // Those with two values are unknown from the start: another one may already have used the first.
     const given = new Set([...variables.keys()]);
+    const used = new Set();
     for (const line of lines) {
       const [, name, how] = line.match(ASSIGNS) ?? [];
-      if (!name || how === "+=") continue;
+      for (const [, word] of line.matchAll(/\$[({]([\w.-]+)/g)) used.add(word);
+      if (!name) continue;
+      // What is added after another one used it.
+      if (how === "+=" && !used.has(name)) continue;
       if (given.has(name)) changed.add(name);
       given.add(name);
     }
@@ -144,9 +151,9 @@ export function readMakefile(root, rel) {
         if (!/^\$[({](info|warning|error)\b/.test(line)) globs.add("*");
         continue;
       }
-      const [left, right = ""] = valueOf(line.replace(/\$[({][^(){}]*[)}]/g, (r) => r.replaceAll(":", ""))).split(/&?:/);
+      const [left] = valueOf(line.replace(/\$[({][^(){}]*[)}]/g, (r) => r.replaceAll(":", ""))).split(/&?:/);
       // "test: ARGS=1" gives a variable to a rule that is somewhere else.
-      if (!line.includes(":") || left.includes("=") || /^\s*[\w.-]+\s*[+?]?=/.test(right)) continue;
+      if (!line.includes(":") || left.includes("=") || /^[^:]*:\s*((export|override|private)\s+)*[\w.-]+\s*(\+|\?|:{1,3})?=/.test(line)) continue;
       for (const word of left.trim().split(/\s+/)) {
         const name = word.replace(/^\.\/(?=.)/, "");
         if (name === ".DEFAULT") globs.add("*");
@@ -187,7 +194,7 @@ export function targetsOf(cmd) {
   const line = cmd
     .replace(/(?<![\w.-])\w[\w.-]*[:+?]?=("[^"]*("|$)|'[^']*('|$)|\S*)/g, "=")
     .split(/(?<!\s)\s{2,}(?![-=\s])|\t|\s(?=[A-Z][a-z]+\s)|\s\d?[|&>]|\s(?:--?|–|—|→|->)\s/)[0];
-  const words = line.trim().split(/\s+/).slice(1);
+  const words = line.trim().split(/\s+/).slice(1).map((w) => w.replace(/(?<=\w)[:.,]$/, ""));
   const targets = words.filter((w, i) => !w.startsWith("-") && w !== "=" && !(/^\d+$/.test(w) && /^-[jl]$/.test(words[i - 1])));
   return { targets, isElsewhere: words.some((w) => ELSEWHERE.test(w)) };
 }

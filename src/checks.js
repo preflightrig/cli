@@ -382,12 +382,11 @@ function scriptOf(cmd) {
   const [tool, ...rest] = cmd.split(/\s+/);
   // "npm run dev: starts it"
   const [verb, name] = rest.filter((t) => !t.startsWith("-")).map((t) => t.replace(/(?<![:.,])[:.,]$/, ""));
-  // What follows a "\" may say which package.
-  if (WORKSPACE_FLAGS.test(cmd) || !verb || cmd.endsWith("\\")) return null;
+  // What follows a "\" may say which package, but not after " -- ".
+  if (WORKSPACE_FLAGS.test(cmd) || !verb || (cmd.endsWith("\\") && !cmd.includes(" -- "))) return null;
   if (tool === "npm") {
     if (["test", "t", "tst"].includes(verb)) return { name: "test", sure: true };
-    // npm has these without a script.
-    return ["run", "run-script", "rr"].includes(verb) && name && !["env", "restart", "start"].includes(name) ? { name, sure: true } : null;
+    return ["run", "run-script", "rr"].includes(verb) && name ? { name, sure: true } : null;
   }
   if (!["pnpm", "yarn", "bun"].includes(tool)) return null;
   if (tool === "bun" && verb === "test") return null; // Bun's own test runner
@@ -396,7 +395,7 @@ function scriptOf(cmd) {
 }
 
 // A place for a name, or a sentence: "npm run scripts live in package.json".
-const NOT_A_NAME = /^((the|a|your|my|some|any)?[-_]?(scripts?|commands?|tasks?|names?|something|whatever)([-_]?names?)?|foo|bar|baz|[A-Z]|X+|NAME|(your|my|some)[-_].*|the|a)$/;
+const NOT_A_NAME = /^((the|a|your|my|some|any)?[-_]?(scripts?|commands?|tasks?|names?|something|whatever)([-_]?names?)?|foo|bar|baz|[A-Z]|X+|NAME|(your|my|some)[-_](app|name)|the|a)$/;
 const isScriptName = (name) => name.includes(":") || name === "test" || name === "lint";
 const scriptIn = (pkg, name) => {
   const scripts = pkg?.scripts;
@@ -473,6 +472,7 @@ function checkCommands(ctx) {
     if (!own && packages.some(({ pkg }) => !pkg)) return []; // checkReading says why a package.json was not read
     const script = own ? scriptIn(own.pkg, run.name) : null;
     const isEmpty = script !== null && runsNothing(script);
+    if (script === null && isInNpm(ctx, d, run.name, packages)) return item("tool-command", at);
     if ((script === null || isEmpty) && isOfAnother(ctx, d)) return item("other-repository", at);
     if (d.negated && (script === null || isEmpty)) return item("negated-line", at);
     if (d.later && (script === null || isEmpty)) return item("later-path", at);
@@ -489,6 +489,14 @@ function checkCommands(ctx) {
     if (EXAMPLE.test(d.file) && packages[0].rel === "package.json") return item("no-package-json", at, [seenIn("package.json")]);
     return run.sure ? item("missing-script", at, compared++ < MAX_COMPARED ? closest(packages.map(scriptsIn), run.name) : [seenIn(packages[0].rel)]) : item("tool-command", at);
   });
+}
+
+/** npm runs these without a script: `start` when there is a server.js, and `restart` when it can start. */
+function isInNpm(ctx, d, name, packages) {
+  if (!d.cmd.startsWith("npm ")) return false;
+  const canStart = () => foldersOf(ctx, d.file).some((folder) => exists(ctx.root, path.posix.join(folder, "server.js")));
+  if (name === "restart") return canStart() || packages.some(({ pkg }) => scriptIn(pkg, "start") !== null);
+  return name === "env" || (name === "start" && canStart());
 }
 
 /** True when the line speaks of the scripts of another project, or of one made from this one. */
@@ -533,10 +541,10 @@ function checkMake(ctx, d, at, isCompared) {
   const reason = () => {
     if (!missing.every((name) => /^[\w.@+-]+$/.test(name) && !/^[A-Z_]+$/.test(name))) return "command-pattern";
     // "make sure that it works" in a block of text.
-    const isKnown = there.length > 0 || targets.some((name) => isRun(name, TEST_WORDS) || isRun(name, LINT_WORDS));
-    if (NOT_TARGETS.has(targets[0]) || (missing.length > 1 && !isKnown) || /\b(pass|green|work)\b/.test(d.cmd)) return "other-command";
+    const isKnown = targets.some((name) => isRun(name, TEST_WORDS) || isRun(name, LINT_WORDS));
+    if (NOT_TARGETS.has(targets[0]) || targets.slice(1).some((name) => IN_A_SENTENCE.has(name)) || (missing.length > 2 && !isKnown)) return "other-command";
     if (missing.some((name) => files.some((f) => f.globs.some((g) => mayBe(g, name))))) return "make-rule";
-    if (foldersOf(ctx, d.file).some((folder) => isWritten(ctx.root, folder)) || missing.some((name) => isMadeAnyway(ctx, d.file, name))) return "make-rule";
+    if (foldersOf(ctx, d.file).some((folder) => isWritten(ctx.root, folder)) || missing.every((name) => isMadeAnyway(ctx, d.file, name))) return "make-rule";
     if (d.negated) return "negated-line";
     if (d.later) return "later-path";
     if (isOfAnother(ctx, d)) return "other-repository";
@@ -550,11 +558,14 @@ function checkMake(ctx, d, at, isCompared) {
   const near = isCompared() ? closest(files.map(({ rel, targets: names }) => ({ rel, names: [...names] })), missing[0]) : [seenIn(files[0].rel)];
   return [...there, item("missing-target", at, others.length > 0 ? others : near)];
 }
-/** `make run` needs no rule when run.c or run.sh is there. With a folder called run/, it does nothing. */
+/** `make run` needs no rule when run.c is there. With a folder called run/, it does nothing. */
 const isMadeAnyway = (ctx, file, name) =>
   name.includes(".") ||
-  foldersOf(ctx, file).some((folder) => namesIn(ctx.root, folder).some((n) => n.startsWith(`${name}.`) && /\.(c|cc|cpp|C|p|f|F|r|s|S|mod|sh|y|l|o)$/.test(n)));
-const NOT_TARGETS = new Set("sure a an the it this that these your any changes edits one two no".split(" "));
+  foldersOf(ctx, file).some((folder) => namesIn(ctx.root, folder).some((n) => n.startsWith(`${name}.`) && /\.(c|cc|cpp|C|p|f|F|r|s|S|mod|y|l|o)$/.test(n)));
+const IN_A_SENTENCE = new Set(
+  "a an and are as at be before but by changes commits edits faster for from green in into is it of on only or pass passes run runs so sure that the then to until when with work works you your".split(" "),
+);
+const NOT_TARGETS = new Set("sure a an the it this that these your any changes edits one two no small minimal".split(" "));
 
 function checkDeclared(ctx) {
   const declares = (words) => ctx.all.commands.some((d) => isRun(d.cmd, words));

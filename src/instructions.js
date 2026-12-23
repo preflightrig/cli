@@ -179,7 +179,7 @@ const LATER_ELSEWHERE = new RegExp(
 // After a command, an arrow tells what it does, and "generates" too.
 const LATER_COMMAND = /\b(e\.g\.|for example|such as|example:)(\s|$)|\b(creates?|adds?|writes?|define) (an?|your|new|the) (\w+ )?(scripts?|commands?|targets?)\b/i;
 const OTHER_REPO = /\b(?:the|our|a|an) ([\w-]+)(?: [\w-]+)? repo(?:sitory)?\b/gi;
-const THIS_REPO = /^(same|whole|entire|current|git|github|gitlab|local|main|root|own|full|public|private|actual|present|target|given|cloned|user|project|source|code|template|npm|pnpm|yarn|bun|node|go|rust|python|typescript|javascript|monorepo|mono)$/i;
+const THIS_REPO = /^(same|whole|entire|current|git|github|gitlab|local|main|root|own|full|public|private|actual|present|target|given|cloned|user|project|source|code|npm|pnpm|yarn|bun|node|go|rust|python|typescript|javascript|monorepo|mono)$/i;
 const IN_ANOTHER = /^\s+(?:in|from) (?:the )?`([\w.]+(?:-[\w.]+)+)`/;
 // "A decision gets a record in `docs/decisions/`" says where to put the next one.
 const NEW_ONES_GO = /\b(gets?|goes?|belongs?|place|add|put|record)\s(\S+\s){0,6}(in|into|to|under)\s*$/i;
@@ -187,9 +187,9 @@ const PLANNED = /\b(planned|proposed|intended) (layout|structure|architecture)\b
 // "In a generated app, `npm run dev`": its scripts are not the ones here.
 const PROJECT = "(apps?|applications?|projects?|repos?|repositor(y|ies)|sites?|workspaces?)(?! \\w*(feature|page|file|route))\\b";
 const MADE_FROM_THIS = new RegExp(
-  `\\b(generated|scaffolded|bootstrapped|resulting|consuming|consumer|downstream|users?['’]s?|customer) (\\w+ )?${PROJECT}|` +
-    `\\b(in|inside|for) (a|an|the|each|every|your) (new|created|target|host) (\\w+ )?${PROJECT}|\\bnew ${PROJECT} (come|have|get|start|run)|` +
-    "\\b(in|inside|from) (a|an|the|each|every|your) (\\w+ )?(template|starter|boilerplate|scaffold)\\b|\\b(template|starter|boilerplate)['’]s\\b",
+  `\\b(generated|scaffolded|bootstrapped|resulting|consuming|downstream|users?['’]s?) (\\w+ )?${PROJECT}|` +
+    `\\b(in|inside|into|from) ((a|an|the|each|every|your) )?(new|created|target) (\\w+ )?${PROJECT}|\\bnew ${PROJECT} (is|are|comes?|has|have|gets?|starts?|runs?) |` +
+    "\\b(in|inside) (a|an|the|each|every|your) (\\w+ )?(template|starter|boilerplate|scaffold)\\b|\\b(template|starter|boilerplate) repo\\b|\\b(template|starter|boilerplate)['’]s\\b",
   "i",
 );
 const NEW_BLOCK = /^[\s>]*([-*+|#]|\d+[.)]|$)/;
@@ -265,8 +265,9 @@ export function extractDeclarations(files) {
       if (part === "open") {
         // "Never run:" speaks of the block that follows.
         const intro = lines[i - 1]?.trim() ? i - 1 : i - 2;
-        const said = lines[intro]?.trimEnd().endsWith(":") ? flagsAt(lines, intro, lines[intro].length, 0) : {};
-        const about = `${heading} ${lines[intro]?.trimEnd().endsWith(":") ? lines[intro] : ""}`;
+        const isIntro = /:[*_]*\s*$|^[^.!?]*\b(in|inside)\b[^.!?]*[^.!?\s]\s*$/i.test(lines[intro]?.slice(-300) ?? "") && !/^#/.test(lines[intro]);
+        const said = /:[*_]*\s*$/.test(lines[intro]?.slice(-300) ?? "") ? flagsAt(lines, intro, lines[intro].length, 0) : {};
+        const about = `${heading} ${isIntro ? lines[intro] : ""}`;
         fence = {
           line: i + 1,
           elsewhere: false,
