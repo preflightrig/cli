@@ -10,6 +10,23 @@ permissions:
   contents: read
 
 jobs:
+  # specs/0005-the-route.md: specs in order, and a test that fails on the old code.
+  route:
+    name: Route
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the gate compares with the base commit
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/route.mjs check
+      # The checkout is the merge of the pull request into main; HEAD^1 is that main.
+      - if: github.event_name == 'pull_request'
+        run: node scripts/route.mjs gate HEAD^1
+
   test:
     name: Node ${{ matrix.node }} · ${{ matrix.os }}
     runs-on: ${{ matrix.os }}

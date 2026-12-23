@@ -13,7 +13,8 @@
   "scripts": {
     "test": "node --test \"test/*.test.js\"",
     "lint": "eslint .",
-    "check:self": "node bin/preflightrig.js check ."
+    "check:self": "node bin/preflightrig.js check .",
+    "route": "node scripts/route.mjs"
   },
   "engines": {
     "node": ">=20"

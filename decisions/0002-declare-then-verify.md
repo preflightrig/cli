@@ -1,6 +1,6 @@
 # 0002 — Declare, then verify
 
-- **Status**: accepted
+- **Status**: superseded by 0004
 - **Date**: 2026-12-17
 - **Decided by**: @gala1234
 

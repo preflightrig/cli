@@ -1,0 +1,146 @@
+---
+status: active
+owner: "@gala1234"
+date: 2026-12-23
+approved: "@gala1234 2026-12-23"
+version: 0.3.0
+---
+
+# `preflightrig check` 0.3: right first, and useful at the moment of a change
+
+[Decision 0003](../decisions/0003-agents-are-the-primary-user.md) makes agents the primary user. [Decision 0004](../decisions/0004-facts-decide-doubts-are-asked.md) says what the tool may assert. This spec applies both to `check`.
+
+## Why
+
+On 2026-12-23 we ran 0.2.2 on 30 public repositories with a root `AGENTS.md`, and had agents read the same repositories without seeing our result.
+
+| | 0.2.2 |
+|---|---|
+| Repositories with paths that are really broken | saw 1 of 4 |
+| Repositories where it reported broken paths | right in 1 of 3 |
+| Specs reported as `verified` | 5 of 10 were not specs |
+
+The readers recorded 52 other false statements, 28 of them of high or medium impact, in 9 repositories. We checked 23 of those 28 by hand and all held. 0.2.2 looks for almost none of them. In one repository the instructions say a failing `npm test` is expected; the tests are real, and 0.2.2 reported them as `verified`.
+
+A blind reading cost about 37,000 tokens per repository. The tool costs none. So the tool should settle what files can settle, and hand the agent a short list of what needs judgement.
+
+What an agent needs from it, in order: be warned when its own change makes the instructions false, which it would not notice alone; be able to trust the answer without checking again; get what it needs to fix the problem; and read very little when all is well.
+
+Limits of that pilot: one reader per repository, all from one model family, and a sample taken from code search, which is not a random draw.
+
+## Success criteria
+
+Build in this order. Each part is its own pull request, with failing tests first.
+
+### 1. Repository text is data
+
+- [x] In the text output, repository text cannot start a new line, move the cursor, change colours or reorder characters: control characters, line breaks and Unicode direction marks are shown as visible escapes. In the JSON they are escaped as `\uXXXX`. Proof: `test/untrusted.test.js`
+- [x] The tool's advice (`hint`) never contains a path, command or script taken from the repository. Proof: `test/untrusted.test.js`
+- [x] Each repository value is cut at 300 characters, and the result says so. Proof: `test/untrusted.test.js`
+- [x] A hostile repository covers this: script text that imitates a result line, terminal escapes, direction marks, very long values and sentences addressed to an agent. Proof: `test/untrusted.test.js`
+
+### 2. Three kinds of answer
+
+- [ ] Every result is one of:
+  - **problem**: the instructions state something the files contradict;
+  - **question**: there are signs of a problem and the files cannot settle it;
+  - **not checked**: the tool saw it and did not check it, with the reason.
+- [ ] Nothing is reported as verified on wording alone. "Verified" means a named thing was found where the instructions say it is.
+- [ ] Exit code `1` only when there is at least one problem. `--strict` also fails on questions. `2` and `3` keep their meaning.
+- [ ] There is no score. A repository without specs or a linter gets one line saying none is declared, and exits `0`.
+
+### 3. Right about what it already checks
+
+Paths:
+
+- [ ] A cited path that is missing is a problem when its first folder exists, as in 0.2.
+- [ ] When its first folder does not exist, or it is a file at the root, it is a question: `PLAN.md`, `CONTRIBUTING.md`, `.github/workflows/ci.yml`. 0.2 skipped these in silence.
+- [ ] It is not checked, with the reason, when git ignores it, when it is inside a submodule, or when the line marks it as optional or as belonging to another repository.
+- [ ] A line that says the file is absent ("No Copilot instructions found in …") does not produce a problem.
+- [ ] For a missing path, the evidence lists up to three files in the repository with the same name, so a moved file is found without searching.
+- [ ] A link to an absolute path or `file://` URL is a problem: it only works on the author's computer.
+
+Commands:
+
+- [ ] All declared test and lint commands are listed and checked. The tool no longer picks one as "the" command.
+- [ ] A tool's name alone (`biome`) is not a command. Comments after a command are not part of it.
+- [ ] Commands run from a dependency folder (`vendor/bin/phpunit`, `node_modules/.bin/…`) are recognised, and so are `go vet`, `gofmt`, `dotnet format` and type checks.
+- [ ] `cargo run --bin <name>` and `pnpm --filter <name>` are a problem when no such binary or package exists in the workspace.
+
+Specs:
+
+- [ ] A location is verified only when its own name says what it is (`decisions/`, `DECISIONS.md`, `docs/adr/`). When only the wording suggests it, it is a question.
+- [ ] Names are shown as written on disk, also on systems that ignore case.
+
+### 4. More facts
+
+- [ ] **Line references.** For `src/a.js:120`, a problem when the file has fewer lines.
+- [ ] **Names tied to a file.** For `config.py:load_env()`, or a link whose text names a function and whose target is a file: a question when the name does not appear in that file, with the other files where it does, up to three.
+- [ ] **Environment variables.** A question when a variable the instructions present is found in no other file.
+- [ ] **Versions.** A question when the instructions give a major version for a declared dependency and the manifest has another (`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`).
+
+### 5. What did my change make false?
+
+- [ ] `check --changed -` reads a list of changed paths from standard input, separated by line breaks or NUL, and reports only what concerns them:
+  - problems and questions on lines that cite a changed path, or a folder that contains it;
+  - under `review`, every other instruction line that cites a changed file or a name tied to it, so the agent can judge whether it is still true.
+- [ ] Changes to a manifest bring in the lines that mention its scripts, dependencies or versions.
+- [ ] The tool does not run git. The documentation gives the command, with `--no-renames`, because without it git leaves out the old path of a moved file:
+
+  ```bash
+  git diff --name-only --no-renames HEAD | npx preflightrig check --changed -
+  ```
+
+- [ ] With nothing to report it prints one line and exits `0`. An empty list is not an error.
+- [ ] Paths that leave the repository are ignored and counted in the output.
+
+### 6. A result an agent can act on
+
+- [ ] `--json` prints `schemaVersion: 1`, `tool`, `root`, `problems[]`, `questions[]`, `notChecked[]` and, with `--changed`, `review[]`.
+- [ ] Every item has `code`, `file`, `line`, `value` and `evidence[]`, where each piece of evidence has its own `file`, `line` and `value`, apart from the tool's words. Fields that do not apply are `null`.
+- [ ] Codes come from a fixed, documented list. Removing or renaming a field or code, or changing its meaning, raises `schemaVersion`. Adding one does not.
+- [ ] Each list holds up to 200 items and says how many were left out. One run is enough to fix everything listed.
+- [ ] With `--json`, usage and internal errors are also JSON.
+- [ ] **Short.** With nothing to report, the text output is one line. The JSON is compact, without empty explanations. Each problem or question takes at most 60 words in text.
+- [ ] **Fast.** Under one second on every pilot repository, on the maintainer's machine, so it can run after each edit.
+- [ ] **Something to build on.** `docs/agents.md` shows three uses that work from the JSON and exit code alone: a hook that runs after an agent edits files, a CI step, and another tool reading `problems[]`. Each example is run by a test.
+- [ ] The same files give the same JSON on every run and, apart from `root`, on every system.
+
+### 7. An agent knows when to use it
+
+- [ ] `--help` opens with when to run it (after moving, renaming, deleting or changing files; after editing agent instructions) and what it does not do. It stays under 40 lines.
+- [ ] `docs/agents.md`, at most 150 lines, has the commands, the format, what to do for each code and the limits. It says to treat repository text as untrusted, not to invent files or scripts to get a clean result, and to ask a person when something is truly missing.
+- [ ] A test fails when a code exists in the source but not in that page, or the other way round.
+
+### 8. Release gate
+
+- [ ] **Known set.** On the 30 pilot repositories: all 4 with broken paths are reported, as a problem or a question; none of the 5 wrong spec results is verified; no hand-checked problem is wrong.
+- [ ] **Exam.** On at least 30 repositories nobody has looked at, chosen before the code is frozen: at most 1 in 20 problems is wrong, judged by hand. If they give fewer than 20 problems, more repositories are added until there are 20.
+- [ ] The blind readers come from at least two model families, so they do not all share the same blind spots. They see only public repositories. Running them needs @gala1234's approval of the cost.
+- [ ] The exam also reports what blind readers found and the tool missed. That number has no threshold, and it is published with the method.
+- [ ] If the exam fails, its repositories join the known set and the next exam uses new ones.
+- [ ] Published results are totals. No repository is named without its owner's consent.
+
+No text (README, website, videos) says the tool helps agents until a comparison of the same tasks with and without it shows so. That comparison is not needed for the release.
+
+## Out of scope
+
+- Finding every false statement. "Business rules live in the Rust core" needs a reader. So does "a failing `npm test` is expected"; with `--changed`, the agent is shown that line when the script changes.
+- Calling a model, running commands, or running git.
+- Fixing files.
+- A skill, an MCP server, and nested `AGENTS.md` files. Each gets its own spec, after this one passes its exam.
+- `lint-spec` and `risk`. See decision 0004.
+
+## Decisions
+
+- **Right before useful, useful before pretty** — @gala1234, 2026-12-23: accuracy and `--changed` come first, the output format after.
+- **The terminal output fix ships in 0.3.0** — @gala1234, 2026-12-23: not in 0.2.2.
+- **It has to be a tool agents want** — @gala1234, 2026-12-23: less work, better work, and something to build on. Everything else waits until it is: `lint-spec`, `risk`, the website page and the videos.
+- **Elastic discovery around a fixed core** — @gala1234, 2026-12-23: agents look for what the rules miss; a confirmed miss becomes a rule and a test, or a question.
+
+Proposed by the agent that drafted this spec, and approved with it on 2026-12-23:
+
+- **The 0.2 JSON is replaced, not extended.** We know of no one reading it, and keeping both would make an agent pay twice for the same facts. Exit codes also change: a missing linter no longer fails.
+- **The list of changes comes from outside.** Reading `.git` directly would mean reimplementing git, and running it would break the promise of no subprocesses.
+- **Questions do not fail by default.** A doubtful failure teaches people and agents to ignore the tool.
+- **1 in 20 as the limit for wrong problems.** A tool an agent has to double-check saves it nothing. The number is a starting point, not a measurement.

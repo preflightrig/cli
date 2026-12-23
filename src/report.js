@@ -1,4 +1,7 @@
 // Turns check results into text (for people) or JSON (for machines).
+// `found` and `evidence` carry repository text: they are escaped here, in one place.
+import { visible, shown, escapeJson } from "./untrusted.js";
+
 export const SITE = "https://galacalero.com";
 export const CONTRACT_URL = "https://github.com/preflightrig/cli#the-contract";
 
@@ -22,20 +25,20 @@ export function toReport({ version, root, checks }) {
 }
 
 export function formatJson(report) {
-  return `${JSON.stringify(report, null, 2)}\n`;
+  return escapeJson(`${JSON.stringify(report, null, 2)}\n`);
 }
 
 export function formatText(report, { color = false } = {}) {
   const p = painter(color);
   const width = Math.max(...report.checks.map((c) => c.title.length));
-  const lines = ["", `${p("bold", "preflightrig check")} ${p("dim", `v${report.version} · ${report.root}`)}`, ""];
+  const lines = ["", `${p("bold", "preflightrig check")} ${p("dim", `v${report.version} · ${visible(report.root)}`)}`, ""];
 
   for (const c of report.checks) {
     const [style, mark] = MARK[c.status];
-    const found = c.found ?? "missing";
+    const found = shown(c.found ?? "missing");
     lines.push(`  ${p(style, mark)} ${c.title.padEnd(width)}  ${c.status === "missing" ? p("red", found) : found}`);
-    if (c.evidence.length > 0) lines.push(`      ${p("dim", c.evidence.join(" · "))}`);
-    if (c.hint) lines.push(`    ${p("cyan", "→")} ${c.hint}`);
+    if (c.evidence.length > 0) lines.push(`      ${p("dim", c.evidence.map(shown).join(" · "))}`);
+    if (c.hint) lines.push(`    ${p("cyan", "→")} ${visible(c.hint)}`);
   }
 
   const { verified, detected, missing } = report.summary;

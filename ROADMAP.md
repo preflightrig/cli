@@ -1,16 +1,18 @@
 # Roadmap
 
-How each tool is meant to grow. This is a plan, not a promise: each step starts as a spec in `specs/`, and anything that changes direction is recorded in `decisions/`.
+Agents are the primary user of every tool ([decisions/0003](decisions/0003-agents-are-the-primary-user.md)). This is how each one is meant to grow. This is a plan, not a promise: each step starts as a spec in `specs/`, and anything that changes direction is recorded in `decisions/`.
 
 ## `preflightrig check` — readiness check
 
 - **0.1:** four checks by file name — agent instructions, specs, tests (JS/TS), linter.
-- **0.2.0 (now):** declare, then verify ([decisions/0002](decisions/0002-declare-then-verify.md)). Five checks with three statuses (verified, detected, missing) and evidence; stale references in the instructions; tests and linters beyond JavaScript; CI evidence; `--strict`.
-- **Next:** read nested `AGENTS.md` files in monorepo packages; recognise more ways of declaring (tables, prose without backticks) as real repos show them.
-- **Later:** maturity levels instead of a flat count, once there are enough checks to tell levels apart. Reuse `lint-spec` to report declared specs that are empty or vague.
+- **0.2 (now):** declare, then verify ([decisions/0002](decisions/0002-declare-then-verify.md)). Five checks with three statuses (verified, detected, missing) and evidence; stale references in the instructions; tests and linters beyond JavaScript; CI evidence; `--strict`.
+- **0.3.0 (next):** right first, and useful at the moment of a change ([specs/0004](specs/0004-check-for-agents.md), [decisions/0004](decisions/0004-facts-decide-doubts-are-asked.md)): problems, questions and what was not checked instead of grades; more facts; `--changed`; an accuracy exam before release.
+- **After that:** a comparison of agents with and without the tool; an optional skill; nested `AGENTS.md` files in monorepo packages; recognise more ways of declaring (tables, prose without backticks) as real repos show them.
+- **Later:** reuse `lint-spec` to report declared specs that are empty or vague.
 
-## `preflightrig lint-spec` — spec linter (0.3.0)
+## `preflightrig lint-spec` — spec linter (waiting)
 
+- Starts when `check` has passed its exam and a comparison shows it helps an agent (decisions/0004). The same goes for `risk`.
 - Deterministic rules, no LLM calls: success criteria present, out of scope present, decisions with an owner, no open questions or placeholders.
 - `status: draft` reports without failing; `status: ready` (or no status) fails on errors. `--strict` turns warnings into errors.
 - Starting point: the rule catalogue drafted on 2026-12-17, rewritten in English, one test per rule.
@@ -20,7 +22,17 @@ How each tool is meant to grow. This is a plan, not a promise: each step starts 
 - Writes what `check` reports as missing: `AGENTS.md`, a first spec, a CI workflow. Asks before writing each file; never overwrites.
 - Published as `create-preflightrig` once it does something useful (no placeholder package).
 
-## `preflightrig risk` — change-risk classifier
+## The route — how a change travels from idea to merge
+
+The first idea behind this project, and the reason for the other tools: install, in any repository, a way of working where agents build and checks decide. It is not specified yet. It has three layers:
+
+1. **Specs an agent can draft and a script can check.** The person says what they want and decides; the agent writes the spec; fixed rules say whether it is ready.
+2. **A routed process.** Each change is in one state (pending, active, in review, done). Each step has its own instructions, a clear exit condition, and stops for a person only where it must.
+3. **Checks on the result, not on the story.** A test that fails before and passes after, the spec's own verification run in CI, and `risk` to say what can merge without a person.
+
+How it grows: this repository uses it first, in its smallest form. A piece is published only after it has worked here, and each one can be used alone. `lint-spec` is layer 1, `risk` is part of layer 3, and the installer puts the pieces in place. `check` comes first, because every step relies on instructions that are true.
+
+## `preflightrig risk` — change-risk classifier (waiting)
 
 - Reads a diff and classifies it (low / review / block) from deterministic signals: files touched, migrations, auth, dependency changes.
 
