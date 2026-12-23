@@ -75,7 +75,8 @@ function lines(item, mark, p) {
   ];
 }
 
-function changeSummary({ problems, questions, review, changed }, p) {
+function changeSummary({ problems, questions, review, notChecked, changed }, p) {
+  if (changed.paths + changed.outside === 0) return "The list was empty: nothing to check.";
   const counts = [
     [problems, "problem"],
     [questions, "question"],
@@ -83,13 +84,14 @@ function changeSummary({ problems, questions, review, changed }, p) {
   ].map(([list, word]) => list.length > 0 && plural(list.length, word) + (word === "line" ? " to read again" : ""));
   const said = counts.filter(Boolean).join(", ");
   const outside = changed.outside > 0 ? ` Outside this folder: ${changed.outside}.` : "";
+  const unchecked = notChecked.length > 0 ? ` Not checked: ${notChecked.length} (--json says why).` : "";
   const outcome = said ? p("bold", `${said}.`) : p("green", "No instructions to update.");
-  return `${outcome} Changed: ${plural(changed.paths, "file")}.${outside}`;
+  return `${outcome} Changed: ${plural(changed.paths, "file")}.${outside}${unchecked}`;
 }
 
 /** One line: the outcome, what was found, and what was left out. */
 function summary({ verified, problems, questions, notChecked, review = [], changed }, p) {
-  if (changed) return changeSummary({ problems, questions, review, changed }, p);
+  if (changed) return changeSummary({ problems, questions, review, notChecked, changed }, p);
   const counts = [problems.length > 0 && plural(problems.length, "problem"), questions.length > 0 && plural(questions.length, "question")];
   const outcome =
     problems.length + questions.length === 0

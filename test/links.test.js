@@ -31,12 +31,36 @@ describe("text that is not a live link", () => {
     "a longer fence with a shorter one inside": "````\n```md\n```\n[x](docs/old.md)\n````",
     "a fence of another character": "~~~\n```\n[x](docs/old.md)\n~~~",
     "a fence in a quote": "> ```\n> [x](docs/old.md)\n> ```",
+    "an example tag": "<example>\n[x](docs/old.md)\n</example>",
+    "preformatted HTML": "<pre>[x](docs/old.md)</pre> <code>[x](docs/old.md)</code>",
+    "a fence that starts a list item": "1. ```md\n   [x](docs/old.md)\n   ```",
+    "code over two lines": "Write `a\n[x](docs/old.md)` like this.",
+    "front matter": "---\nlink: [x](docs/old.md)\n---\ntext",
+    "an escaped closing bracket": "[x\\](docs/old.md)",
+    "a footnote": "[^1]: setup.md describes it",
+    "a word in brackets and a sentence": "[Required]: config.yaml must exist",
+    "a path a line gives as an example": "Link it, for example [Setup](setup.md).",
+    "a file the line says is created": "The script creates [report](docs/report.md).",
+    "a bad example of a link": "Never write links such as [x](file:///Users/me/a.md).",
     "a regular expression": "Names match [a-z](foo/bar) only.",
   })) {
-    test(name, () => assert.deepEqual(look(text).problems, []));
+    test(name, () => {
+      assert.deepEqual(look(text).problems, []);
+      assert.deepEqual(look(text.replaceAll("\n", "\r\n")).problems, [], "with CRLF");
+    });
   }
   test("a comment that never closes hides nothing", () =>
     assert.deepEqual(values(look("<!-- a\n[x](docs/old.md)").problems), ["broken-link docs/old.md"]));
+  test("a fence ends with its list item or quote, and hides nothing after it", () => {
+    for (const text of ["1. ```bash\n   ls\n   ```\n\n[x](docs/old.md)", "> ```\n> a\n\n[x](docs/old.md)"]) {
+      assert.deepEqual(values(look(text).problems), ["broken-link docs/old.md"], text);
+    }
+  });
+  test("code in a comment or in indented code is not read", () => {
+    for (const text of ["a <!-- `npm run test:gone` --> b", "Text:\n\n    `npm run test:gone`"]) {
+      assert.deepEqual(look(text, { "package.json": {} }).problems, [], text);
+    }
+  });
   test("a link after a fence is live", () =>
     assert.deepEqual(values(look("```\na\n```\n[x](docs/old.md)").problems), ["broken-link docs/old.md"]));
 });
@@ -54,6 +78,8 @@ describe("targets that are there", () => {
     ["docs/", "docs/real.md"],
     ["LICENSE", "LICENSE"],
     ["docs/real.md:117", "docs/real.md"],
+    ["docs/a\\_b.md", "docs/a_b.md"],
+    ["docs/a&amp;b.md", "docs/a&b.md"],
   ]) {
     test(target, () => {
       const r = look(`[x](${target})`, { [file]: "" });

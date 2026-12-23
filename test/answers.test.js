@@ -292,6 +292,20 @@ describe("commands that are not a contradiction", () => {
     }
   });
 
+  test("a script that may not exist, by its flags or its line", () => {
+    for (const text of [
+      "`npm run test:x --if-present`",
+      "`npm run test:x -ws`",
+      "The `npm run test:...` scripts.",
+      "Create a script such as `npm run test:x`.",
+      "Never run:\n\n```\nnpm run test:x\n```",
+    ]) {
+      assert.deepEqual(codesOf(text).problems, [], text);
+    }
+    const none = { "package.json": { scripts: { test: 'echo "Error: no test specified" && exit 1' } } };
+    assert.deepEqual(codesOf("There are no tests yet: `npm test` is a placeholder.", none).problems, []);
+  });
+
   test("a script name with an install word in it is still a test", () =>
     assert.deepEqual(codesOf("`npm run test:create`").problems, ["missing-script"]));
 

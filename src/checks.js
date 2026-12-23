@@ -86,7 +86,7 @@ const PKG_MANAGER_BUILTINS = new Set(
     "doctor info view version workspace workspaces plugin set cache constraints explain node npm x"
   ).split(" "),
 );
-const WORKSPACE_FLAGS = /(^|\s)(-r|--recursive|--filter|-F|-C|--dir|--cwd|-w|--workspace|--workspaces|--prefix|workspace|workspaces)(\s|=|$)/;
+const WORKSPACE_FLAGS = /(^|\s)(-r|--recursive|--filter|-F|-C|--dir|--cwd|-ws?|--workspace|--workspaces|--prefix|workspace|workspaces)(\s|=|$)/;
 
 /** One result. The values may be repository text, so they are cut to a safe length. */
 const item = (code, { file = null, line = null, value = null }, evidence = []) => ({
@@ -206,12 +206,6 @@ function locate({ root }, { ref, file, isLink }) {
   return null;
 }
 
-/** True when the change took away what a missing path names. */
-function wasRemoved(changed, { ref, file }) {
-  const near = path.posix.join(path.posix.dirname(file), ref);
-  return Boolean(changed) && [changed.files, changed.folders, changed.endings].some((set) => set.has(ref) || set.has(near));
-}
-
 function checkPaths(ctx) {
   return unique(ctx.own.paths, "ref").map((p) => {
     const at = { file: p.file, line: p.line, value: p.ref };
@@ -225,7 +219,9 @@ function checkPaths(ctx) {
     // `x11/dri3.rs` names src/x11/dri3.rs; people cite the end of a path.
     const partial = byName(ctx, path.posix.basename(p.ref)).find((rel) => rel.endsWith(`/${p.ref}`));
     if (partial) return item("partial-path", at, [seenIn(partial)]);
-    if (wasRemoved(ctx.changed, p)) return removed();
+    // Only the end of a removed path is cited: `config.json` may be another one.
+    const cited = ctx.changed?.endings.get(p.ref);
+    if (cited && !exists(ctx.root, cited)) return item("missing-path", at, [seenIn(cited)]);
     // `src/old.ts` is worth asking about when src/ exists; `origin/main` or `@scope/pkg` may not be paths at all.
     // A document in capitals at the root (PLAN.md) is one the writer expects to be read.
     if (!stat(ctx.root, p.ref.split("/")[0]) && !/^[A-Z][A-Z0-9_-]*\.md$/.test(p.ref)) return item("unknown-folder", at);
@@ -335,13 +331,16 @@ function checkCommands(ctx) {
     if (d.elsewhere) return item("other-folder", at);
     const run = scriptOf(d.cmd);
     if (!run) return item("tool-command", at);
-    if (!/^[\w:.@+-]+$/.test(run.name)) return item(run.name.includes("/") ? "tool-command" : "command-pattern", at);
+    if (run.name.includes("...") || !/^[\w:.@+-]+$/.test(run.name)) return item(run.name.includes("/") ? "tool-command" : "command-pattern", at);
     if (!pkg && !absent) return []; // checkReading says why package.json was not read
     const script = scriptIn(pkg, run.name);
+    const isEmpty = script !== null && runsNothing(script);
+    if (d.negated && (script === null || isEmpty)) return item("negated-line", at);
+    if (d.later && (script === null || isEmpty)) return item("later-path", at);
+    if (script === null && /\s--if-present\b/.test(d.cmd)) return item("optional-path", at);
     if (script !== null) {
-      return runsNothing(script) ? item("placeholder-script", at, [seenIn("package.json", script)]) : found("scripts", run.name);
+      return isEmpty ? item("placeholder-script", at, [seenIn("package.json", script)]) : found("scripts", run.name);
     }
-    if (d.negated) return item("negated-line", at);
     const others = packagesWith(ctx, run.name);
     // "`npm test` in `skills/run/`" already says where.
     if (others.some((o) => d.text.includes(path.posix.dirname(o.file)))) return item("other-folder", at);
@@ -411,9 +410,25 @@ function checkChanged(ctx) {
     const from = TASK_FILES[tool]?.find((f) => changed.files.has(f)) ?? (run && scriptIn(ctx.package.pkg, run.name) !== null ? "package.json" : null);
     return from && changed.files.has(from) ? [again("runs-changed-script", d, from)] : [];
   });
+  // Trees and plain text, where a name is not marked as a path.
+  const cited = new Set(own.paths.map((p) => `${p.file}:${p.line}:${p.ref}`));
+  const removed = (word) => {
+    const rel = changed.files.has(word) ? word : changed.endings.get(word);
+    if (!rel || LOGS.test(rel) || exists(ctx.root, rel) || !/[./]/.test(word)) return false;
+    return word.includes("/") || changed.files.has(word) || byName(ctx, word).length === 0;
+  };
+  const mentions = ctx.instructions.files.flatMap(({ rel: file, text }) =>
+    text.split(/\r?\n/).flatMap((line, i) => {
+      const words = new Set(line.slice(0, 10_000).split(/[^\p{L}\p{N}_.@+/-]+/u).map((w) => w.replace(/^\.\/|[.:]+$/g, "")));
+      return [...words]
+        .filter((word) => removed(word) && !cited.has(`${file}:${i + 1}:${word}`))
+        .map((word) => again("names-removed-file", { file, line: i + 1, text: line.trim() }, word));
+    }),
+  );
   const sources = new Set(commands.map((c) => c.value));
   return [
     ...commands,
+    ...mentions,
     ...paths.map((p) => again(sources.has(p.ref) ? "runs-changed-script" : "cites-changed-file", p, p.ref)),
   ];
 }
@@ -422,7 +437,7 @@ const FROM_PACKAGE = new Set(["missing-script", "placeholder-script", "script-in
 
 /** True when a result is about something in the change. */
 function concerns({ files, folders, endings }, i) {
-  if (files.has(i.file)) return true;
+  if (files.has(i.file) || i.code === "no-instructions") return true;
   if (FROM_PACKAGE.has(i.code)) return files.has("package.json");
   if (!i.value || !i.file) return false;
   const near = path.posix.join(path.posix.dirname(i.file), i.value);

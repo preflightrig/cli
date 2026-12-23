@@ -58,17 +58,21 @@ export const CODES = {
   ),
 
   "cites-changed-file": review("This line is about a file that changed.", "Is it still true? If not, correct it in the same change."),
+  "names-removed-file": review(
+    "This line names a file that the change removed.",
+    "If it still says that the file is there, correct it in the same change.",
+  ),
   "runs-changed-script": review(
     "Commands in the instructions run from this file, and it changed.",
     "If you changed a script, do those lines still say what it does?",
   ),
 
   "unclear-link": notChecked("links that may not be files, or are not written as links usually are"),
-  "html-comment": notChecked("text inside HTML comments"),
+  "hidden-text": notChecked("text in HTML comments, example tags and indented code"),
   "partial-path": notChecked("paths cited in part, found in another folder"),
   "submodule-path": notChecked("paths inside a git submodule"),
-  "later-path": notChecked("paths the line describes as examples or created later"),
-  "optional-path": notChecked("paths described as optional or not committed"),
+  "later-path": notChecked("paths and commands the line describes as examples or created later"),
+  "optional-path": notChecked("paths and commands described as optional"),
   "ignored-by-git": notChecked("paths ignored by git"),
   "other-repository": notChecked("paths described as belonging to something else"),
   "unreadable-path": notChecked("paths behind a link out of the repository or without permission"),

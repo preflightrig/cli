@@ -5,6 +5,7 @@ import { posix } from "node:path";
 import { readText } from "./files.js";
 
 const MAX_PATTERNS = 500;
+const MAX_LENGTH = 1000;
 
 /**
  * Compares a list with a pattern whose stars match any number of items, in
@@ -59,7 +60,9 @@ const pathFits = (parts, segments) => fits(parts, segments, (s) => s === "**", n
 
 /** One line of a .gitignore, or null when it says nothing. */
 function readRule(raw, order) {
-  let line = raw.replace(/\r$/, "").replace(/(?<!\\)\s+$/, "");
+  if (raw.length > MAX_LENGTH) return null;
+  let line = raw.trimEnd();
+  if (line.endsWith("\\") && line.length < raw.length) line += " "; // "a\\ " ends with a space
   if (!line || line.startsWith("#")) return null;
   const isKept = line.startsWith("!");
   if (isKept) line = line.slice(1);
@@ -84,7 +87,8 @@ function readRules(root, folder) {
     if (rule?.segments && patterns.length < MAX_PATTERNS) patterns.push(rule);
     if (!rule?.literal) return;
     const key = rule.anchored ? `/${rule.literal}` : rule.literal;
-    literals.set(key, [...(literals.get(key) ?? []), rule]);
+    if (!literals.has(key)) literals.set(key, []);
+    literals.get(key).push(rule);
   });
   return { literals, patterns: patterns.reverse() };
 }
@@ -92,7 +96,7 @@ function readRules(root, folder) {
 /** The last rule about a path, which is the one that counts, or undefined. */
 function lastRule({ literals, patterns }, parts, isFolder) {
   const applies = (r) => isFolder || !r.onlyFolders;
-  const named = [...(literals.get(parts.at(-1)) ?? []), ...(literals.get(`/${parts.join("/")}`) ?? [])].filter(applies);
+  const named = [parts.at(-1), `/${parts.join("/")}`].map((key) => literals.get(key)?.findLast(applies)).filter(Boolean);
   const pattern = patterns.find((r) => applies(r) && (r.anchored ? pathFits(parts, r.segments) : nameFits(parts.at(-1), r.segments[0])));
   return [...named, ...(pattern ? [pattern] : [])].sort((a, b) => b.order - a.order)[0];
 }

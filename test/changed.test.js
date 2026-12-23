@@ -61,6 +61,37 @@ describe("check --changed -", () => {
   test("a line that says the file is gone is not a problem", () =>
     assert.deepEqual(json("src/x.js\n", { "AGENTS.md": "`src/x.js` was removed.\n", "src/a.js": "" }).problems, []));
 
+  test("a line that already says where it went is not a problem", () => {
+    for (const text of [
+      "`src/x.js` moved to `src/a.js`.", "`src/x.js` was moved to `src/a.js`.", "`src/x.js` was replaced by `src/a.js`.",
+      "`src/x.js` was merged into `src/a.js`.", "The entry (formerly `src/x.js`) is `src/a.js`.", "It used to live in `src/x.js`.",
+      "Renamed from `src/x.js` to `src/a.js`.", "`src/x.js` → `src/a.js`", "`src/x.js` -> `src/a.js`",
+    ]) {
+      assert.deepEqual(json("src/x.js\n", { "AGENTS.md": text, "src/a.js": "" }).problems, [], text);
+    }
+  });
+
+  test("only the end of a removed path is cited: a question, which names it", () => {
+    const r = json("test/fixtures/config.json\nsrc/db.ts\n", { "AGENTS.md": "Settings: `config.json`. Data: `src/db`.\n", "src/a.js": "" });
+    assert.deepEqual([r.problems, brief(r.questions)], [[], ["missing-path 1 config.json", "missing-path 1 src/db"]]);
+    assert.deepEqual(r.questions.map((q) => q.evidence[0].file), ["test/fixtures/config.json", "src/db.ts"]);
+  });
+
+  test("a removed file named in a tree or in plain text: lines to read again", () => {
+    const files = { "AGENTS.md": "```\n├── composer.json\n└── src/x.js\n```\nThen edit src/x.js by hand.\n", "src/a.js": "" };
+    assert.deepEqual(brief(json("composer.json\nsrc/x.js\n", files).review), ["names-removed-file 2 composer.json", "names-removed-file 3 src/x.js"]);
+  });
+
+  test("the file at the root is the one a bare name means, even if others share it", () => {
+    const r = json("README.md\n", { "AGENTS.md": "Read README.md first.\n", "docs/README.md": "" });
+    assert.deepEqual(brief(r.review), ["names-removed-file 1 README.md"]);
+  });
+
+  test("it says when it had nothing to look at", () => {
+    assert.match(changed("src/a.js\n", { "src/a.js": "" }).out, /No agent instructions/);
+    assert.match(changed("").out, /list was empty/i);
+  });
+
   test("nothing else is reported: old problems stay for the full check", () => {
     const r = json("src/other.js\n");
     assert.deepEqual([r.problems, r.questions, r.review], [[], [], []]);

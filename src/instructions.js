@@ -20,7 +20,7 @@ const MAX_FILES = 50;
 const MAX_IMPORT_DEPTH = 3;
 // Longer lines are not written by people; without a limit they could make matching very slow.
 const MAX_LINE = 10_000;
-const linesOf = (text) => text.split("\n").map((l) => l.slice(0, MAX_LINE));
+const linesOf = (text) => text.split(/\r?\n/).map((l) => l.slice(0, MAX_LINE));
 
 export const RUNNERS = new Set(
   (
@@ -41,6 +41,7 @@ export const longLines = (files) =>
 
 // "/home/start" may be a page of a site; after file://, or with a drive, there is no doubt.
 const ONE_COMPUTER = /^(file:\/\/\/?(Users|home|[A-Za-z]:)\/|\/Users\/[^/]+\/[^/]+|[A-Za-z]:[\\/])/;
+const MAX_FOLDERS = 50;
 const TEMPLATE = /(^|[^A-Za-z])(N{3,}|X{3,}|YYYY)([^A-Za-z]|$)/;
 
 /** A model of a path. "..." and "…" mean "and so on", not a folder. */
@@ -60,9 +61,11 @@ export function asLink(raw, from) {
   const isCursors = raw.startsWith("mdc:");
   const target = isCursors ? raw.slice(4) : raw;
   if (!target || /^(#|\/\/|[a-z][a-z0-9+.-]*:)/i.test(target)) return null;
-  const s = decode(target.split(/[?#]/)[0]).replaceAll("\\", "/").replace(/(\.\w+):\d+(:\d+)?$/, "$1"); // a.py:117
+  const s = decode(target.replaceAll("&amp;", "&").replace(/\\([!-/:-@[-`{-~])/g, "$1").split(/[?#]/)[0])
+    .replaceAll("\\", "/")
+    .replace(/(\.\w{1,20}):\d+(:\d+)?$/, "$1"); // a.py:117
   if (!s) return null;
-  if (isPattern(s)) return { code: "path-pattern", value: s };
+  if (isPattern(s) || s.split("/").length > MAX_FOLDERS) return { code: "path-pattern", value: s };
   const isRooted = s.startsWith("/") || isCursors || /\.mdc$/.test(from);
   const clean = (rel) => posix.normalize(rel).replace(/^\/+|\/+$/g, "");
   const here = clean(isRooted ? s : posix.join(posix.dirname(from), s));
@@ -95,6 +98,7 @@ export function asPath(raw) {
   if (/^\.\.\/[\w./-]+$/.test(s) || !insideRepo(s)) return s.startsWith("../") ? { code: "outside-path", value: s } : null;
   if (/^[/~@\-.]/.test(s) && !/^\.[\w-]/.test(s)) return null;
   const segments = s.split("/");
+  if (segments.length > MAX_FOLDERS) return { code: "path-pattern", value: s };
   const badChars = BAD_PATH_CHARS.test(s);
   if (isPattern(s)) return segments.length > 1 && /^[\w.*-][^\s()$"'`=;|!]*$/.test(s) ? { code: "path-pattern", value: s } : null;
   if (badChars || segments.includes("..")) return null;
@@ -135,9 +139,9 @@ const CD = /^\(?\s*(cd|pushd)\s/;
 const OWNER = /(\w+\s+)?(\w+)['’]s\s*$/;
 const OURS = /^(project|repo|repository|package|app|library|module|codebase|it|that|here|let|there)$/i;
 const ANOTHER = /^(private|other|another|upstream|sister|website)\s/i;
-const NOT_BEFORE = /\b(no|never|not|without|don['’]t|instead of|rather than|legacy|removed|deleted|reintroduce)\b/i;
+const NOT_BEFORE = /\b(no|never|not|without|don['’]t|instead of|rather than|legacy|formerly|previously|used to|(renamed|moved) from|removed|deleted|reintroduce)\b/i;
 const NOT_AFTER =
-  /\b(does not exist|doesn['’]t exist|do not exist|don['’]t exist|is gone|removed (under|in|by|from)|(was|were|been) (removed|deleted|renamed)|no longer|deprecated|not (found|present|used))\b/i;
+  /^\s*(→|->|=>)|\b((moved|renamed|merged|split) (in)?to|replaced (by|with)|does not exist|doesn['’]t exist|do not exist|don['’]t exist|is gone|removed (under|in|by|from)|(was|were|been) (removed|deleted|renamed)|no longer|deprecated|not (found|present|used))\b/i;
 const LATER = /\b(creates?|created|writes?|generates?|generated|saves?|puts?|stores?|outputs?|produces?|e\.g\.|for example|such as|example:)(\s|$)/i;
 const NEW_BLOCK = /^[\s>]*([-*+|#]|\d+[.)]|$)/;
 
@@ -198,28 +202,35 @@ export function extractDeclarations(files) {
         else if (path?.code) others.push({ file: rel, line: i + 1, ...path });
       };
 
-      const { fence: part, live, hasComment } = kinds[i];
-      if (part === "open") fence = { line: i + 1, elsewhere: false, unread: false };
+      const { fence: part, live, text: said, isHidden } = kinds[i];
+      if (part === "open") {
+        // "Never run:" speaks of the block that follows.
+        const intro = lines[i - 1]?.trim() ? i - 1 : i - 2;
+        const said = lines[intro]?.trimEnd().endsWith(":") ? flagsAt(lines, intro, lines[intro].length, 0) : {};
+        fence = { line: i + 1, elsewhere: false, unread: false, flags: { negated: Boolean(said.negated), later: Boolean(said.later) } };
+      }
       if (part === "in") {
-        const read = readCommands(lineText, fence, { negated: false, later: false });
+        const read = readCommands(lineText, fence, fence.flags);
         if (!read && lineText.includes("/")) fence.unread = true;
       }
       if (part === "close" && fence.unread) others.push({ code: "code-block", file: rel, line: fence.line, value: null });
       if (part) return;
-      if (hasComment) {
-        others.push({ code: "html-comment", file: rel, line: i + 1, value: null });
-        if (!live.trim()) return;
+      if (isHidden) {
+        others.push({ code: "hidden-text", file: rel, line: i + 1, value: null });
+        if (!said.trim()) return;
       }
       const h = lineText.match(/^#{1,6}\s+(.*)/);
       if (h) heading = h[1];
       at.context = `${heading} ${lineText}`;
-      for (const m of lineText.matchAll(/`([^`\n]+)`/g)) {
+      for (const m of said.matchAll(/`([^`\n]+)`/g)) {
         const flags = flagsAt(lines, i, m.index, m[0].length);
         if (!readCommands(m[1], { elsewhere: false }, flags)) readPath(m[1], flags);
       }
-      for (const target of linkTargets(live)) {
+      for (const { target, at: index } of linkTargets(live)) {
         const link = asLink(target, rel);
-        if (link?.ref) paths.push({ ...at, ...link, isLink: true });
+        const { negated, later } = flagsAt(lines, i, index, (target?.length ?? 0) + 3);
+        if (link?.ref) paths.push({ ...at, ...link, isLink: true, negated, later });
+        else if (link?.code === "local-link" && (negated || later)) others.push({ file: rel, line: i + 1, code: "unclear-link", value: target });
         else if (link?.code) others.push({ file: rel, line: i + 1, ...link });
       }
     });

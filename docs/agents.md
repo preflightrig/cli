@@ -12,7 +12,7 @@
 
 - **After editing the instructions**, or when you start in a repository you do not know: `npx preflightrig check`
 
-`HEAD` compares with the last commit. Use `origin/main` for a whole branch. `--no-renames` keeps the old path of a moved file.
+Run it at the root of the repository, where the instructions are. `HEAD` compares with the last commit. Use `origin/main` for a whole branch. `--no-renames` keeps the old path of a moved file.
 
 ## What it answers
 
@@ -71,15 +71,16 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 |---|---|
 | `broken-link`, `local-link`, `removed-path`, `missing-script`, `placeholder-script` | `problems` |
 | `missing-path`, `missing-spec-folder`, `empty-spec-folder`, `script-in-other-package`, `no-package-json`, `no-instructions` | `questions` |
-| `cites-changed-file`, `runs-changed-script` | `review` |
-| `unclear-link`, `html-comment`, `partial-path`, `submodule-path`, `later-path`, `optional-path`, `ignored-by-git`, `other-repository`, `unreadable-path`, `outside-path`, `path-pattern`, `negated-line`, `unknown-folder`, `other-folder`, `command-pattern`, `code-block`, `tool-command`, `other-command`, `linked-doc`, `long-line`, `large-file`, `too-many-files`, `unreadable-file`, `invalid-json`, `specs-not-declared`, `tests-not-declared`, `linter-not-declared` | `notChecked` |
+| `cites-changed-file`, `names-removed-file`, `runs-changed-script` | `review` |
+| `unclear-link`, `hidden-text`, `partial-path`, `submodule-path`, `later-path`, `optional-path`, `ignored-by-git`, `other-repository`, `unreadable-path`, `outside-path`, `path-pattern`, `negated-line`, `unknown-folder`, `other-folder`, `command-pattern`, `code-block`, `tool-command`, `other-command`, `linked-doc`, `long-line`, `large-file`, `too-many-files`, `unreadable-file`, `invalid-json`, `specs-not-declared`, `tests-not-declared`, `linter-not-declared` | `notChecked` |
 
 ## Three uses
 
-**A hook after an agent edits.** Save it as a script and run it after each edit. In Claude Code, that is a `PostToolUse` hook, and exit code 2 shows the agent the message.
+**A hook after an agent edits.** Save it as a script and run it after each edit. In Claude Code, that is a `PostToolUse` hook for `Edit|Write|Bash` (files are also moved and deleted from Bash), and exit code 2 shows the agent the message. It speaks only when there is a problem: the lines to read again do not stop the agent, so run the command once before you finish.
 
 <!-- example: hook -->
 ```bash
+cd "$(git rev-parse --show-toplevel)" || exit 0
 out=$(git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -)
 if [ $? -eq 1 ]; then
   echo "$out" >&2

@@ -1,6 +1,8 @@
 // What changed, from a list of paths such as `git diff --name-only` prints.
 import { insideRepo } from "./files.js";
 
+const MAX_FOLDERS = 50;
+
 /** Undoes the quotes git puts around unusual names: "a\\303\\261o.js". */
 function unquote(line) {
   if (!/^".*"$/.test(line)) return line;
@@ -14,14 +16,14 @@ function unquote(line) {
 }
 
 /**
- * @returns {{files: Set<string>, folders: Set<string>, endings: Set<string>, outside: number}}
- *          the changed files, the folders that hold them, and every way to cite one by its end
+ * @returns {{files: Set<string>, folders: Set<string>, endings: Map<string, string>, outside: number}}
+ *          the changed files, the folders that hold them, and every way to cite one by its end or without its extension
  */
 export function readChanged(text) {
   const lines = text.includes("\0") ? text.split("\0") : text.split(/\r?\n/).map(unquote);
   const files = new Set();
   const folders = new Set();
-  const endings = new Set();
+  const endings = new Map();
   let outside = 0;
   for (const line of lines) {
     const rel = line.replace(/^\.\//, "");
@@ -31,8 +33,16 @@ export function readChanged(text) {
       continue;
     }
     files.add(rel);
-    for (let at = rel.lastIndexOf("/"); at > 0; at = rel.lastIndexOf("/", at - 1)) folders.add(rel.slice(0, at));
-    for (let at = rel.indexOf("/"); at >= 0; at = rel.indexOf("/", at + 1)) endings.add(rel.slice(at + 1));
+    const parts = rel.split("/");
+    if (parts.length > MAX_FOLDERS) continue;
+    for (let i = 1; i < parts.length; i++) folders.add(parts.slice(0, i).join("/"));
+    for (let i = 0; i < parts.length; i++) {
+      const ending = parts.slice(i).join("/");
+      if (i > 0) endings.set(ending, rel);
+      // `src/db`, as an import writes it.
+      const plain = ending.replace(/(?<=[^/])\.\w{1,20}$/, "");
+      if (plain !== ending && plain.includes("/")) endings.set(plain, rel);
+    }
   }
   return { files, folders, endings, outside };
 }
