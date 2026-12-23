@@ -27,6 +27,7 @@ Published to npm as `preflightrig`. Language of code, docs and output: English.
 - `bin/preflightrig.js` — entry point, sets the exit code
 - `src/cli.js` — argument parsing and dispatch
 - `src/checks.js` — the checks
+- `src/changed.js` — reads the list of changed paths for `--changed`
 - `src/codes.js` — every result it can give, with its text
 - `src/instructions.js` — finds instruction files and the paths and commands they declare
 - `src/files.js` — read-only file helpers

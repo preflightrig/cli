@@ -140,7 +140,7 @@ export function extractDeclarations(files) {
     let fence = null;
     const lines = linesOf(text);
     lines.forEach((lineText, i) => {
-      const at = { file: rel, line: i + 1, context: `${heading} ${lineText}` };
+      const at = { file: rel, line: i + 1, context: `${heading} ${lineText}`, text: lineText.trim() };
 
       /** Reads commands from `code`, which starts at `index`. True when there was one. */
       const readCommands = (code, state, flags) => {

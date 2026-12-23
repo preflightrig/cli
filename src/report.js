@@ -32,8 +32,21 @@ function lines(item, mark, p) {
   ];
 }
 
+function changeSummary({ problems, questions, review, changed }, p) {
+  const counts = [
+    [problems, "problem"],
+    [questions, "question"],
+    [review, "line"],
+  ].map(([list, word]) => list.length > 0 && plural(list.length, word) + (word === "line" ? " to read again" : ""));
+  const said = counts.filter(Boolean).join(", ");
+  const outside = changed.outside > 0 ? ` Outside this folder: ${changed.outside}.` : "";
+  const outcome = said ? p("bold", `${said}.`) : p("green", "No instructions to update.");
+  return `${outcome} Changed: ${plural(changed.paths, "file")}.${outside}`;
+}
+
 /** One line: the outcome, what was found, and what was left out. */
-function summary({ verified, problems, questions, notChecked }, p) {
+function summary({ verified, problems, questions, notChecked, review = [], changed }, p) {
+  if (changed) return changeSummary({ problems, questions, review, changed }, p);
   const counts = [problems.length > 0 && plural(problems.length, "problem"), questions.length > 0 && plural(questions.length, "question")];
   const outcome =
     problems.length + questions.length === 0
@@ -62,6 +75,7 @@ export function formatText(report, { color = false } = {}) {
   const out = [
     ...report.problems.map((i) => lines(i, p("red", "✗"), p)),
     ...report.questions.map((i) => lines(i, p("yellow", "?"), p)),
+    ...(report.review ?? []).map((i) => lines(i, p("bold", "→"), p)),
   ].flatMap((l) => [...l, ""]);
   return `${[...out, summary(report, p)].join("\n")}\n`;
 }

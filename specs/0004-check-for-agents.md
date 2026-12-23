@@ -84,18 +84,22 @@ Specs:
 
 ### 5. What did my change make false?
 
-- [ ] `check --changed -` reads a list of changed paths from standard input, separated by line breaks or NUL, and reports only what concerns them:
+- [x] `check --changed -` reads a list of changed paths from standard input, separated by line breaks or NUL, and reports only what concerns them, as follows. Proof: `test/changed.test.js`
   - problems and questions on lines that cite a changed path, or a folder that contains it;
-  - under `review`, every other instruction line that cites a changed file or a name tied to it, so the agent can judge whether it is still true.
-- [ ] Changes to a manifest bring in the lines that mention its scripts, dependencies or versions.
-- [ ] The tool does not run git. The documentation gives the command, with `--no-renames`, because without it git leaves out the old path of a moved file:
+  - under `review`, every other instruction line that cites a changed file, with its text, so the agent can judge whether it is still true. It never fails, not even with `--strict`.
+- [x] Something the change removed and the instructions still name is a problem (`removed-path`), with where a file of that name is now. Proof: `test/changed.test.js`
+- [x] When `package.json`, a Makefile or a justfile changes, the lines that run its commands are one result. The list does not say which script changed. Proof: `test/changed.test.js`
+- [x] Changelogs and the instruction files themselves are not something to read again. Proof: `test/changed.test.js`
+- [x] The tool does not run git. Proof: `test/guarantees.test.js`
+
+  The documentation gives the command, with `--no-renames`, because without it git leaves out the old path of a moved file, and `--relative`, for a folder inside a repository:
 
   ```bash
-  git diff --name-only --no-renames HEAD | npx preflightrig check --changed -
+  git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -
   ```
 
-- [ ] With nothing to report it prints one line and exits `0`. An empty list is not an error.
-- [ ] Paths that leave the repository are ignored and counted in the output.
+- [x] With nothing to report it prints one line and exits `0`. An empty list is not an error. Proof: `test/changed.test.js`
+- [x] Paths that leave the repository are ignored and counted in the output. Proof: `test/changed.test.js`
 
 ### 6. A result an agent can act on
 

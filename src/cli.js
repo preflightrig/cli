@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { inspect } from "./checks.js";
+import { readChanged } from "./changed.js";
 import { formatJson, formatText } from "./report.js";
 import { visible } from "./untrusted.js";
 
@@ -19,6 +20,8 @@ Usage:
   npx preflightrig check [dir]    Check dir (default: current directory)
   npx preflightrig check --json   Print the result as JSON
   npx preflightrig check --strict Fail on questions too
+  git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -
+                                  Only what that change may have made false
   npx preflightrig --version
   npx preflightrig --help
 
@@ -35,6 +38,7 @@ More: https://galacalero.com/preflightrig/
 /**
  * @param {string[]} args argv without node and script
  * @param {{cwd: string, env: Record<string,string|undefined>, isTTY: boolean,
+ *          stdin?: () => string | null,
  *          stdout: (s: string) => void, stderr: (s: string) => void}} io
  */
 export function run(args, io) {
@@ -63,6 +67,12 @@ function dispatch(args, io) {
     return EXIT.USAGE;
   }
 
+  const at = rest.indexOf("--changed");
+  if (at >= 0 && rest[at + 1] !== "-") {
+    io.stderr("--changed reads the list of changed paths from standard input: --changed -\n");
+    return EXIT.USAGE;
+  }
+  if (at >= 0) rest.splice(at, 2);
   const options = rest.filter((a) => a.startsWith("-"));
   const unknown = options.find((o) => o !== "--json" && o !== "--strict");
   if (unknown) {
@@ -87,7 +97,18 @@ function dispatch(args, io) {
     return EXIT.USAGE;
   }
 
-  const report = { version: VERSION, root, ...inspect(root) };
+  const list = at >= 0 ? io.stdin() : null;
+  if (at >= 0 && list === null) {
+    io.stderr("--changed - needs a list on standard input. Run: npx preflightrig --help\n");
+    return EXIT.USAGE;
+  }
+  const changed = list === null ? null : readChanged(list);
+  const report = {
+    version: VERSION,
+    root,
+    ...inspect(root, changed),
+    ...(changed && { changed: { paths: changed.files.size, outside: changed.outside } }),
+  };
   if (options.includes("--json")) {
     io.stdout(formatJson(report));
   } else {

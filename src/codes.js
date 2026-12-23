@@ -1,11 +1,13 @@
 // Every result `check` can give (specs/0004-check-for-agents.md).
 //   problem      the instructions state something the files contradict
 //   question     there are signs of a problem and the files cannot settle it
+//   review       a line about something that changed; only with --changed
 //   not checked  the tool saw it and did not check it; `says` is the reason
 // These sentences are the tool speaking. They are fixed, so text from the
 // analysed repository, which could be an order aimed at an agent, never gets in.
 const problem = (says, advice) => ({ kind: "problem", says, advice });
 const question = (says, advice) => ({ kind: "question", says, advice });
+const review = (says, advice) => ({ kind: "review", says, advice });
 const notChecked = (says) => ({ kind: "not checked", says });
 
 export const CODES = {
@@ -16,6 +18,10 @@ export const CODES = {
   "local-link": problem(
     "The instructions link to a folder of one computer.",
     "Write it relative to this file, so it works for everyone.",
+  ),
+  "removed-path": problem(
+    "This change removed something the instructions still name.",
+    "Update that line: say where it is now, or remove it.",
   ),
   "missing-script": problem(
     "The instructions give a command whose script is not in package.json.",
@@ -49,6 +55,12 @@ export const CODES = {
   "no-package-json": question(
     "The instructions give a package.json script, and there is no package.json at the root.",
     "Does it run in another folder? If so, the instructions should say which.",
+  ),
+
+  "cites-changed-file": review("This line is about a file that changed.", "Is it still true? If not, correct it in the same change."),
+  "runs-changed-script": review(
+    "Commands in the instructions run from this file, and it changed.",
+    "If you changed a script, do those lines still say what it does?",
   ),
 
   "partial-path": notChecked("paths cited in part, found in another folder"),

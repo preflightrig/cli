@@ -194,6 +194,12 @@ function locate({ root }, { ref, file }) {
   return null;
 }
 
+/** True when the change took away what a missing path names. */
+function wasRemoved(changed, { ref, file }) {
+  const near = path.posix.join(path.posix.dirname(file), ref);
+  return Boolean(changed) && [changed.files, changed.folders, changed.endings].some((set) => set.has(ref) || set.has(near));
+}
+
 function checkPaths(ctx) {
   return unique(ctx.own.paths, "ref").map((p) => {
     const at = { file: p.file, line: p.line, value: p.ref };
@@ -206,6 +212,7 @@ function checkPaths(ctx) {
     const alike = byName(ctx, name);
     // `x11/dri3.rs` names src/x11/dri3.rs; people cite the end of a path.
     if (alike.some((rel) => rel.endsWith(`/${p.ref}`))) return item("partial-path", at);
+    if (wasRemoved(ctx.changed, p)) return item("removed-path", at, alike.slice(0, 3).map((rel) => seenIn(rel)));
     // `src/old.ts` is worth asking about when src/ exists; `origin/main` or `@scope/pkg` may not be paths at all.
     // A document in capitals at the root (PLAN.md) is one the writer expects to be read.
     if (!stat(ctx.root, p.ref.split("/")[0]) && !/^[A-Z][A-Z0-9_-]*\.md$/.test(p.ref)) return item("unknown-folder", at);
@@ -346,6 +353,53 @@ function findLinter({ root, package: { pkg } }) {
 
 // ─── All together ───────────────────────────────────────────────────────────
 
+// ─── What changed ───────────────────────────────────────────────────────────
+
+// They change with almost every commit, and no line about them becomes false.
+const LOGS = /(^|\/)(changelog|history|releases?)(\.\w+)?$/i;
+const TASK_FILES = { make: ["Makefile", "makefile", "GNUmakefile"], just: ["justfile", "Justfile"] };
+
+/** Lines about what changed that hold no mistake the files can show: only a reader can tell. */
+function checkChanged(ctx) {
+  const { changed, own } = ctx;
+  const again = (code, d, value) =>
+    item(code, { file: d.file, line: d.line, value }, [{ file: d.file, line: d.line, value: clip(d.text) }]);
+  const isNews = (rel) => changed.files.has(rel) && !LOGS.test(rel) && !ctx.instructions.files.some((f) => f.rel === rel);
+
+  const paths = unique(own.paths, "ref").filter((p) => {
+    if (p.elsewhere || p.foreign) return false;
+    const here = locate(ctx, p);
+    if (here) return isNews(here);
+    if (!changed.endings.has(p.ref)) return false;
+    const alike = byName(ctx, path.posix.basename(p.ref)).filter((rel) => rel.endsWith(`/${p.ref}`));
+    return alike.length === 1 && isNews(alike[0]);
+  });
+  // The list does not say which script changed, so all its lines are one result.
+  const commands = unique(own.commands, "cmd").flatMap((d) => {
+    if (d.elsewhere) return [];
+    const [tool] = d.cmd.split(/\s+/);
+    const run = scriptOf(d.cmd);
+    const from = TASK_FILES[tool]?.find((f) => changed.files.has(f)) ?? (run && scriptIn(ctx.package.pkg, run.name) !== null ? "package.json" : null);
+    return from && changed.files.has(from) ? [again("runs-changed-script", d, from)] : [];
+  });
+  const sources = new Set(commands.map((c) => c.value));
+  return [
+    ...commands,
+    ...paths.map((p) => again(sources.has(p.ref) ? "runs-changed-script" : "cites-changed-file", p, p.ref)),
+  ];
+}
+
+const FROM_PACKAGE = new Set(["missing-script", "placeholder-script", "script-in-other-package", "no-package-json", "invalid-json"]);
+
+/** True when a result is about something in the change. */
+function concerns({ files, folders, endings }, i) {
+  if (files.has(i.file)) return true;
+  if (FROM_PACKAGE.has(i.code)) return files.has("package.json");
+  if (!i.value || !i.file) return false;
+  const near = path.posix.join(path.posix.dirname(i.file), i.value);
+  return [i.value, near].some((ref) => files.has(ref) || folders.has(ref)) || endings.has(i.value);
+}
+
 /** One result for each fact: the first place, and the others in `also`. */
 function grouped(items) {
   const first = new Map();
@@ -358,25 +412,27 @@ function grouped(items) {
   return [...first.values()];
 }
 
-/** @returns {{verified: {paths, scripts, specs}, problems: object[], questions: object[], notChecked: object[]}} */
-export function inspect(root) {
+/** @returns {{verified?: {paths, scripts, specs}, problems: object[], questions: object[], notChecked: object[], review?: object[]}} */
+export function inspect(root, changed = null) {
   startReading();
-  const ctx = context(root);
-  const items = checkReading(ctx);
+  const ctx = { ...context(root), changed };
+  let items = checkReading(ctx);
   if (ctx.instructions.files.some((f) => f.text.trim())) {
     items.push(...checkPaths(ctx), ...checkSpecs(ctx), ...checkCommands(ctx), ...checkDeclared(ctx));
   } else {
     items.push(item("no-instructions", {}));
   }
+  if (changed) items = [...items.filter((i) => i.code && concerns(changed, i)), ...checkChanged(ctx)];
   const of = (kind) => grouped(items.filter((i) => i.code && CODES[i.code].kind === kind));
   const count = (what) => new Set(items.filter((i) => i.found === what).map((i) => i.value)).size;
   const questions = of("question");
   // One fact, one result: a spec folder that is asked about is not also "not checked".
   const asked = new Set(questions.map((q) => `${q.file}:${q.line}:${q.value}`));
   return {
-    verified: { paths: count("paths"), scripts: count("scripts"), specs: count("specs") },
+    ...(!changed && { verified: { paths: count("paths"), scripts: count("scripts"), specs: count("specs") } }),
     problems: of("problem"),
     questions,
     notChecked: of("not checked").filter((i) => !asked.has(`${i.file}:${i.line}:${i.value}`)),
+    ...(changed && { review: of("review") }),
   };
 }
