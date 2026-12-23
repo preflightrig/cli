@@ -20,9 +20,10 @@ Two facts limit it. The tool is fast: 0.21 seconds at most on the 30 pilot repos
 - [ ] When a person runs `check` in a terminal, they see two columns: a slender test tube on the left, and on the right the three groups it checks (paths, scripts, specs), marked one by one. It takes 12 lines.
 - [ ] Purple liquid fills the tube and bubbles all the time. Purple means: not known yet.
 - [ ] The three groups go one after another in the same tube, without a cut. Each one that passes turns a third of the liquid green.
-- [ ] The sign is outside the tube, always in the same place: `✓`, `✗` or `?`.
-- [ ] A problem: the tube cracks and breaks in a small burst. The broken tube stays in view, with `✗`.
-- [ ] A question: all the liquid turns amber, with `?`.
+- [ ] In the terminal the sign and its colour are only in the text beside the tube: `✓` green, `✗` red, `?` amber. The tube has no sign of its own. On the web and in video, where there is no text beside it, the sign is outside the tube, always in the same place.
+- [ ] A problem: the liquid turns red, the tube cracks and breaks in a small burst. The broken tube stays in view, with red liquid.
+- [ ] A question: all the liquid turns amber.
+- [ ] A group with nothing to check is shown in grey with `–`, and the liquid is shared among the groups that do have something. No colour for what was not checked.
 - [ ] With `--changed` it moves the same way, and a line to read again is shown as `?`.
 - [ ] It never says more than the result: a colour or sign appears only for what the check has already found.
 - [ ] Solid shapes are whole cells of background colour, never block characters: some terminals leave a gap above and below each character, and the drawing breaks into bands.
@@ -46,6 +47,7 @@ Two facts limit it. The tool is fast: 0.21 seconds at most on the 30 pilot repos
 - **The test tube is the mark everywhere, animated, with kinds by mode, also in the terminal** — @gala1234, 2026-12-23.
 - **Purple bubbles and turns green step by step, with a check at the end; a failure ends in a small explosion that breaks the tube, with a cross** — @gala1234, 2026-12-23. The three checks follow each other in one tube.
 - **Two columns and a longer tube; the sign outside it; all the liquid amber for a question; the broken tube stays next to the cross; clearer, not longer** — @gala1234, 2026-12-23, after seeing the first drawing.
+- **No large sign in the terminal, because the line of text already has it; red liquid when something fails** — @gala1234, 2026-12-23, after seeing it in a real terminal.
 
 Proposed by the agent that drafted this spec, not approved yet:
 
