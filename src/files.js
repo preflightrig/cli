@@ -5,7 +5,15 @@ import path from "node:path";
 
 export const MAX_FILE_BYTES = 512 * 1024;
 
+// The same paths are asked for many times in a run, and resolving them is slow on Windows.
 const realRoots = new Map();
+const reals = new Map();
+const names = new Map();
+
+/** Forgets what earlier runs saw. */
+export function startReading() {
+  for (const seen of [realRoots, reals, names]) seen.clear();
+}
 
 /** The real path of root, cached: every read is compared against it. */
 function realRoot(root) {
@@ -29,6 +37,12 @@ export function stat(root, rel) {
 
 /** The real path of root/rel if it exists and stays inside the repo, else null. */
 function realInside(root, rel) {
+  const key = `${root}\0${rel}`;
+  if (!reals.has(key)) reals.set(key, resolveInside(root, rel));
+  return reals.get(key);
+}
+
+function resolveInside(root, rel) {
   try {
     const real = fs.realpathSync(path.join(root, rel));
     const fromBase = path.relative(realRoot(root), real);
@@ -84,8 +98,6 @@ export function insideRepo(rel) {
   const norm = path.posix.normalize(rel.replaceAll("\\", "/"));
   return norm !== ".." && !norm.startsWith("../") && !path.posix.isAbsolute(norm);
 }
-
-const names = new Map();
 
 /** The names in a folder of the repo, sorted; empty when it cannot be read. */
 export function namesIn(root, rel) {

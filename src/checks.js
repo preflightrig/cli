@@ -4,7 +4,7 @@
 // once and returns items: { code, file, line, value, evidence[] }.
 // src/codes.js says what each code means. Everything here only reads.
 import path from "node:path";
-import { stat, readText, filesIn, namesIn, whyMissing } from "./files.js";
+import { startReading, stat, readText, filesIn, namesIn, whyMissing } from "./files.js";
 import { clip } from "./untrusted.js";
 import { CODES } from "./codes.js";
 import { readInstructions, extractDeclarations, longLines, INSTRUCTION_FILES } from "./instructions.js";
@@ -345,6 +345,7 @@ function findLinter({ root, package: { pkg } }) {
 
 /** @returns {{verified: {paths, scripts, specs}, problems: object[], questions: object[], notChecked: object[]}} */
 export function inspect(root) {
+  startReading();
   const ctx = context(root);
   const items = checkReading(ctx);
   if (ctx.instructions.files.some((f) => f.text.trim())) {
