@@ -1,6 +1,6 @@
 # preflightrig
 
-**AI already writes code on its own. It just needs the right environment.**
+**Is what your `AGENTS.md` says true? Check it with one command.**
 
 [![npm](https://img.shields.io/npm/v/preflightrig?color=2563EB&label=npm)](https://www.npmjs.com/package/preflightrig)
 [![CI](https://github.com/preflightrig/cli/actions/workflows/ci.yml/badge.svg)](https://github.com/preflightrig/cli/actions/workflows/ci.yml)
@@ -8,7 +8,9 @@
 
 > **Language:** English | [Español](https://github.com/preflightrig/cli/blob/main/README.es.md)
 
-An agent works without guessing when the repo tells it where things are: written instructions, specs to aim at, tests to prove the change works, and a linter to catch the rest. `preflightrig check` reads your agent instructions, verifies that what they say is true, and shows the evidence for every result, so you can check it yourself.
+Claude Code, Cursor, Copilot and other coding agents rely on your `AGENTS.md`, `CLAUDE.md` or rules files. When those name a file that was moved or a test script that no longer exists, the agent works from wrong information. It happens a lot: in the `AGENTS.md` files of 70 popular repositories, 253 of the 926 paths cited (27%) [did not exist](https://github.com/preflightrig/cli/blob/main/decisions/0002-declare-then-verify.md).
+
+`preflightrig check` reads those files, checks the paths, specs, and test and lint commands they name against your repo, and shows the file and line of what is wrong. Run it at the root of your repo. There is nothing to configure, and it changes nothing:
 
 ```bash
 npx preflightrig check

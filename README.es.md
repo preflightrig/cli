@@ -1,6 +1,6 @@
 # preflightrig
 
-**La IA ya programa sola. Solo necesita el entorno correcto.**
+**¿Es verdad lo que dice tu `AGENTS.md`? Compruébalo con un comando.**
 
 [![npm](https://img.shields.io/npm/v/preflightrig?color=2563EB&label=npm)](https://www.npmjs.com/package/preflightrig)
 [![CI](https://github.com/preflightrig/cli/actions/workflows/ci.yml/badge.svg)](https://github.com/preflightrig/cli/actions/workflows/ci.yml)
@@ -8,7 +8,9 @@
 
 > **Idioma:** [English](https://github.com/preflightrig/cli/blob/main/README.md) | Español
 
-Un agente trabaja sin adivinar cuando el repositorio le dice dónde está cada cosa: instrucciones escritas, specs a las que apuntar, tests que demuestran que el cambio funciona y un linter que atrapa el resto. `preflightrig check` lee las instrucciones para agentes, comprueba que lo que dicen es verdad y enseña en qué se basa cada resultado, para que puedas comprobarlo tú.
+Claude Code, Cursor, Copilot y otros agentes de programación se guían por tu `AGENTS.md`, tu `CLAUDE.md` o tus archivos de reglas. Cuando ahí se nombra un archivo que se movió o un script de test que ya no existe, el agente trabaja con información falsa. Pasa mucho: en los `AGENTS.md` de 70 repositorios populares, 253 de las 926 rutas citadas (27 %) [no existían](https://github.com/preflightrig/cli/blob/main/decisions/0002-declare-then-verify.md).
+
+`preflightrig check` lee esos archivos, contrasta con tu repositorio las rutas, las specs y los comandos de test y de lint que nombran, y enseña el archivo y la línea de lo que falla. Ejecútalo en la raíz de tu repositorio. No hay nada que configurar y no cambia nada:
 
 ```bash
 npx preflightrig check

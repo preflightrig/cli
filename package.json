@@ -1,7 +1,7 @@
 {
   "name": "preflightrig",
-  "version": "0.2.1",
-  "description": "Checks whether a repository is ready for AI coding agents: verifies what AGENTS.md declares about specs, tests and linting, with evidence.",
+  "version": "0.2.2",
+  "description": "Checks that your AGENTS.md is true: verifies the paths, specs, test and lint commands it declares, with file-and-line evidence.",
   "type": "module",
   "bin": {
     "preflightrig": "bin/preflightrig.js"
@@ -25,7 +25,16 @@
     "specs",
     "cli",
     "devtools",
-    "ci"
+    "ci",
+    "agents.md",
+    "claude-code",
+    "claude-md",
+    "cursor",
+    "copilot",
+    "lint",
+    "linter",
+    "ai-agents",
+    "github-actions"
   ],
   "author": "Gala Calero (https://galacalero.com)",
   "license": "MIT",
