@@ -9,10 +9,11 @@ export const MAX_FILE_BYTES = 512 * 1024;
 const realRoots = new Map();
 const reals = new Map();
 const names = new Map();
+const listed = new Map();
 
 /** Forgets what earlier runs saw. */
 export function startReading() {
-  for (const seen of [realRoots, reals, names]) seen.clear();
+  for (const seen of [realRoots, reals, names, listed]) seen.clear();
 }
 
 /** The real path of root, cached: every read is compared against it. */
@@ -42,7 +43,30 @@ function realInside(root, rel) {
   return reals.get(key);
 }
 
+/**
+ * True when the list of its folder shows that root/rel is not there. Asking the
+ * system about each missing path is slow, and a list is read only once.
+ * Case is left out: `onDisk` compares it. False when the list cannot tell.
+ */
+function isUnlisted(root, rel) {
+  if (rel === "." || rel.includes("\\") || path.posix.normalize(rel) !== rel || rel.endsWith("/")) return false;
+  const real = realInside(root, path.posix.dirname(rel));
+  if (!real) return false;
+  if (!listed.has(real)) {
+    try {
+      listed.set(real, new Set(fs.readdirSync(real).map(plainName)));
+    } catch {
+      listed.set(real, null);
+    }
+  }
+  const here = listed.get(real);
+  return here !== null && !here.has(plainName(path.posix.basename(rel)));
+}
+
+const plainName = (name) => name.normalize("NFC").toLowerCase();
+
 function resolveInside(root, rel) {
+  if (isUnlisted(root, rel)) return null;
   try {
     const real = fs.realpathSync(path.join(root, rel));
     const fromBase = path.relative(realRoot(root), real);
@@ -63,6 +87,7 @@ export function whyMissing(root, rel) {
     const parent = at;
     at = at ? `${at}/${part}` : part;
     if (realInside(root, at)) continue;
+    if (isUnlisted(root, at)) return "absent";
     try {
       const here = fs.lstatSync(path.join(realInside(root, parent), part));
       return here.isSymbolicLink() && !fs.existsSync(path.join(root, at)) ? "absent" : "unreadable";

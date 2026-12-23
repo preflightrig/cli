@@ -189,16 +189,16 @@ export function extractDeclarations(files) {
           const cmd = asCommand(part);
           if (!cmd) continue;
           any = true;
-          commands.push({ ...at, cmd, elsewhere: state.elsewhere, ...flags });
+          commands.push({ ...at, cmd, elsewhere: state.elsewhere, ...flags() });
           const script = scriptFile(cmd);
           const path = script && asPath(script);
-          if (path?.ref) paths.push({ ...at, ...path, elsewhere: state.elsewhere, foreign: false, ...flags });
+          if (path?.ref) paths.push({ ...at, ...path, elsewhere: state.elsewhere, foreign: false, ...flags() });
         }
         return any;
       };
       const readPath = (raw, flags) => {
         const path = asPath(raw);
-        if (path?.ref) paths.push({ ...at, ...path, ...flags });
+        if (path?.ref) paths.push({ ...at, ...path, ...flags() });
         else if (path?.code) others.push({ file: rel, line: i + 1, ...path });
       };
 
@@ -210,7 +210,7 @@ export function extractDeclarations(files) {
         fence = { line: i + 1, elsewhere: false, unread: false, flags: { negated: Boolean(said.negated), later: Boolean(said.later) } };
       }
       if (part === "in") {
-        const read = readCommands(lineText, fence, fence.flags);
+        const read = readCommands(lineText, fence, () => fence.flags);
         if (!read && lineText.includes("/")) fence.unread = true;
       }
       if (part === "close" && fence.unread) others.push({ code: "code-block", file: rel, line: fence.line, value: null });
@@ -223,7 +223,7 @@ export function extractDeclarations(files) {
       if (h) heading = h[1];
       at.context = `${heading} ${lineText}`;
       for (const m of said.matchAll(/`([^`\n]+)`/g)) {
-        const flags = flagsAt(lines, i, m.index, m[0].length);
+        const flags = () => flagsAt(lines, i, m.index, m[0].length);
         if (!readCommands(m[1], { elsewhere: false }, flags)) readPath(m[1], flags);
       }
       for (const { target, at: index } of linkTargets(live)) {
