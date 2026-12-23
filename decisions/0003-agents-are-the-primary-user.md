@@ -1,6 +1,8 @@
 # 0003 — Agents are the primary user
 
-**Status:** accepted
+- **Status**: accepted
+- **Date**: 2026-12-23
+- **Decided by**: @gala1234
 
 ## Context
 
@@ -15,8 +17,6 @@ What an agent gets from `preflightrig check` 0.2 (tried on 2026-12-23):
 - The help says what the command does, not when to use it.
 
 ## Decision
-
-@gala1234, 2026-12-23:
 
 **Every preflightrig tool is designed for an agent first.** A person stays in charge: they decide what to install, approve changes and can check every result. The text output remains, for them.
 
@@ -50,4 +50,4 @@ Rules that follow, for every tool:
 
 - Easier: agents and CI use one stable format, the four tools can be chained, and a security team can reason about what reaches an agent.
 - Harder: the JSON is a public contract. Breaking it needs a new format version, so new fields need thought before they ship.
-- `lint-spec` moves from 0.3.0 to 0.4.0, so it starts on the shared format.
+- `lint-spec` no longer has 0.3.0 reserved: it starts later, on the shared format.

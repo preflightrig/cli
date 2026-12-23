@@ -20,5 +20,6 @@ File name: `NNNN-short-title.md`, numbered in order. Sections:
 ## Index
 
 - [0001 — Name and package layout](0001-name-and-package-layout.md)
-- [0002 — Declare, then verify](0002-declare-then-verify.md)
+- [0002 — Declare, then verify](0002-declare-then-verify.md) (superseded by 0004)
 - [0003 — Agents are the primary user](0003-agents-are-the-primary-user.md)
+- [0004 — Facts decide, doubts are asked](0004-facts-decide-doubts-are-asked.md)
