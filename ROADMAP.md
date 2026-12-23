@@ -20,7 +20,7 @@ Agents are the primary user of every tool ([decisions/0003](decisions/0003-agent
 ## `npm create preflightrig` — environment installer
 
 - Writes what `check` reports as missing: `AGENTS.md`, a first spec, a CI workflow. Asks before writing each file; never overwrites.
-- Published as `create-preflightrig` once it does something useful (no placeholder package).
+- Published as [`create-preflightrig`](https://github.com/preflightrig/create) since 2026-12-23: a short `AGENTS.md` with commands that exist, and a spec template.
 
 ## The route — how a change travels from idea to merge
 

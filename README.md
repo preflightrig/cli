@@ -1,6 +1,6 @@
 # preflightrig
 
-**AI already writes code on its own. It just needs the right environment.**
+**Is what your `AGENTS.md` says true? Check it with one command.**
 
 [![npm](https://img.shields.io/npm/v/preflightrig?color=2563EB&label=npm)](https://www.npmjs.com/package/preflightrig)
 [![CI](https://github.com/preflightrig/cli/actions/workflows/ci.yml/badge.svg)](https://github.com/preflightrig/cli/actions/workflows/ci.yml)
@@ -8,7 +8,9 @@
 
 > **Language:** English | [Español](https://github.com/preflightrig/cli/blob/main/README.es.md)
 
-An agent works without guessing when the repo tells it where things are: written instructions, specs to aim at, tests to prove the change works, and a linter to catch the rest. `preflightrig check` reads your agent instructions, verifies that what they say is true, and shows the evidence for every result, so you can check it yourself.
+Claude Code, Cursor, Copilot and other coding agents rely on your `AGENTS.md`, `CLAUDE.md` or rules files. When those name a file that was moved or a test script that no longer exists, the agent works from wrong information. In the `AGENTS.md` files of 70 popular repositories, 253 of the 926 paths cited (27%) [were not in the repository](https://github.com/preflightrig/cli/blob/main/decisions/0002-declare-then-verify.md). Some are examples or generated files; others are mistakes that an agent will follow.
+
+`preflightrig check` reads those files, checks the paths, specs, and test and lint commands they name against your repo, and shows the file and line of what is wrong. Run it at the root of your repo. There is nothing to configure, and it changes nothing:
 
 ```bash
 npx preflightrig check
@@ -115,7 +117,7 @@ npm audit signatures
 **`npx preflightrig` downloads from the public registry on each run.** Where that is blocked, mirror the package in your internal registry (Artifactory, Nexus, Verdaccio…) and install an exact version as a dev dependency, so your lockfile pins its integrity hash:
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts preflightrig@0.2.1
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.2.2
 npx --no-install preflightrig check   # never reaches the network
 ```
 
@@ -137,12 +139,13 @@ The last two rules matter: the goal is instructions that are true, not a green r
 
 ## What comes next
 
-v0.2 checks that the pieces exist and are declared, not how good they are. Planned, in the same package ([roadmap](https://github.com/preflightrig/cli/blob/main/ROADMAP.md)):
+v0.2 checks that the pieces exist and are declared, not how good they are. Planned, in the same package unless noted ([roadmap](https://github.com/preflightrig/cli/blob/main/ROADMAP.md)):
 
 - `preflightrig lint-spec`: checks that a spec has testable success criteria, an out-of-scope section and owned decisions.
 - Maturity levels instead of a flat count.
-- `npm create preflightrig`: writes the missing pieces, with your confirmation.
 - `preflightrig risk`: a go / no-go on a change before it merges.
+
+No `AGENTS.md` yet? [`npm create preflightrig`](https://www.npmjs.com/package/create-preflightrig) offers a short one with commands that exist in your repo, and asks before writing it.
 
 ## How this repo is built
 

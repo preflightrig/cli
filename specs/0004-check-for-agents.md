@@ -12,7 +12,7 @@ version: 0.3.0
 
 ## Why
 
-On 2026-12-23 we ran 0.2.2 on 30 public repositories with a root `AGENTS.md`, and had agents read the same repositories without seeing our result.
+On 2026-12-23 we ran 0.2.2, before its security fixes, on 30 public repositories with a root `AGENTS.md`, and had agents read the same repositories without seeing our result.
 
 | | 0.2.2 |
 |---|---|
@@ -134,7 +134,7 @@ No text (README, website, videos) says the tool helps agents until a comparison 
 ## Decisions
 
 - **Right before useful, useful before pretty** — @gala1234, 2026-12-23: accuracy and `--changed` come first, the output format after.
-- **The terminal output fix ships in 0.3.0** — @gala1234, 2026-12-23: not in 0.2.2.
+- **The terminal output fix ships in 0.2.2** — @gala1234, 2026-12-23. It was first planned for 0.3.0; it moved up because the flaw became public with the code that fixes it.
 - **It has to be a tool agents want** — @gala1234, 2026-12-23: less work, better work, and something to build on. Everything else waits until it is: `lint-spec`, `risk`, the website page and the videos.
 - **Elastic discovery around a fixed core** — @gala1234, 2026-12-23: agents look for what the rules miss; a confirmed miss becomes a rule and a test, or a question.
 

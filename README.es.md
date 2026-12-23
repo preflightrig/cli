@@ -1,6 +1,6 @@
 # preflightrig
 
-**La IA ya programa sola. Solo necesita el entorno correcto.**
+**¿Es verdad lo que dice tu `AGENTS.md`? Compruébalo con un comando.**
 
 [![npm](https://img.shields.io/npm/v/preflightrig?color=2563EB&label=npm)](https://www.npmjs.com/package/preflightrig)
 [![CI](https://github.com/preflightrig/cli/actions/workflows/ci.yml/badge.svg)](https://github.com/preflightrig/cli/actions/workflows/ci.yml)
@@ -8,7 +8,9 @@
 
 > **Idioma:** [English](https://github.com/preflightrig/cli/blob/main/README.md) | Español
 
-Un agente trabaja sin adivinar cuando el repositorio le dice dónde está cada cosa: instrucciones escritas, specs a las que apuntar, tests que demuestran que el cambio funciona y un linter que atrapa el resto. `preflightrig check` lee las instrucciones para agentes, comprueba que lo que dicen es verdad y enseña en qué se basa cada resultado, para que puedas comprobarlo tú.
+Claude Code, Cursor, Copilot y otros agentes de programación se guían por tu `AGENTS.md`, tu `CLAUDE.md` o tus archivos de reglas. Cuando ahí se nombra un archivo que se movió o un script de test que ya no existe, el agente trabaja con información falsa. En los `AGENTS.md` de 70 repositorios populares, 253 de las 926 rutas citadas (27 %) [no estaban en el repositorio](https://github.com/preflightrig/cli/blob/main/decisions/0002-declare-then-verify.md). Algunas son ejemplos o archivos generados; otras son errores que un agente seguirá.
+
+`preflightrig check` lee esos archivos, contrasta con tu repositorio las rutas, las specs y los comandos de test y de lint que nombran, y enseña el archivo y la línea de lo que falla. Ejecútalo en la raíz de tu repositorio. No hay nada que configurar y no cambia nada:
 
 ```bash
 npx preflightrig check
@@ -117,7 +119,7 @@ npm audit signatures
 **`npx preflightrig` descarga del registro público en cada uso.** Donde eso esté bloqueado, replica el paquete en tu registro interno (Artifactory, Nexus, Verdaccio…) e instala una versión exacta como dependencia de desarrollo, para que tu lockfile fije su hash de integridad:
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts preflightrig@0.2.1
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.2.2
 npx --no-install preflightrig check   # nunca sale a la red
 ```
 
@@ -139,12 +141,13 @@ Las dos últimas reglas importan: el objetivo son instrucciones que digan la ver
 
 ## Qué viene después
 
-La v0.2 comprueba que las piezas existen y están declaradas, no lo buenas que son. Previsto, en el mismo paquete ([roadmap](https://github.com/preflightrig/cli/blob/main/ROADMAP.md)):
+La v0.2 comprueba que las piezas existen y están declaradas, no lo buenas que son. Previsto, en el mismo paquete salvo que se indique ([roadmap](https://github.com/preflightrig/cli/blob/main/ROADMAP.md)):
 
 - `preflightrig lint-spec`: comprueba que una spec tiene criterios de éxito verificables, una sección de qué queda fuera y decisiones con responsable.
 - Niveles de madurez en lugar de un recuento.
-- `npm create preflightrig`: crea las piezas que faltan, con tu confirmación.
 - `preflightrig risk`: un sí o un no a un cambio antes de integrarlo.
+
+¿Aún no tienes `AGENTS.md`? [`npm create preflightrig`](https://www.npmjs.com/package/create-preflightrig) te propone uno corto, con comandos que existen en tu repo, y pregunta antes de escribirlo.
 
 ## Cómo está hecho este repositorio
 
