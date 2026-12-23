@@ -124,11 +124,11 @@ Specs:
 ### 8. Release gate
 
 - [ ] **Known set.** On the 30 pilot repositories: all 4 with broken paths are reported, as a problem or a question; none of the 5 wrong spec results is verified; no hand-checked problem is wrong.
-- [ ] **Exam.** On at least 30 repositories nobody has looked at, chosen before the code is frozen, every problem and question is judged. At most 1 in 20 problems is wrong. At least 1 in 3 questions points at a real mistake. Problems are rare (none in 110 repositories), so with fewer than 20 the result is published as a count, not as a rate.
-- [ ] The blind readers come from at least two model families, so they do not all share the same blind spots. They see only public repositories. Running them needs @gala1234's approval of the cost.
-- [ ] The exam also reports what blind readers found and the tool missed. That number has no threshold, and it is published with the method.
-- [ ] If the exam fails, its repositories join the known set and the next exam uses new ones.
-- [ ] Published results are totals. No repository is named without its owner's consent.
+- [x] **Exam.** On at least 30 repositories nobody has looked at, chosen before the code is frozen, every problem and question is judged. At most 1 in 20 problems is wrong. At least 1 in 3 questions points at a real mistake. Problems are rare (none in 110 repositories), so with fewer than 20 the result is published as a count, not as a rate. Proof: `docs/exam.md`
+- [x] The blind readers come from at least two model families, so they do not all share the same blind spots. They see only public repositories. Running them needs @gala1234's approval of the cost. Proof: `docs/exam.md`
+- [x] The exam also reports what blind readers found and the tool missed. That number has no threshold, and it is published with the method. Proof: `docs/exam.md`
+- [x] If the exam fails, its repositories join the known set and the next exam uses new ones. Proof: `docs/exam.md`
+- [x] Published results are totals. No repository is named without its owner's consent. Proof: `docs/exam.md`
 
 No text (README, website, videos) says the tool helps agents until a comparison of the same tasks with and without it shows so. That comparison is not needed for the release.
 
