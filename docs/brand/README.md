@@ -10,6 +10,7 @@ One mark for everything, because it is one idea: test it before you trust it.
 | Green    | `#10B981` | Liquid                 |
 | Obsidian | `#111317` | Text, dark tiles       |
 
+- `logo.png` is its 256 × 256 export, for the READMEs: npm shows the English one on the package page.
 - `logo-square.svg` is the same mark full-bleed, for places that round the corners themselves
   (GitHub and X avatars). `avatar.png` is its 500 × 500 export, for the GitHub organization avatar.
 - `logo-working.svg` is the mark while something runs: the liquid rises and falls, and bubbles go up.
