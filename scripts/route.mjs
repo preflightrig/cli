@@ -113,9 +113,9 @@ const tryGit = (root, ...args) => {
 const statusAt = (root, ref, file) => tryGit(root, "show", `${ref}:${file}`)?.match(/^status:\s*(.*?)\s*$/m)?.[1];
 
 function placeWarning(root) {
-  const inGit = tryGit(root, "rev-parse", "--show-toplevel");
-  // A folder inside someone else's repository is not this one.
-  if (!inGit || fs.realpathSync(inGit) !== fs.realpathSync(root)) return [];
+  // Empty only at the top of a repository: a folder inside another one is not this one.
+  // Comparing paths instead fails on Windows, where a folder can have two names.
+  if (tryGit(root, "rev-parse", "--show-cdup") !== "") return [];
   const branch = tryGit(root, "branch", "--show-current");
   if (branch && branch !== "main") return [];
   return [`You are ${branch ? "on main" : "on no branch"}. Work in a place of your own: npm run route -- start <name>`, ""];
