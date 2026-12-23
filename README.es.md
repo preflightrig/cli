@@ -119,7 +119,7 @@ npm audit signatures
 **`npx preflightrig` descarga del registro público en cada uso.** Donde eso esté bloqueado, replica el paquete en tu registro interno (Artifactory, Nexus, Verdaccio…) e instala una versión exacta como dependencia de desarrollo, para que tu lockfile fije su hash de integridad:
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts preflightrig@0.2.1
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.2.2
 npx --no-install preflightrig check   # nunca sale a la red
 ```
 
@@ -141,11 +141,11 @@ Las dos últimas reglas importan: el objetivo son instrucciones que digan la ver
 
 ## Qué viene después
 
-La v0.2 comprueba que las piezas existen y están declaradas, no lo buenas que son. Previsto, en el mismo paquete ([roadmap](https://github.com/preflightrig/cli/blob/main/ROADMAP.md)):
+La v0.2 comprueba que las piezas existen y están declaradas, no lo buenas que son. Previsto, en el mismo paquete salvo que se indique ([roadmap](https://github.com/preflightrig/cli/blob/main/ROADMAP.md)):
 
 - `preflightrig lint-spec`: comprueba que una spec tiene criterios de éxito verificables, una sección de qué queda fuera y decisiones con responsable.
 - Niveles de madurez en lugar de un recuento.
-- `npm create preflightrig`: crea las piezas que faltan, con tu confirmación.
+- Un instalador, en un paquete aparte: crea las piezas que faltan, con tu confirmación.
 - `preflightrig risk`: un sí o un no a un cambio antes de integrarlo.
 
 ## Cómo está hecho este repositorio
