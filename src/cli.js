@@ -3,7 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { inspect } from "./checks.js";
-import { formatJson, formatText } from "./report.js";
+import { readChanged } from "./changed.js";
+import { formatError, formatJson, formatText } from "./report.js";
 import { visible } from "./untrusted.js";
 
 export const EXIT = { OK: 0, PROBLEMS: 1, USAGE: 2, INTERNAL: 3 };
@@ -15,26 +16,35 @@ export const VERSION = JSON.parse(
 const HELP = `preflightrig v${VERSION}
 Checks that what a repository tells its AI coding agents is true.
 
+When to run it: after moving, renaming, deleting or changing files; after
+editing AGENTS.md, CLAUDE.md or similar; when you start in a repository.
+It does not run your commands, use git or the network, change any file, or
+judge what only a reader can ("business rules live in the core").
+
 Usage:
-  npx preflightrig check [dir]    Check dir (default: current directory)
-  npx preflightrig check --json   Print the result as JSON
-  npx preflightrig check --strict Fail on questions too
-  npx preflightrig --version
-  npx preflightrig --help
+  npx preflightrig check [dir]      Check dir (default: current directory)
+  git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -
+                                    Only what that change may have made false
+Options:
+  --json      Print the result as JSON
+  --strict    Fail on questions too
+  --version   --help
 
 Problem:     the instructions state something the files contradict.
-Question:    there are signs of a problem and the files cannot settle it.
-Not checked: it saw something and did not check it; --json gives each one.
+Question:    something named is not there and the files cannot say why.
+Read again:  a line about a file that changed; only you can tell if it is true.
+Not checked: it saw something and did not check it.
 
 Exit codes: 0 no problems · 1 problems (or questions, with --strict)
             2 usage error · 3 internal error.
-Read-only: never writes to the repo, never uses the network.
-More: https://galacalero.com/preflightrig/
+For agents: https://github.com/preflightrig/cli/blob/main/docs/agents.md
+More:       https://galacalero.com/preflightrig/
 `;
 
 /**
  * @param {string[]} args argv without node and script
  * @param {{cwd: string, env: Record<string,string|undefined>, isTTY: boolean,
+ *          stdin?: () => string | null,
  *          stdout: (s: string) => void, stderr: (s: string) => void}} io
  */
 export function run(args, io) {
@@ -42,7 +52,9 @@ export function run(args, io) {
     return dispatch(args, io);
   } catch (err) {
     // Exit 1 means "there are problems"; a crash must not look like that in CI.
-    io.stderr(`preflightrig: internal error: ${visible(err?.message ?? err)}\nPlease report it: https://github.com/preflightrig/cli/issues\n`);
+    const message = visible(err?.message ?? err);
+    if (args.includes("--json")) io.stdout(formatError(VERSION, "internal", message));
+    else io.stderr(`preflightrig: internal error: ${message}\nPlease report it: https://github.com/preflightrig/cli/issues\n`);
     return EXIT.INTERNAL;
   }
 }
@@ -57,37 +69,52 @@ function dispatch(args, io) {
     return EXIT.OK;
   }
 
+  const misused = (message) => {
+    if (args.includes("--json")) io.stdout(formatError(VERSION, "usage", message));
+    else io.stderr(`${message}\n`);
+    return EXIT.USAGE;
+  };
   const [command, ...rest] = args;
   if (command !== "check") {
-    io.stderr(`Unknown command "${visible(command)}". Run: npx preflightrig check\n`);
-    return EXIT.USAGE;
+    return misused(`Unknown command "${visible(command)}". Run: npx preflightrig check`);
   }
 
+  const at = rest.indexOf("--changed");
+  if (at >= 0 && rest[at + 1] !== "-") {
+    return misused("--changed reads the list of changed paths from standard input: --changed -");
+  }
+  if (at >= 0) rest.splice(at, 2);
   const options = rest.filter((a) => a.startsWith("-"));
   const unknown = options.find((o) => o !== "--json" && o !== "--strict");
   if (unknown) {
-    io.stderr(`Unknown option "${visible(unknown)}". Run: npx preflightrig --help\n`);
-    return EXIT.USAGE;
+    return misused(`Unknown option "${visible(unknown)}". Run: npx preflightrig --help`);
   }
   const dirs = rest.filter((a) => !a.startsWith("-"));
   if (dirs.length > 1) {
-    io.stderr("Pass one directory at most.\n");
-    return EXIT.USAGE;
+    return misused("Pass one directory at most.");
   }
 
   const root = path.resolve(io.cwd, dirs[0] ?? ".");
   if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) {
-    io.stderr(`Not a directory: ${visible(root)}\n`);
-    return EXIT.USAGE;
+    return misused(`Not a directory: ${visible(root)}`);
   }
   try {
     fs.readdirSync(root);
   } catch (err) {
-    io.stderr(`Cannot read directory: ${visible(root)} (${visible(err.code ?? err.message)})\n`);
-    return EXIT.USAGE;
+    return misused(`Cannot read directory: ${visible(root)} (${visible(err.code ?? err.message)})`);
   }
 
-  const report = { version: VERSION, root, ...inspect(root) };
+  const list = at >= 0 ? io.stdin() : null;
+  if (at >= 0 && list === null) {
+    return misused("--changed - needs a list on standard input. Run: npx preflightrig --help");
+  }
+  const changed = list === null ? null : readChanged(list);
+  const report = {
+    version: VERSION,
+    root,
+    ...inspect(root, changed),
+    ...(changed && { changed: { paths: changed.files.size, outside: changed.outside } }),
+  };
   if (options.includes("--json")) {
     io.stdout(formatJson(report));
   } else {

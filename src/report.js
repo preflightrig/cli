@@ -9,27 +9,89 @@ function painter(color) {
   return (style, text) => (color ? `\x1b[${ANSI[style]}m${text}\x1b[0m` : text);
 }
 
+const MAX_PLACES = 5;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const place = ({ file, line }) => [file, line].filter((x) => x !== null).join(":");
 
-export function formatJson(report) {
-  return escapeJson(`${JSON.stringify(report, null, 2)}\n`);
+const SCHEMA_VERSION = 1; // docs/agents.md says when it goes up
+const MAX_ITEMS = 200;
+const MAX_EXAMPLES = 3;
+const LISTS = ["problems", "questions", "review"];
+
+/** The object as JSON with one item per line: short to read, and a diff shows what changed. */
+function toJson(object) {
+  const fields = Object.entries(object).map(([key, value]) => {
+    const isList = Array.isArray(value) && value.length > 0;
+    const text = isList ? `[\n${value.map((v) => `  ${JSON.stringify(v)}`).join(",\n")}\n]` : JSON.stringify(value);
+    return `${JSON.stringify(key)}: ${text}`;
+  });
+  return escapeJson(`{\n${fields.join(",\n")}\n}\n`);
 }
+
+const header = (version) => ({ schemaVersion: SCHEMA_VERSION, tool: { name: "preflightrig", version } });
+
+/** What was not checked, by reason: how many, and a few to look at. */
+function byReason(items) {
+  const reasons = new Map();
+  for (const { code, file, line, value } of items) {
+    if (!reasons.has(code)) reasons.set(code, { code, count: 0, examples: [] });
+    const reason = reasons.get(code);
+    reason.count++;
+    if (reason.examples.length < MAX_EXAMPLES) reason.examples.push({ file, line, value });
+  }
+  return [...reasons.values()];
+}
+
+export function formatJson({ version, root, verified, changed, notChecked, ...lists }) {
+  const present = LISTS.filter((name) => lists[name]);
+  const left = present.map((name) => [name, lists[name].length - MAX_ITEMS]).filter(([, n]) => n > 0);
+  const used = new Set(present.flatMap((name) => lists[name].map((i) => i.code)));
+  return toJson({
+    ...header(version),
+    root,
+    ...(verified && { verified }),
+    ...(changed && { changed }),
+    ...Object.fromEntries(present.map((name) => [name, lists[name].slice(0, MAX_ITEMS)])),
+    notChecked: byReason(notChecked),
+    ...(left.length > 0 && { omitted: Object.fromEntries(left) }),
+    help: Object.fromEntries([...used].map((code) => [code, `${CODES[code].says} ${CODES[code].advice}`])),
+  });
+}
+
+export const formatError = (version, code, message) => toJson({ ...header(version), error: { code, message } });
 
 /** One result: where and what, what it means, and what it is based on. */
 function lines(item, mark, p) {
   const { says, advice } = CODES[item.code];
   const head = [place(item), item.value].filter(Boolean).map(shown).join("  ");
   const evidence = item.evidence.map((e) => shown([place(e), e.value].filter(Boolean).join(" ")));
+  const also = item.also.slice(0, MAX_PLACES).map((e) => shown(place(e))).join(", ");
+  const more = item.also.length - MAX_PLACES;
   return [
     `${mark} ${head || says}`,
     `  ${head ? `${says} ` : ""}${advice}`,
+    ...(also ? [`  ${p("dim", `Also at ${also}${more > 0 ? ` and ${more} more` : ""}`)}`] : []),
     ...(evidence.length > 0 ? [`  ${p("dim", `See ${evidence.join(" · ")}`)}`] : []),
   ];
 }
 
+function changeSummary({ problems, questions, review, notChecked, changed }, p) {
+  if (changed.paths + changed.outside === 0) return "The list was empty: nothing to check.";
+  const counts = [
+    [problems, "problem"],
+    [questions, "question"],
+    [review, "line"],
+  ].map(([list, word]) => list.length > 0 && plural(list.length, word) + (word === "line" ? " to read again" : ""));
+  const said = counts.filter(Boolean).join(", ");
+  const outside = changed.outside > 0 ? ` Outside this folder: ${changed.outside}.` : "";
+  const unchecked = notChecked.length > 0 ? ` Not checked: ${notChecked.length} (--json says why).` : "";
+  const outcome = said ? p("bold", `${said}.`) : p("green", "No instructions to update.");
+  return `${outcome} Changed: ${plural(changed.paths, "file")}.${outside}${unchecked}`;
+}
+
 /** One line: the outcome, what was found, and what was left out. */
-function summary({ verified, problems, questions, notChecked }, p) {
+function summary({ verified, problems, questions, notChecked, review = [], changed }, p) {
+  if (changed) return changeSummary({ problems, questions, review, notChecked, changed }, p);
   const counts = [problems.length > 0 && plural(problems.length, "problem"), questions.length > 0 && plural(questions.length, "question")];
   const outcome =
     problems.length + questions.length === 0
@@ -47,7 +109,7 @@ function summary({ verified, problems, questions, notChecked }, p) {
     outcome,
     inPlace.length > 0 && `Found as stated: ${inPlace.map(([n, word]) => plural(n, word)).join(", ")}.`,
     undeclared.length > 0 && `Not declared: ${undeclared.map((i) => CODES[i.code].says).join(", ")}.`,
-    others > 0 && `Not checked: ${others} (--json lists them).`,
+    others > 0 && `Not checked: ${others} (--json says why).`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -58,6 +120,7 @@ export function formatText(report, { color = false } = {}) {
   const out = [
     ...report.problems.map((i) => lines(i, p("red", "✗"), p)),
     ...report.questions.map((i) => lines(i, p("yellow", "?"), p)),
+    ...(report.review ?? []).map((i) => lines(i, p("bold", "→"), p)),
   ].flatMap((l) => [...l, ""]);
   return `${[...out, summary(report, p)].join("\n")}\n`;
 }

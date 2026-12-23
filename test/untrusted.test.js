@@ -109,7 +109,7 @@ describe("hostile repository", () => {
   test("json: no raw hidden characters, and the value parses back", () => {
     const { out } = check(hostile, "--json");
     assert.doesNotMatch(out, UNSAFE);
-    assert.ok(JSON.parse(out).problems.some((p) => p.value.includes(RLO)));
+    assert.ok(JSON.parse(out).questions.some((p) => p.value.includes(RLO)));
   });
 
   test("a very long value is cut in both outputs", () => {

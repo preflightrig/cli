@@ -3,6 +3,7 @@
 // with its file, line and nearest heading. Read-only and bounded.
 import { posix } from "node:path";
 import { stat, readText, filesIn, insideRepo } from "./files.js";
+import { linkTargets, readLines } from "./markdown.js";
 
 export const INSTRUCTION_FILES = [
   "AGENTS.md",
@@ -19,14 +20,14 @@ const MAX_FILES = 50;
 const MAX_IMPORT_DEPTH = 3;
 // Longer lines are not written by people; without a limit they could make matching very slow.
 const MAX_LINE = 10_000;
-const linesOf = (text) => text.split("\n").map((l) => l.slice(0, MAX_LINE));
+const linesOf = (text) => text.split(/\r?\n/).map((l) => l.slice(0, MAX_LINE));
 
 export const RUNNERS = new Set(
   (
     "npm npx pnpm pnpx yarn bun bunx node deno vitest jest mocha ava playwright cypress pytest python python3 " +
     "uv poetry tox nox hatch go cargo make just mvn ./mvnw mvnw gradle ./gradlew gradlew dotnet phpunit " +
     "composer bundle rspec rake ruff eslint biome oxlint xo golangci-lint flake8 pylint mypy mix swift ctest " +
-    "turbo nx tsc stylelint rubocop"
+    "turbo nx tsc stylelint rubocop gofmt pyright"
   ).split(" "),
 );
 const FILE_EXT = /\.(md|mdc|mdx|txt|js|mjs|cjs|jsx|ts|mts|cts|tsx|json|jsonc|ya?ml|toml|py|go|rs|rb|php|sh|sql|css|scss|html|astro|vue|svelte|java|kt|cs|swift)$/i;
@@ -38,17 +39,56 @@ export const longLines = (files) =>
     text.split("\n").flatMap((l, i) => (l.length > MAX_LINE ? [{ file: rel, line: i + 1 }] : [])),
   );
 
-const TEMPLATE = /(^|[^A-Za-z])(N{3,}|X{3,}|YYYY)([^A-Za-z]|$)/;
+// "/home/start" may be a page of a site; after file://, or with a drive, there is no doubt.
+const ONE_COMPUTER = /^(file:\/\/\/?(Users|home|[A-Za-z]:)\/|\/Users\/[^/]+\/[^/]+|[A-Za-z]:[\\/])/;
+const MAX_FOLDERS = 50;
+const TEMPLATE = /(^|[^A-Za-z])(N{3,}|X{3,}|YYYY)([^A-Za-z]|$)|(^|[/_.-])(my|your)[_-]/;
+
+/** A model of a path. "..." and "…" mean "and so on", not a folder. */
+const isPattern = (s) =>
+  /[*?<>{}[\]]/.test(s) || s.split("/").some((seg) => seg === "..." || seg === "…") || TEMPLATE.test(s) || /^path\/to\//.test(s);
 
 /**
- * Reads a code span or link target as a path.
+ * Reads the target of a link in the file `from`.
+ * @returns {{ref: string, fromRoot?: string, isSure: boolean} | {code: string, value: string} | null}
+ *          `ref` starts at the root of the repository; `fromRoot` is the same
+ *          target read from the root, when that is another place; null when it
+ *          is not a file
+ */
+export function asLink(raw, from) {
+  if (raw === null) return { code: "unclear-link", value: null };
+  if (ONE_COMPUTER.test(raw)) return { code: "local-link", value: raw.split("#")[0] };
+  const isCursors = raw.startsWith("mdc:");
+  const target = isCursors ? raw.slice(4) : raw;
+  if (!target || /^(#|\/\/|[a-z][a-z0-9+.-]*:)/i.test(target)) return null;
+  const s = decode(target.replaceAll("&amp;", "&").replace(/\\([!-/:-@[-`{-~])/g, "$1").split(/[?#]/)[0])
+    .replaceAll("\\", "/")
+    .replace(/(\.\w{1,20}):\d+(:\d+)?$/, "$1"); // a.py:117
+  if (!s) return null;
+  if (isPattern(s) || s.split("/").length > MAX_FOLDERS) return { code: "path-pattern", value: s };
+  const isRooted = s.startsWith("/") || isCursors || /\.mdc$/.test(from);
+  const clean = (rel) => posix.normalize(rel).replace(/^\/+|\/+$/g, "");
+  const here = clean(isRooted ? s : posix.join(posix.dirname(from), s));
+  if (!insideRepo(here)) return { code: "outside-path", value: s };
+  const fromRoot = clean(s);
+  return {
+    ref: here || ".",
+    isDir: s.endsWith("/"),
+    ...(fromRoot !== here && insideRepo(fromRoot) && { fromRoot }),
+    // "/docs/a.md" may be a page of a site, and "foo/bar" anything.
+    isSure: !s.startsWith("/") && (FILE_EXT.test(s) || s.endsWith("/")),
+  };
+}
+
+/**
+ * Reads a code span as a path.
  * @returns {{ref: string, isDir: boolean} | {code: string, value: string} | null}
  *          null when it is not a path; a code when it is one that cannot be checked
  */
-export function asPath(raw, isLink = false) {
+export function asPath(raw) {
   let s = raw.trim();
   // "`file.md § Section`" and "`file.md#anchor`" name the file.
-  s = isLink ? s.split(/[?#]/)[0] : s.replace(/\s[§#].*$/, "").replace(/#.*$/, "").trim();
+  s = s.replace(/\s[§#].*$/, "").replace(/#.*$/, "").trim();
   s = s.replace(/^\.\//, "").replace(/:\d+(:\d+)?$/, "");
   // `a.ts:12-20`, `a.ts:L12`, `a.py::test_x` and `a.py:load()` name the file too.
   s = s.replace(/^([^\s:]+\.[A-Za-z][A-Za-z0-9]{0,7}):\S*$/, "$1");
@@ -58,10 +98,9 @@ export function asPath(raw, isLink = false) {
   if (/^\.\.\/[\w./-]+$/.test(s) || !insideRepo(s)) return s.startsWith("../") ? { code: "outside-path", value: s } : null;
   if (/^[/~@\-.]/.test(s) && !/^\.[\w-]/.test(s)) return null;
   const segments = s.split("/");
-  const badChars = BAD_PATH_CHARS.test(isLink ? s.replaceAll(" ", "") : s);
-  // "..." and "…" mean "and so on", not a folder.
-  const pattern = /[*?<>{}[\]]/.test(s) || segments.some((seg) => seg === "..." || seg === "…") || TEMPLATE.test(s);
-  if (pattern) return segments.length > 1 && /^[\w.*-][^\s()$"'`=;|!]*$/.test(s) ? { code: "path-pattern", value: s } : null;
+  if (segments.length > MAX_FOLDERS) return { code: "path-pattern", value: s };
+  const badChars = BAD_PATH_CHARS.test(s);
+  if (isPattern(s)) return segments.length > 1 && /^[\w.*-][^\s()$"'`=;|!]*$/.test(s) ? { code: "path-pattern", value: s } : null;
   if (badChars || segments.includes("..")) return null;
   if (!isDir && segments.length === 1 && !FILE_EXT.test(s)) return null;
   return { ref: s, isDir };
@@ -70,11 +109,17 @@ export function asPath(raw, isLink = false) {
 const SCRIPT_FILE = /^(\.\/)?[\w.-]+(\/[\w.-]+)*\.(sh|bash|py|[cm]?js|[cm]?ts|rb|ps1)$/;
 const INTERPRETERS = new Set("bash sh node python python3 deno bun tsx ts-node ruby".split(" "));
 
+const DEPENDENCY_BIN = /^(\.\/)?(vendor\/bin|node_modules\/\.bin)\/[\w.-]+$/;
+const NEEDS_ARGUMENTS = new Set("ruff eslint biome oxlint flake8 pylint mypy pyright stylelint gofmt".split(" "));
+
 /** The command in a code span or a fenced line, or null if it does not start with a known tool or a script. */
 export function asCommand(raw) {
   let s = raw.trim().replace(/^[$>]\s+/, "").replace(/^\(\s*/, "");
   s = s.replace(/^(\w+=\S*\s+)+/, ""); // CI=1 npm test
+  s = s.replace(/\s+#\s.*$/, "");
   const [first, second] = s.split(/\s+/);
+  if (!second && NEEDS_ARGUMENTS.has(first)) return null; // "we use `biome`"
+  if (DEPENDENCY_BIN.test(first)) return s;
   if (RUNNERS.has(first) || INTERPRETERS.has(first)) return s;
   // "src/a.js  the entry" in a list of files is not a command; "./run.sh npm test" is.
   return second && /^\.\/|\.sh$/.test(first) && SCRIPT_FILE.test(first) ? s : null;
@@ -91,16 +136,66 @@ function scriptFile(cmd) {
 
 const CD = /^\(?\s*(cd|pushd)\s/;
 // "the vault's `_docs/x.md`" is in someone else's tree; "the project's" is not.
-const OWNER = /(\w+)['’]s\s*$/;
+const OWNER = /(\w+\s+)?(\w+)['’]s\s*$/;
 const OURS = /^(project|repo|repository|package|app|library|module|codebase|it|that|here|let|there)$/i;
-const NOT_BEFORE = /\b(no|never|not|without|don['’]t|instead of|rather than)\b[^.;:]*$/i;
+const ANOTHER = /^(private|other|another|upstream|sister|website)\s/i;
+const NOT_BEFORE = /\b(no|none|never|not|without|don['’]t|instead of|rather than|legacy|formerly|previously|used to|(renamed|moved) from|removed|deleted|reintroduce)\b/i;
 const NOT_AFTER =
-  /^[^.;]*\b(does not exist|doesn['’]t exist|do not exist|don['’]t exist|is gone|(was|were|been) (removed|deleted|renamed)|no longer|deprecated|not (found|present|used))\b/i;
+  /^\s*(→|->|=>)|\b((moved|renamed|merged|split) (in)?to|replaced (by|with)|does not exist|doesn['’]t exist|do not exist|don['’]t exist|is gone|removed (under|in|by|from)|(was|were|been) (removed|deleted|renamed)|no longer|deprecated|(do not|don['’]t|never|must not) (add|create|recreate|restore)|not (found|present|used))\b/i;
+const LATER = /\b(creates?|created|writes?|generates?|generated|saves?|puts?|stores?|outputs?|produces?|e\.g\.|for example|such as|example:)(\s|$)/i;
+// The same, in the languages most instructions are written in besides English.
+// They are single words, so they are looked for in the sentence of the path only.
+const NOT_ELSEWHERE = new RegExp(
+  "不要|不得|不再|禁止|[请切]?勿|删除|移除|しない|削除|않|금지|삭제|" +
+    "(^|[^\\p{L}])(nicht|keine?[nmrs]?|gelöscht|entfernt|nunca|jamás|no (crees?|crear|añad\\p{L}+|uses?|usar|existe)|" +
+    "eliminad[oa]s?|n['’]existe|ne \\p{L}+ pas|supprimée?s?|não|removid[oa]s?)(?!\\p{L})",
+  "iu",
+);
+const LATER_ELSEWHERE = new RegExp(
+  "生成|创建|新建|写入|保存|输出|产出|作成|出力|생성|저장|" +
+    "(^|[^\\p{L}])(speicher\\p{L}*|erstell\\p{L}*|erzeug\\p{L}*|crea[nr]?|genera[nr]?|guarda[nr]?|escribe[n]?|" +
+    "crée[nrz]?t?|génère|enregistre[rz]?|cria[mr]?|gera[mr]?|salva[mr]?)(?!\\p{L})",
+  "iu",
+);
+// "the site repo", but not "this repo" nor "the whole repo".
+const OTHER_REPO = /\b(?:the|our|a|an) ([\w-]+)(?: [\w-]+)? repo(?:sitory)?\b/gi;
+const THIS_REPO = /^(same|whole|entire|current|git|github|gitlab|local|main|root|own|full|public|private|actual|present|target|given|cloned|user|project|source|code)$/i;
+const IN_ANOTHER = /^\s+(?:in|from) (?:the )?`([\w.]+(?:-[\w.]+)+)`/;
+// "A decision gets a record in `docs/decisions/`" says where to put the next one.
+const NEW_ONES_GO = /\b(gets?|goes?|belongs?|place|add|put|record)\s(\S+\s){0,6}(in|into|to|under)\s*$/i;
+const PLANNED = /\b(planned|proposed|intended) (layout|structure|architecture)\b/i;
+const NEW_BLOCK = /^[\s>]*([-*+|#]|\d+[.)]|$)/;
+
+/** What the words around a path or command, from `index` for `length` characters, say about it. */
+function flagsAt(lines, i, index, length) {
+  const lineText = lines[i];
+  const plain = (s) => s.replace(/\*\*|__/g, "");
+  // A paragraph goes on from the line before; a list item, table row or heading does not.
+  const previous = NEW_BLOCK.test(lineText) || i === 0 ? "" : lines[i - 1].slice(-200);
+  const before = plain(`${previous} ${lineText.slice(Math.max(0, index - 300), index)}`);
+  const next = NEW_BLOCK.test(lines[i + 1] ?? "") ? "" : lines[i + 1].slice(0, 200);
+  const after = plain(`${lineText.slice(index + length, index + length + 200)} ${next}`);
+  const clause = before.split(/(?:[;!?]|(?<!e\.g|i\.e)\.)\s|[。！？；]/).pop();
+  const rest = after.split(/[.;!?]\s|[。！？；]/)[0];
+  const sentence = `${clause} ${rest}`;
+  const [, word, owner] = `${lines[i - 1]?.slice(-100) ?? ""} ${before.slice(-100)}`.match(OWNER) ?? [];
+  return {
+    foreign: Boolean(owner) && (!OURS.test(owner) || ANOTHER.test(word ?? "")) || /\b(its|their)\s*$/i.test(before) || /^\s+there\b/.test(after) ||
+      [...clause.matchAll(OTHER_REPO)].some(([, which]) => !THIS_REPO.test(which)),
+    within: after.match(IN_ANOTHER)?.[1] ?? null,
+    negated: NOT_BEFORE.test(clause) || NOT_AFTER.test(rest) || NOT_ELSEWHERE.test(sentence),
+    later: LATER.test(clause) || LATER_ELSEWHERE.test(sentence),
+    newOnesGo: NEW_ONES_GO.test(clause),
+    // One of several places, or only when there is one.
+    optional: /^\s+or\b|^\s*或/.test(after) || /`\s+or\s+$|或\s*$/.test(before) || /^[^`]{0,80},\s+if (an?|any|one|there|it|you)\b/i.test(rest),
+  };
+}
 
 /**
  * What the files declare. Every declaration has its file, line and context;
- * `negated` when the line may say it is not there, `elsewhere` when a command
- * runs after a change of folder. `others` are the ones seen and not understood.
+ * `negated` when the line may say it is not there, `later` when it may be
+ * created then or be an example, `isLink` for Markdown links, `elsewhere` when a command
+ * runs after a change of folder, `moved` when an earlier block of the section changed it. `others` are the ones seen and not understood.
  */
 export function extractDeclarations(files) {
   const paths = [];
@@ -109,9 +204,12 @@ export function extractDeclarations(files) {
   for (const { rel, text } of files) {
     let heading = "";
     let fence = null;
+    let moved = false;
+    const planned = PLANNED.test(text);
     const lines = linesOf(text);
+    const kinds = readLines(lines);
     lines.forEach((lineText, i) => {
-      const at = { file: rel, line: i + 1, context: `${heading} ${lineText}` };
+      const at = { file: rel, line: i + 1, context: `${heading} ${lineText}`, text: lineText.trim(), moved, planned };
 
       /** Reads commands from `code`, which starts at `index`. True when there was one. */
       const readCommands = (code, state, flags) => {
@@ -121,61 +219,64 @@ export function extractDeclarations(files) {
           const cmd = asCommand(part);
           if (!cmd) continue;
           any = true;
-          commands.push({ ...at, cmd, elsewhere: state.elsewhere, ...flags });
+          commands.push({ ...at, cmd, elsewhere: state.elsewhere, ...flags() });
           const script = scriptFile(cmd);
           const path = script && asPath(script);
-          if (path?.ref) paths.push({ ...at, ...path, elsewhere: state.elsewhere, foreign: false, ...flags });
+          if (path?.ref) paths.push({ ...at, ...path, elsewhere: state.elsewhere, foreign: false, ...flags() });
         }
         return any;
       };
-      const readPath = (raw, isLink, flags) => {
-        const path = asPath(raw, isLink);
-        const dir = posix.dirname(rel);
-        // A link starts from its own file, so there "../" may stay in the repository.
-        const near = isLink && dir !== "." && asPath(posix.join(dir, raw.split(/[?#]/)[0]), true);
-        if (path?.ref) paths.push({ ...at, ...path, ...flags });
-        else if (near?.ref) paths.push({ ...at, ...near, ...flags });
+      const readPath = (raw, flags) => {
+        const path = asPath(raw);
+        if (path?.ref) paths.push({ ...at, ...path, ...flags() });
         else if (path?.code) others.push({ file: rel, line: i + 1, ...path });
       };
 
-      if (/^\s*(```|~~~)/.test(lineText)) {
-        if (fence?.unread) others.push({ code: "code-block", file: rel, line: fence.line, value: null });
-        fence = fence ? null : { line: i + 1, elsewhere: false, unread: false };
-        return;
+      const { fence: part, live, text: said, isHidden } = kinds[i];
+      if (part === "open") {
+        // "Never run:" speaks of the block that follows.
+        const intro = lines[i - 1]?.trim() ? i - 1 : i - 2;
+        const said = lines[intro]?.trimEnd().endsWith(":") ? flagsAt(lines, intro, lines[intro].length, 0) : {};
+        fence = { line: i + 1, elsewhere: false, unread: false, flags: { negated: Boolean(said.negated), later: Boolean(said.later) } };
       }
-      if (fence) {
-        const read = readCommands(lineText, fence, { negated: false });
+      if (part === "in") {
+        const read = readCommands(lineText, fence, () => fence.flags);
         if (!read && lineText.includes("/")) fence.unread = true;
-        return;
+      }
+      // After `git clone` and `cd`, one is at the root.
+      if (/\bgit clone\b/.test(lineText)) fence && (fence.clones = true);
+      if (part === "close" && fence.elsewhere && !fence.clones) moved = true;
+      if (part === "close" && fence.unread) others.push({ code: "code-block", file: rel, line: fence.line, value: null });
+      if (part) return;
+      if (isHidden) {
+        others.push({ code: "hidden-text", file: rel, line: i + 1, value: null });
+        if (!said.trim()) return;
       }
       const h = lineText.match(/^#{1,6}\s+(.*)/);
-      if (h) heading = h[1];
+      if (h) {
+        heading = h[1];
+        moved = false;
+      }
       at.context = `${heading} ${lineText}`;
-      const flagsAt = (index, length) => {
-        const before = lineText.slice(0, index);
-        const owner = `${lines[i - 1] ?? ""} ${before}`.match(OWNER)?.[1];
-        return {
-          foreign: Boolean(owner) && !OURS.test(owner),
-          negated: NOT_BEFORE.test(before) || NOT_AFTER.test(lineText.slice(index + length)),
-        };
-      };
-      for (const m of lineText.matchAll(/`([^`\n]+)`/g)) {
-        const flags = flagsAt(m.index, m[0].length);
-        if (!readCommands(m[1], { elsewhere: false }, flags)) readPath(m[1], false, flags);
+      for (const m of said.matchAll(/`([^`\n]+)`/g)) {
+        const flags = () => flagsAt(lines, i, m.index, m[0].length);
+        if (!readCommands(m[1], { elsewhere: false }, flags)) readPath(m[1], flags);
       }
-      for (const m of lineText.matchAll(/\]\(\s{0,9}<?([^)\s>]{1,1000})>?(?:\s{1,9}"[^"]{0,1000}")?\s{0,9}\)/g)) {
-        readPath(safeDecode(m[1]), true, { foreign: false, negated: false });
+      for (const { target, at: index } of linkTargets(live)) {
+        const link = asLink(target, rel);
+        const { negated, later } = flagsAt(lines, i, index, (target?.length ?? 0) + 3);
+        if (link?.ref) paths.push({ ...at, ...link, isLink: true, negated, later });
+        else if (link?.code === "local-link" && (negated || later)) others.push({ file: rel, line: i + 1, code: "unclear-link", value: target });
+        else if (link?.code) others.push({ file: rel, line: i + 1, ...link });
       }
-      const definition = lineText.match(/^\s{0,3}\[[^\]]{1,200}\]:\s{0,9}<?([^\s>]{1,1000})/);
-      if (definition) readPath(safeDecode(definition[1]), true, { foreign: false, negated: false });
     });
   }
   return { paths, commands, others };
 }
 
-function safeDecode(s) {
+function decode(s) {
   try {
-    return decodeURI(s);
+    return decodeURIComponent(s);
   } catch {
     return s;
   }

@@ -9,10 +9,11 @@ export const MAX_FILE_BYTES = 512 * 1024;
 const realRoots = new Map();
 const reals = new Map();
 const names = new Map();
+const listed = new Map();
 
 /** Forgets what earlier runs saw. */
 export function startReading() {
-  for (const seen of [realRoots, reals, names]) seen.clear();
+  for (const seen of [realRoots, reals, names, listed]) seen.clear();
 }
 
 /** The real path of root, cached: every read is compared against it. */
@@ -42,7 +43,30 @@ function realInside(root, rel) {
   return reals.get(key);
 }
 
+/**
+ * True when the list of its folder shows that root/rel is not there. Asking the
+ * system about each missing path is slow, and a list is read only once.
+ * Case is left out: `onDisk` compares it. False when the list cannot tell.
+ */
+function isUnlisted(root, rel) {
+  if (rel === "." || rel.includes("\\") || path.posix.normalize(rel) !== rel || rel.endsWith("/")) return false;
+  const real = realInside(root, path.posix.dirname(rel));
+  if (!real) return false;
+  if (!listed.has(real)) {
+    try {
+      listed.set(real, new Set(fs.readdirSync(real).map(plainName)));
+    } catch {
+      listed.set(real, null);
+    }
+  }
+  const here = listed.get(real);
+  return here !== null && !here.has(plainName(path.posix.basename(rel)));
+}
+
+const plainName = (name) => name.normalize("NFC").toLowerCase();
+
 function resolveInside(root, rel) {
+  if (isUnlisted(root, rel)) return null;
   try {
     const real = fs.realpathSync(path.join(root, rel));
     const fromBase = path.relative(realRoot(root), real);
@@ -63,6 +87,7 @@ export function whyMissing(root, rel) {
     const parent = at;
     at = at ? `${at}/${part}` : part;
     if (realInside(root, at)) continue;
+    if (isUnlisted(root, at)) return "absent";
     try {
       const here = fs.lstatSync(path.join(realInside(root, parent), part));
       return here.isSymbolicLink() && !fs.existsSync(path.join(root, at)) ? "absent" : "unreadable";
@@ -113,6 +138,31 @@ export function namesIn(root, rel) {
   return names.get(real);
 }
 
+const sameName = (a, b) => a === b || a.normalize("NFC") === b.normalize("NFC");
+
+/**
+ * root/rel as it is written on disk, or null. Some systems find "README.MD"
+ * for README.md and others do not, so names are compared here.
+ */
+export function onDisk(root, rel) {
+  let at = ".";
+  for (const part of rel.split("/")) {
+    if (part === ".") continue;
+    const names = namesIn(root, at);
+    const name = names.find((n) => sameName(n, part)) ?? names.find((n) => n.toLowerCase() === part.toLowerCase());
+    if (!name) return null;
+    at = at === "." ? name : `${at}/${name}`;
+  }
+  return at;
+}
+
+/** True when root/rel is there with exactly that name. */
+export function exists(root, rel) {
+  if (!stat(root, rel)) return false;
+  const real = onDisk(root, rel);
+  return real === null || sameName(real, rel);
+}
+
 /**
  * Files under a folder (recursively), as paths relative to root, that
  * `accept(relPath)` keeps. Unreadable folders are skipped; symlinked folders
@@ -144,4 +194,36 @@ export function filesIn(root, rel, accept = () => true, limit = Infinity) {
     }
   }
   return found;
+}
+
+const MAX_INDEXED = 40_000;
+
+/** A name without its last extension or its case: Setup.md and setup.txt are alike. */
+export const stem = (name) => name.replace(/(?<=.)\.\w+$/, "").toLowerCase();
+
+/** Every file and folder of the repo by its stem, nearest first. node_modules and .git are left out. */
+export function indexNames(root) {
+  const index = new Map();
+  const pending = ["."];
+  let seen = 0;
+  for (let at = 0; at < pending.length && seen < MAX_INDEXED; at++) {
+    const dir = pending[at];
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : 1));
+    for (const entry of entries) {
+      if (entry.name === "node_modules" || entry.name === ".git") continue;
+      const child = dir === "." ? entry.name : `${dir}/${entry.name}`;
+      const key = stem(entry.name);
+      if (!index.has(key)) index.set(key, []);
+      index.get(key).push(child);
+      seen++;
+      if (entry.isDirectory()) pending.push(child);
+    }
+  }
+  return index;
 }

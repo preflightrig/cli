@@ -1,17 +1,27 @@
 // Every result `check` can give (specs/0004-check-for-agents.md).
 //   problem      the instructions state something the files contradict
 //   question     there are signs of a problem and the files cannot settle it
+//   review       a line about something that changed; only with --changed
 //   not checked  the tool saw it and did not check it; `says` is the reason
 // These sentences are the tool speaking. They are fixed, so text from the
 // analysed repository, which could be an order aimed at an agent, never gets in.
 const problem = (says, advice) => ({ kind: "problem", says, advice });
 const question = (says, advice) => ({ kind: "question", says, advice });
+const review = (says, advice) => ({ kind: "review", says, advice });
 const notChecked = (says) => ({ kind: "not checked", says });
 
 export const CODES = {
-  "missing-path": problem(
-    "The instructions cite a path that does not exist.",
-    "Correct it or remove it: an agent that follows it finds nothing.",
+  "broken-link": problem(
+    "The instructions link to a file that is not there.",
+    "Correct the link or remove it.",
+  ),
+  "local-link": problem(
+    "The instructions link to a folder of one computer.",
+    "Write it relative to this file, so it works for everyone.",
+  ),
+  "removed-path": problem(
+    "This change removed something the instructions still name.",
+    "Update that line: say where it is now, or remove it.",
   ),
   "missing-script": problem(
     "The instructions give a command whose script is not in package.json.",
@@ -34,13 +44,9 @@ export const CODES = {
     "The instructions name a folder for specs and it holds none.",
     "Are they somewhere else, or not written yet?",
   ),
-  "specs-by-wording": question(
-    "The wording suggests that specs live here, and the name does not say so.",
-    "If they do, say it plainly; if not, ignore this.",
-  ),
-  "maybe-missing-path": question(
-    "The instructions name something that looks like a path, and it is not there.",
-    "If it is a path, correct it; if it is a branch, a package or an example, ignore this.",
+  "missing-path": question(
+    "The instructions name a path that is not there.",
+    "If it moved or is gone, correct it. If it is an example, a branch or a file created later, leave it.",
   ),
   "script-in-other-package": question(
     "The script in this command is not in the root package.json, and another package has it.",
@@ -51,9 +57,24 @@ export const CODES = {
     "Does it run in another folder? If so, the instructions should say which.",
   ),
 
-  "optional-path": notChecked("paths described as optional or not committed"),
+  "cites-changed-file": review("This line is about a file that changed.", "Is it still true? If not, correct it in the same change."),
+  "names-removed-file": review(
+    "This line names a file that the change removed.",
+    "If it still says that the file is there, correct it in the same change.",
+  ),
+  "runs-changed-script": review(
+    "Commands in the instructions run from this file, and it changed.",
+    "If you changed a script, do those lines still say what it does?",
+  ),
+
+  "unclear-link": notChecked("links that may not be files, or are not written as links usually are"),
+  "hidden-text": notChecked("text in HTML comments, example tags and indented code"),
+  "partial-path": notChecked("paths cited in part, found in another folder"),
+  "submodule-path": notChecked("paths inside a git submodule"),
+  "later-path": notChecked("paths and commands the line describes as examples or created later"),
+  "optional-path": notChecked("paths and commands described as optional"),
   "ignored-by-git": notChecked("paths ignored by git"),
-  "other-repository": notChecked("paths in someone else's repository"),
+  "other-repository": notChecked("paths described as belonging to something else"),
   "unreadable-path": notChecked("paths behind a link out of the repository or without permission"),
   "outside-path": notChecked("paths above the repository"),
   "path-pattern": notChecked("paths written as patterns or templates"),

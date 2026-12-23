@@ -124,3 +124,23 @@ test("a repo reached through a symlinked path is not mistaken for an escape", ()
     removeRepo(real);
   }
 });
+
+test("hostile files stay fast", () => {
+  const cases = {
+    "a very deep path": { "AGENTS.md": `\`${"a/".repeat(4900)}b.md\` [x](${"a/".repeat(400)}b.md)` },
+    "spaces in .gitignore": { "AGENTS.md": "`src/a.md`", ".gitignore": `${" ".repeat(200_000)}x`, "src/x": "" },
+    "one rule many times": { "AGENTS.md": "`src/a`", ".gitignore": "a\n".repeat(100_000), "src/x": "" },
+    "links that never close": { "AGENTS.md": `${"[a](".repeat(2400)}\n`.repeat(50) },
+    "single backticks": { "AGENTS.md": `${"` ".repeat(4900)}\n`.repeat(50) },
+  };
+  for (const [name, files] of Object.entries(cases)) {
+    const root = makeRepo(files);
+    try {
+      const from = Date.now();
+      run(["check", root, "--json"], { cwd: root, env: {}, isTTY: false, stdout() {}, stderr() {} });
+      assert.ok(Date.now() - from < 3000, `${name}: ${Date.now() - from} ms`);
+    } finally {
+      removeRepo(root);
+    }
+  }
+});
