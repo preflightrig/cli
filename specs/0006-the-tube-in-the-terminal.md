@@ -25,6 +25,7 @@ Two facts limit it. The tool is fast: 0.21 seconds at most on the 30 pilot repos
 - [ ] A question: all the liquid turns amber, with `?`.
 - [ ] With `--changed` it moves the same way, and a line to read again is shown as `?`.
 - [ ] It never says more than the result: a colour or sign appears only for what the check has already found.
+- [ ] Solid shapes are whole cells of background colour, never block characters: some terminals leave a gap above and below each character, and the drawing breaks into bands.
 - [ ] Colour is never the only signal, and nothing flashes more than three times in a second.
 - [ ] It reads on a dark and on a light background, seen in macOS Terminal and Windows Terminal. With fewer than 256 colours it is not drawn.
 - [ ] It is over in 1.6 seconds, and the last frame stays on screen above the result.
