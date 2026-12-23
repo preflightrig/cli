@@ -56,6 +56,14 @@ export const CODES = {
     "The instructions give a package.json script, and there is no package.json for them.",
     "Does it run in another folder? If so, the instructions should say which.",
   ),
+  "missing-target": question(
+    "The instructions give a `make` target that is not in the Makefile.",
+    "Correct the command, or restore the target if it was removed by mistake.",
+  ),
+  "no-makefile": question(
+    "The instructions give a `make` command, and there is no Makefile for them.",
+    "Does it run in another folder? If so, the instructions should say which.",
+  ),
 
   "cites-changed-file": review("This line is about a file that changed.", "Is it still true? If not, correct it in the same change."),
   "names-removed-file": review(
@@ -74,7 +82,7 @@ export const CODES = {
   "later-path": notChecked("paths and commands the line describes as examples or created later"),
   "optional-path": notChecked("paths and commands described as optional"),
   "ignored-by-git": notChecked("paths ignored by git"),
-  "other-repository": notChecked("paths described as belonging to something else"),
+  "other-repository": notChecked("paths and commands described as belonging to something else"),
   "unreadable-path": notChecked("paths behind a link out of the repository or without permission"),
   "outside-path": notChecked("paths above the repository"),
   "path-pattern": notChecked("paths written as patterns or templates"),
@@ -83,8 +91,9 @@ export const CODES = {
   "other-folder": notChecked("paths and commands used after a change of folder"),
   "command-pattern": notChecked("commands written as patterns"),
   "code-block": notChecked("text with paths in code blocks, apart from commands"),
+  "make-rule": notChecked("`make` targets that a pattern, a variable or a generated Makefile decides"),
   "tool-command": notChecked("commands that run a tool directly"),
-  "other-command": notChecked("commands that are not tests or linters"),
+  "other-command": notChecked("commands that are not package scripts, `make` targets, tests or linters"),
   "linked-doc": notChecked("paths and commands in linked documents"),
   "long-line": notChecked("the end of very long lines"),
   "large-file": notChecked("the end of files over 512 KB"),
@@ -109,6 +118,8 @@ export const GROUP_OF = {
   "placeholder-script": "scripts",
   "script-in-other-package": "scripts",
   "no-package-json": "scripts",
+  "missing-target": "scripts",
+  "no-makefile": "scripts",
   "runs-changed-script": "scripts",
   "missing-spec-folder": "specs",
   "empty-spec-folder": "specs",

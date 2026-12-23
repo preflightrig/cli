@@ -150,7 +150,7 @@ describe("not checked, with the reason", () => {
   });
 
   test("commands that are not tests or linters, and docs the instructions link to", () => {
-    const r = look({ "AGENTS.md": "See `plan.md`. Start with `npm run dev`.\n", "plan.md": "Run `npm test`.\n" });
+    const r = look({ "AGENTS.md": "See `plan.md`. Start with `yarn dev`.\n", "plan.md": "Run `npm test`.\n" });
     assert.ok(has(r.notChecked, "other-command"));
     assert.ok(brief(r.notChecked).some(([c, f]) => c === "linked-doc" && f === "plan.md"));
     assert.deepEqual(r.problems, []);

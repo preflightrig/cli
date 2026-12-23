@@ -83,7 +83,7 @@ describe("what the tube is told", () => {
     const named = Object.keys(CODES).filter((c) => CODES[c].kind !== "not checked" && c !== "no-instructions");
     assert.deepEqual(Object.keys(GROUP_OF).sort(), named.sort());
     for (const [code, group] of Object.entries(GROUP_OF)) {
-      const expected = /script|package-json/.test(code) ? "scripts" : /spec/.test(code) ? "specs" : "paths";
+      const expected = /script|package-json|target|makefile/.test(code) ? "scripts" : /spec/.test(code) ? "specs" : "paths";
       assert.equal(group, expected, code);
     }
   });

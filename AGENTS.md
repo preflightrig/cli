@@ -35,6 +35,7 @@ Published to npm as `preflightrig`. Language of code, docs and output: English.
 - `src/ignore.js` — what git leaves out: ignored paths and submodules
 - `src/changed.js`, `src/diff.js` — what changed, from a list of names or a diff
 - `src/past.js` — the repository as it was before the change
+- `src/make.js` — the targets of a Makefile, read without running it
 - `src/untrusted.js` — escapes and cuts text that comes from the analysed repo
 - `src/markdown.js` — tells a live link from code, comments and examples
 - `src/report.js` — text and JSON output

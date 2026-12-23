@@ -145,6 +145,13 @@ function scriptFile(cmd) {
   return arg && SCRIPT_FILE.test(arg) ? arg : null;
 }
 
+/** The commands of a line. `CMD="a && b"` is one value. */
+const eachCommand = (code) =>
+  code
+    .replace(/=("[^"]*"|'[^']*')/g, (value) => value.replace(/[&|;]/g, (c) => String.fromCharCode(0xe000 + c.charCodeAt(0))))
+    .split(/&&|\|\||;/)
+    .map((part) => part.replace(/[\ue026\ue03b\ue07c]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xe000)));
+
 const CD = /^\(?\s*(cd|pushd)\s/;
 // "the vault's `_docs/x.md`" is in someone else's tree; "the project's" is not.
 const OWNER = /(\w+\s+)?(\w+)['’]s\s*$/;
@@ -169,16 +176,26 @@ const LATER_ELSEWHERE = new RegExp(
   "iu",
 );
 // "the site repo", but not "this repo" nor "the whole repo".
+// After a command, an arrow tells what it does, and "generates" too.
+const LATER_COMMAND = /\b(e\.g\.|for example|such as|example:)(\s|$)|\b(creates?|adds?|writes?|define) (an?|your|new|the) (\w+ )?(scripts?|commands?|targets?)\b/i;
 const OTHER_REPO = /\b(?:the|our|a|an) ([\w-]+)(?: [\w-]+)? repo(?:sitory)?\b/gi;
-const THIS_REPO = /^(same|whole|entire|current|git|github|gitlab|local|main|root|own|full|public|private|actual|present|target|given|cloned|user|project|source|code)$/i;
+const THIS_REPO = /^(same|whole|entire|current|git|github|gitlab|local|main|root|own|full|public|private|actual|present|target|given|cloned|user|project|source|code|npm|pnpm|yarn|bun|node|go|rust|python|typescript|javascript|monorepo|mono)$/i;
 const IN_ANOTHER = /^\s+(?:in|from) (?:the )?`([\w.]+(?:-[\w.]+)+)`/;
 // "A decision gets a record in `docs/decisions/`" says where to put the next one.
 const NEW_ONES_GO = /\b(gets?|goes?|belongs?|place|add|put|record)\s(\S+\s){0,6}(in|into|to|under)\s*$/i;
 const PLANNED = /\b(planned|proposed|intended) (layout|structure|architecture)\b/i;
+// "In a generated app, `npm run dev`": its scripts are not the ones here.
+const PROJECT = "(apps?|applications?|projects?|repos?|repositor(y|ies)|sites?|workspaces?)(?! \\w*(feature|page|file|route))\\b";
+const MADE_FROM_THIS = new RegExp(
+  `\\b(generated|scaffolded|bootstrapped|resulting|consuming|downstream|users?['’]s?) (\\w+ )?${PROJECT}|` +
+    `\\b(in|inside|into|from) ((a|an|the|each|every|your) )?(new|created|target) (\\w+ )?${PROJECT}|\\bnew ${PROJECT} (is|are|comes?|has|have|gets?|starts?|runs?) |` +
+    "\\b(in|inside) (a|an|the|each|every|your) (\\w+ )?(template|starter|boilerplate|scaffold)\\b|\\b(template|starter|boilerplate) repo\\b|\\b(template|starter|boilerplate)['’]s\\b",
+  "i",
+);
 const NEW_BLOCK = /^[\s>]*([-*+|#]|\d+[.)]|$)/;
 
 /** What the words around a path or command, from `index` for `length` characters, say about it. */
-function flagsAt(lines, i, index, length) {
+function flagsAt(lines, i, index, length, isCommand = false) {
   const lineText = lines[i];
   const plain = (s) => s.replace(/\*\*|__/g, "");
   // A paragraph goes on from the line before; a list item, table row or heading does not.
@@ -193,9 +210,10 @@ function flagsAt(lines, i, index, length) {
   return {
     foreign: Boolean(owner) && (!OURS.test(owner) || ANOTHER.test(word ?? "")) || /\b(its|their)\s*$/i.test(before) || /^\s+there\b/.test(after) ||
       [...clause.matchAll(OTHER_REPO)].some(([, which]) => !THIS_REPO.test(which)),
+    owner: owner ?? null,
     within: after.match(IN_ANOTHER)?.[1] ?? null,
-    negated: NOT_BEFORE.test(clause) || NOT_AFTER.test(rest) || NOT_ELSEWHERE.test(sentence),
-    later: LATER.test(clause) || LATER_ELSEWHERE.test(sentence),
+    negated: NOT_BEFORE.test(clause) || NOT_AFTER.test(isCommand ? rest.replace(/^\s*(→|->|=>)/, "") : rest) || NOT_ELSEWHERE.test(sentence),
+    later: isCommand ? LATER_COMMAND.test(clause) : LATER.test(clause) || LATER_ELSEWHERE.test(sentence),
     newOnesGo: NEW_ONES_GO.test(clause),
     // One of several places, or only when there is one.
     optional: /^\s+or\b|^\s*或/.test(after) || /`\s+or\s+$|或\s*$/.test(before) || /^[^`]{0,80},\s+if (an?|any|one|there|it|you)\b/i.test(rest),
@@ -205,7 +223,7 @@ function flagsAt(lines, i, index, length) {
 /**
  * What the files declare. Every declaration has its file, line and context;
  * `negated` when the line may say it is not there, `later` when it may be
- * created then or be an example, `isLink` for Markdown links, `elsewhere` when a command
+ * created then or be an example, `madeFromThis` when it speaks of a project that this one makes, `isLink` for Markdown links, `elsewhere` when a command
  * runs after a change of folder, `moved` when an earlier block of the section changed it. `others` are the ones seen and not understood.
  */
 export function extractDeclarations(files) {
@@ -225,12 +243,12 @@ export function extractDeclarations(files) {
       /** Reads commands from `code`, which starts at `index`. True when there was one. */
       const readCommands = (code, state, flags) => {
         let any = false;
-        for (const part of code.split(/&&|\|\||;/)) {
+        for (const part of eachCommand(code)) {
           if (CD.test(part.trim())) state.elsewhere = true;
           const cmd = asCommand(part);
           if (!cmd) continue;
           any = true;
-          commands.push({ ...at, cmd, elsewhere: state.elsewhere, ...flags() });
+          commands.push({ ...at, cmd, elsewhere: state.elsewhere, ...flags(true) });
           const script = scriptFile(cmd);
           const path = script && asPath(script);
           if (path?.ref) paths.push({ ...at, ...path, elsewhere: state.elsewhere, foreign: false, ...flags() });
@@ -247,8 +265,15 @@ export function extractDeclarations(files) {
       if (part === "open") {
         // "Never run:" speaks of the block that follows.
         const intro = lines[i - 1]?.trim() ? i - 1 : i - 2;
-        const said = lines[intro]?.trimEnd().endsWith(":") ? flagsAt(lines, intro, lines[intro].length, 0) : {};
-        fence = { line: i + 1, elsewhere: false, unread: false, flags: { negated: Boolean(said.negated), later: Boolean(said.later) } };
+        const isIntro = /:[*_]*\s*$|^[^.!?]*\b(in|inside)\b[^.!?]*[^.!?\s]\s*$/i.test(lines[intro]?.slice(-300) ?? "") && !/^#/.test(lines[intro]);
+        const said = /:[*_]*\s*$/.test(lines[intro]?.slice(-300) ?? "") ? flagsAt(lines, intro, lines[intro].length, 0) : {};
+        const about = `${heading} ${isIntro ? lines[intro] : ""}`;
+        fence = {
+          line: i + 1,
+          elsewhere: false,
+          unread: false,
+          flags: { negated: Boolean(said.negated), later: Boolean(said.later), foreign: Boolean(said.foreign), owner: said.owner ?? null, madeFromThis: MADE_FROM_THIS.test(about) },
+        };
       }
       if (part === "in") {
         const read = readCommands(lineText, fence, () => fence.flags);
@@ -269,8 +294,9 @@ export function extractDeclarations(files) {
         moved = false;
       }
       at.context = `${heading} ${lineText}`;
+      let isMade = null; // the same for all the line
       for (const m of said.matchAll(/`([^`\n]+)`/g)) {
-        const flags = () => flagsAt(lines, i, m.index, m[0].length);
+        const flags = (isCommand) => ({ ...flagsAt(lines, i, m.index, m[0].length, isCommand), madeFromThis: (isMade ??= MADE_FROM_THIS.test(at.context)) });
         if (!readCommands(m[1], { elsewhere: false }, flags)) readPath(m[1], flags);
       }
       for (const { target, at: index } of linkTargets(live)) {

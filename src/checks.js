@@ -7,6 +7,7 @@ import path from "node:path";
 import { startReading, stat, readText, filesIn, namesIn, indexNames, whyMissing, exists, onDisk, realPlace, stem } from "./files.js";
 import { gitignored, inSubmodule } from "./ignore.js";
 import { lineBefore, textBefore } from "./diff.js";
+import { isWritten, makefileIn, mayBe, readMakefile, targetsOf } from "./make.js";
 import { Past } from "./past.js";
 import { clip } from "./untrusted.js";
 import { CODES, GROUP_OF } from "./codes.js";
@@ -135,6 +136,7 @@ function context(root) {
     inSubmodule: inSubmodule(root),
     package: readPackageJson(root),
     packagesRead: new Map(),
+    makefilesRead: new Map(),
   };
 }
 
@@ -378,8 +380,10 @@ function checkSpecs(ctx) {
  */
 function scriptOf(cmd) {
   const [tool, ...rest] = cmd.split(/\s+/);
-  const [verb, name] = rest.filter((t) => !t.startsWith("-"));
-  if (WORKSPACE_FLAGS.test(cmd) || !verb) return null;
+  // "npm run dev: starts it"
+  const [verb, name] = rest.filter((t) => !t.startsWith("-")).map((t) => t.replace(/(?<![:.,])[:.,]$/, ""));
+  // What follows a "\" may say which package, but not after " -- ".
+  if (WORKSPACE_FLAGS.test(cmd) || !verb || (cmd.endsWith("\\") && !cmd.includes(" -- "))) return null;
   if (tool === "npm") {
     if (["test", "t", "tst"].includes(verb)) return { name: "test", sure: true };
     return ["run", "run-script", "rr"].includes(verb) && name ? { name, sure: true } : null;
@@ -390,6 +394,8 @@ function scriptOf(cmd) {
   return PKG_MANAGER_BUILTINS.has(verb) ? null : { name: verb, sure: isScriptName(verb) };
 }
 
+// A place for a name, or a sentence: "npm run scripts live in package.json".
+const NOT_A_NAME = /^((the|a|your|my|some|any)?[-_]?(scripts?|commands?|tasks?|names?|something|whatever)([-_]?names?)?|foo|bar|baz|[A-Z]|X+|NAME|(your|my|some)[-_](app|name)|the|a)$/;
 const isScriptName = (name) => name.includes(":") || name === "test" || name === "lint";
 const scriptIn = (pkg, name) => {
   const scripts = pkg?.scripts;
@@ -424,17 +430,22 @@ function likeness(name, other) {
   return (name.length >= 4 && other.includes(name)) || isTypo(name, other) ? 2 : null;
 }
 
-/** The scripts whose name is closest to one that is missing. The nearest package.json comes first, also when it has none. */
-function closest(packages, name) {
+const scriptsIn = ({ rel, pkg }) => ({ rel, names: Object.keys(pkg?.scripts ?? {}) });
+
+/** The names closest to one that is missing. The nearest file comes first, also when it has none. */
+function closest(files, name) {
   const isShort = (n) => n.length <= MAX_NAME;
-  const alike = packages.flatMap(({ rel, pkg }) =>
-    Object.keys(isShort(name) ? pkg?.scripts ?? {} : {}).slice(0, 500).filter(isShort).map((other) => ({ rel, other, score: likeness(name, other) })),
+  const alike = files.flatMap(({ rel, names }) =>
+    (isShort(name) ? names : []).slice(0, 500).filter(isShort).map((other) => ({ rel, other, score: likeness(name, other) })),
   );
   const best = alike.filter((o) => o.score !== null).sort((x, y) => x.score - y.score).slice(0, 3).map(({ rel, other }) => seenIn(rel, other));
-  const nearest = packages[0].rel;
+  const nearest = files[0].rel;
   const own = best.filter((e) => e.file === nearest);
   return own.length > 0 ? [...own, ...best.filter((e) => e.file !== nearest)] : [seenIn(nearest), ...best];
 }
+
+/** True when the text names that folder, not as a part of another word. */
+const names = (text, folder) => ` ${text} `.split(folder).some((_, i, parts) => i > 0 && !/[\w-]$/.test(parts[i - 1]) && !/^[\w-]/.test(parts[i]));
 
 /** Other package.json files of the repository that have this script, up to three. */
 function packagesWith(ctx, name) {
@@ -446,10 +457,13 @@ function checkCommands(ctx) {
   let compared = 0;
   return unique(ctx.own.commands, "cmd").flatMap((d) => {
     const at = { file: d.file, line: d.line, value: d.cmd };
-    if (!isRun(d.cmd, TEST_WORDS) && !isRun(d.cmd, LINT_WORDS)) return item("other-command", at);
-    if (d.elsewhere) return item("other-folder", at);
     const run = scriptOf(d.cmd);
+    const isMake = /^make\s/.test(d.cmd);
+    if (!run?.sure && !isMake && !isRun(d.cmd, TEST_WORDS) && !isRun(d.cmd, LINT_WORDS)) return item("other-command", at);
+    if (d.elsewhere) return item("other-folder", at);
+    if (isMake) return checkMake(ctx, d, at, () => compared++ < MAX_COMPARED);
     if (!run) return item("tool-command", at);
+    if (NOT_A_NAME.test(run.name) && !packagesOf(ctx, d.file).some(({ pkg }) => scriptIn(pkg, run.name) !== null)) return item("command-pattern", at);
     if (run.name.includes("...") || !/^[\w:.@+-]+$/.test(run.name)) return item(run.name.includes("/") ? "tool-command" : "command-pattern", at);
     const packages = packagesOf(ctx, d.file);
     const having = packages.filter(({ pkg }) => scriptIn(pkg, run.name) !== null);
@@ -458,6 +472,8 @@ function checkCommands(ctx) {
     if (!own && packages.some(({ pkg }) => !pkg)) return []; // checkReading says why a package.json was not read
     const script = own ? scriptIn(own.pkg, run.name) : null;
     const isEmpty = script !== null && runsNothing(script);
+    if (script === null && isInNpm(ctx, d, run.name, packages)) return item("tool-command", at);
+    if ((script === null || isEmpty) && isOfAnother(ctx, d)) return item("other-repository", at);
     if (d.negated && (script === null || isEmpty)) return item("negated-line", at);
     if (d.later && (script === null || isEmpty)) return item("later-path", at);
     if (script === null && /\s--if-present\b/.test(d.cmd)) return item("optional-path", at);
@@ -466,14 +482,90 @@ function checkCommands(ctx) {
     }
     const others = packagesWith(ctx, run.name);
     // "`npm test` in `skills/run/`" already says where.
-    if (others.some((o) => d.text.includes(path.posix.dirname(o.file)))) return item("other-folder", at);
+    if (others.some((o) => names(d.text, path.posix.dirname(o.file)))) return item("other-folder", at);
     if (d.moved) return item("other-folder", at);
     if (packages.length === 0) return item("no-package-json", at, others);
     if (others.length > 0) return item("script-in-other-package", at, others);
     if (EXAMPLE.test(d.file) && packages[0].rel === "package.json") return item("no-package-json", at, [seenIn("package.json")]);
-    return run.sure ? item("missing-script", at, compared++ < MAX_COMPARED ? closest(packages, run.name) : [seenIn(packages[0].rel)]) : item("tool-command", at);
+    return run.sure ? item("missing-script", at, compared++ < MAX_COMPARED ? closest(packages.map(scriptsIn), run.name) : [seenIn(packages[0].rel)]) : item("tool-command", at);
   });
 }
+
+/** npm runs these without a script: `start` when there is a server.js, and `restart` when it can start. */
+function isInNpm(ctx, d, name, packages) {
+  if (!d.cmd.startsWith("npm ")) return false;
+  const canStart = () => foldersOf(ctx, d.file).some((folder) => exists(ctx.root, path.posix.join(folder, "server.js")));
+  if (name === "restart") return canStart() || packages.some(({ pkg }) => scriptIn(pkg, "start") !== null);
+  return name === "env" || (name === "start" && canStart());
+}
+
+/** True when the line speaks of the scripts of another project, or of one made from this one. */
+const isOfAnother = (ctx, d) =>
+  (d.foreign && !(d.owner && exists(ctx.root, d.owner))) || d.madeFromThis || Boolean(d.within && !exists(ctx.root, d.within) && byName(ctx, d.within).length === 0);
+
+/** The Makefiles a line of `file` may speak of, nearest first. */
+function makefilesOf(ctx, file) {
+  return foldersOf(ctx, file).flatMap((folder) => {
+    if (!ctx.makefilesRead.has(folder)) {
+      const rel = makefileIn(ctx.root, folder);
+      ctx.makefilesRead.set(folder, rel && { rel, ...readMakefile(ctx.root, rel) });
+    }
+    return ctx.makefilesRead.get(folder) ?? [];
+  });
+}
+
+const MAX_MAKEFILES = 10_000_000; // characters, with what they include
+
+/** Other Makefiles of the repository that have this target, up to three. */
+function makefilesWith(ctx, name) {
+  if (!ctx.makefiles) {
+    let size = 0;
+    ctx.makefiles = filesIn(ctx.root, ".", (f) => /\/(GNUm|[Mm])akefile$/.test(f), 100).flatMap((rel) => {
+      if (size > MAX_MAKEFILES) return [];
+      const read = { rel, ...readMakefile(ctx.root, rel) };
+      size += read.size;
+      return read;
+    });
+  }
+  return ctx.makefiles.filter(({ targets }) => targets.has(name)).slice(0, 3).map(({ rel }) => seenIn(rel, name));
+}
+
+/** `make <target>`: a file may still make it in a way that cannot be read, so it is a question at most. */
+function checkMake(ctx, d, at, isCompared) {
+  const { targets, isElsewhere } = targetsOf(d.cmd);
+  if (isElsewhere || targets.length === 0) return item("tool-command", at);
+  const files = makefilesOf(ctx, d.file);
+  const missing = targets.filter((name) => !files.some((f) => f.targets.has(name)));
+  const there = targets.filter((name) => !missing.includes(name)).map((name) => found("scripts", `make ${name}`));
+  if (missing.length === 0) return there;
+  const reason = () => {
+    if (!missing.every((name) => /^[\w.@+-]+$/.test(name) && !/^[A-Z_]+$/.test(name))) return "command-pattern";
+    // "make sure that it works" in a block of text.
+    const isKnown = targets.some((name) => isRun(name, TEST_WORDS) || isRun(name, LINT_WORDS));
+    if (NOT_TARGETS.has(targets[0]) || targets.slice(1).some((name) => IN_A_SENTENCE.has(name)) || (missing.length > 2 && !isKnown)) return "other-command";
+    if (missing.some((name) => files.some((f) => f.globs.some((g) => mayBe(g, name))))) return "make-rule";
+    if (foldersOf(ctx, d.file).some((folder) => isWritten(ctx.root, folder)) || missing.every((name) => isMadeAnyway(ctx, d.file, name))) return "make-rule";
+    if (d.negated) return "negated-line";
+    if (d.later) return "later-path";
+    if (isOfAnother(ctx, d)) return "other-repository";
+    return d.moved ? "other-folder" : null;
+  };
+  const why = reason();
+  if (why) return [...there, item(why, at)];
+  const others = makefilesWith(ctx, missing[0]);
+  if (others.some((o) => names(d.text, path.posix.dirname(o.file)))) return [...there, item("other-folder", at)];
+  if (files.length === 0) return item("no-makefile", at, others);
+  const near = isCompared() ? closest(files.map(({ rel, targets: names }) => ({ rel, names: [...names] })), missing[0]) : [seenIn(files[0].rel)];
+  return [...there, item("missing-target", at, others.length > 0 ? others : near)];
+}
+/** `make run` needs no rule when run.c is there. With a folder called run/, it does nothing. */
+const isMadeAnyway = (ctx, file, name) =>
+  name.includes(".") ||
+  foldersOf(ctx, file).some((folder) => namesIn(ctx.root, folder).some((n) => n.startsWith(`${name}.`) && /\.(c|cc|cpp|C|p|f|F|r|s|S|mod|y|l|o)$/.test(n)));
+const IN_A_SENTENCE = new Set(
+  "a an and are as at be before but by changes commits edits faster for from green in into is it of on only or pass passes run runs so sure that the then to until when with work works you your".split(" "),
+);
+const NOT_TARGETS = new Set("sure a an the it this that these your any changes edits one two no small minimal".split(" "));
 
 function checkDeclared(ctx) {
   const declares = (words) => ctx.all.commands.some((d) => isRun(d.cmd, words));
@@ -570,6 +662,10 @@ function concerns(ctx, i) {
   if (files.has(i.file) || i.code === "no-instructions") return true;
   if (!i.file) return false;
   if (FROM_PACKAGE.has(i.code)) return foldersOf(ctx, i.file).some((folder) => files.has(packageIn(folder)));
+  if (i.code === "missing-target" || i.code === "no-makefile") {
+    const names = foldersOf(ctx, i.file).flatMap((folder) => TASK_FILES.make.map((name) => path.posix.join(folder, name)));
+    return [...names, ...makefilesOf(ctx, i.file).flatMap((f) => f.files)].some((rel) => files.has(rel));
+  }
   if (!i.value) return false;
   // A changed path with something below is a link or a submodule.
   const isBelow = (ref) => ref.split("/").some((_, at, parts) => at > 0 && files.has(parts.slice(0, at).join("/")));
@@ -624,11 +720,15 @@ function runChecks(ctx) {
   return items.concat(checkPaths(ctx), checkSpecs(ctx), checkCommands(ctx), checkDeclared(ctx));
 }
 
+const NO_FILE = new Set(["no-makefile", "no-package-json"]);
+
 /** One result for each fact: the first place, and the others in `also`. */
 function grouped(items) {
   const first = new Map();
   for (const i of items) {
-    const key = `${i.code}\0${i.value ?? `${i.file}:${i.line}`}`;
+    // Many commands and no file for any of them: that is one fact.
+    const fact = NO_FILE.has(i.code) ? String(i.evidence[0]?.file) : (i.value ?? `${i.file}:${i.line}`);
+    const key = `${i.code}\0${fact}`;
     const same = first.get(key);
     if (!same) first.set(key, i);
     else if (same.file !== i.file || same.line !== i.line) same.also.push({ file: i.file, line: i.line });
