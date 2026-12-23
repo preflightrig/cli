@@ -4,7 +4,7 @@ const FILL = 300, STEP = 300, MOVE = 190; // each check moves for MOVE, then res
 const SHAKE = 200, BURST = 500, POP = 160;
 const C = { purple: "#a855f7", green: "#10b981", amber: "#f59e0b", glass: "#8b9bb4", blue: "#3b82f6" };
 const TINT = { [C.purple]: "#d8b4fe", [C.green]: "#6ee7b7", [C.amber]: "#fde08a" };
-const INK = { pass: "#059669", problem: "#dc2626", question: "#c26a08", dim: "#718096", now: "#a855f7" }; // text: reads on dark and on light
+const INK = { pass: "#059669", problem: "#ef4444", question: "#c26a08", dim: "#718096", now: "#a855f7" }; // text: reads on dark and on light
 const BADGE = { pass: ["#059669", "#ffffff"], problem: ["#dc2626", "#ffffff"], question: ["#fbbf24", "#3b2503"] };
 const clamp = (x) => Math.max(0, Math.min(1, x)), ease = (x) => 1 - (1 - clamp(x)) ** 2;
 const start = (i) => FILL + i * STEP;
