@@ -5,6 +5,7 @@ import path from "node:path";
 import { inspect } from "./checks.js";
 import { readChanged } from "./changed.js";
 import { formatError, formatJson, formatText } from "./report.js";
+import { viewOf } from "./tube.js";
 import { visible } from "./untrusted.js";
 
 export const EXIT = { OK: 0, PROBLEMS: 1, USAGE: 2, INTERNAL: 3 };
@@ -28,6 +29,7 @@ Usage:
 Options:
   --json      Print the result as JSON
   --strict    Fail on questions too
+  --no-animation  No test tube (only a person at a terminal sees it)
   --version   --help
 
 Problem:     the instructions state something the files contradict.
@@ -45,6 +47,7 @@ More:       https://galacalero.com/preflightrig/
  * @param {string[]} args argv without node and script
  * @param {{cwd: string, env: Record<string,string|undefined>, isTTY: boolean,
  *          stdin?: () => string | null,
+ *          show?: (view: object) => void,
  *          stdout: (s: string) => void, stderr: (s: string) => void}} io
  */
 export function run(args, io) {
@@ -85,7 +88,7 @@ function dispatch(args, io) {
   }
   if (at >= 0) rest.splice(at, 2);
   const options = rest.filter((a) => a.startsWith("-"));
-  const unknown = options.find((o) => o !== "--json" && o !== "--strict");
+  const unknown = options.find((o) => !["--json", "--strict", "--no-animation"].includes(o));
   if (unknown) {
     return misused(`Unknown option "${visible(unknown)}". Run: npx preflightrig --help`);
   }
@@ -120,6 +123,7 @@ function dispatch(args, io) {
   } else {
     const color = io.isTTY && !io.env.NO_COLOR;
     io.stdout(formatText(report, { color }));
+    if (io.show && !options.includes("--no-animation")) io.show(viewOf(report));
   }
   const strict = options.includes("--strict");
   const failing = report.problems.length + (strict ? report.questions.length : 0);

@@ -8,7 +8,7 @@
 
 > **Idioma:** [English](https://github.com/preflightrig/cli/blob/main/README.md) | Español
 
-Claude Code, Cursor, Copilot y otros agentes de programación se guían por tu `AGENTS.md`, tu `CLAUDE.md` o tus archivos de reglas. Cuando ahí se nombra un archivo que se movió o un script de test que ya no existe, el agente trabaja con información falsa. En los `AGENTS.md` de 70 repositorios populares, 253 de las 926 rutas citadas (27 %) [no estaban en el repositorio](https://github.com/preflightrig/cli/blob/main/decisions/0002-declare-then-verify.md). Algunas son ejemplos o archivos generados; otras son errores que un agente seguirá.
+Claude Code, Cursor, Copilot y otros agentes de programación se guían por tu `AGENTS.md`, tu `CLAUDE.md` o tus archivos de reglas. Cuando ahí se nombra un archivo que se movió o un script de test que ya no existe, el agente trabaja con información falsa.
 
 `preflightrig check` contrasta lo que dicen esos archivos con tu repositorio y enseña el archivo y la línea de lo que falla. Ejecútalo en la raíz de tu repositorio. No hay nada que configurar y no cambia nada:
 
@@ -73,9 +73,12 @@ npx preflightrig check ../otro      # otra carpeta
 npx preflightrig check --changed -  # solo lo que afecta a una lista de archivos cambiados
 npx preflightrig check --json       # para programas y agentes
 npx preflightrig check --strict     # falla también si hay preguntas
+npx preflightrig check --no-animation
 ```
 
 Necesita Node 20 o posterior. Solo usa color en una terminal, y nunca si está definida `NO_COLOR`.
+
+Una persona ante una terminal ve una probeta que cuenta el resultado, en 1,6 segundos como máximo: se vuelve verde, ámbar si hay alguna pregunta, o roja y se rompe si hay un problema. Los agentes, los scripts y la integración continua reciben solo el texto, al momento. `--no-animation` la quita.
 
 ### Códigos de salida e integración continua
 

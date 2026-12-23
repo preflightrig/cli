@@ -7,7 +7,7 @@ import path from "node:path";
 import { startReading, stat, readText, filesIn, namesIn, indexNames, whyMissing, exists, onDisk, stem } from "./files.js";
 import { gitignored, inSubmodule } from "./ignore.js";
 import { clip } from "./untrusted.js";
-import { CODES } from "./codes.js";
+import { CODES, GROUP_OF } from "./codes.js";
 import { readInstructions, extractDeclarations, longLines, INSTRUCTION_FILES } from "./instructions.js";
 
 const LINTER_FILES = [
@@ -485,7 +485,7 @@ function grouped(items) {
   return [...first.values()];
 }
 
-/** @returns {{verified?: {paths, scripts, specs}, problems: object[], questions: object[], notChecked: object[], review?: object[]}} */
+/** @returns {{stated: {paths, scripts, specs}, verified?: {paths, scripts, specs}, problems: object[], questions: object[], notChecked: object[], review?: object[]}} */
 export function inspect(root, changed = null) {
   startReading();
   const ctx = { ...context(root), changed };
@@ -495,14 +495,21 @@ export function inspect(root, changed = null) {
   } else {
     items.push(item("no-instructions", {}));
   }
-  if (changed) items = [...items.filter((i) => i.code && concerns(changed, i)), ...checkChanged(ctx)];
-  const of = (kind) => grouped(items.filter((i) => i.code && CODES[i.code].kind === kind));
   const count = (what) => new Set(items.filter((i) => i.found === what).map((i) => i.value)).size;
+  const stated = { paths: count("paths"), scripts: count("scripts"), specs: count("specs") };
+  if (changed) {
+    const others = items.filter((i) => i.code && !concerns(changed, i));
+    // Something is wrong there, even if this change is not the cause: do not count it as fine.
+    for (const { code } of others) if (GROUP_OF[code]) stated[GROUP_OF[code]] = 0;
+    items = [...items.filter((i) => i.code && concerns(changed, i)), ...checkChanged(ctx)];
+  }
+  const of = (kind) => grouped(items.filter((i) => i.code && CODES[i.code].kind === kind));
   const questions = of("question");
   // One fact, one result: a spec folder that is asked about is not also "not checked".
   const asked = new Set(questions.map((q) => `${q.file}:${q.line}:${q.value}`));
   return {
-    ...(!changed && { verified: { paths: count("paths"), scripts: count("scripts"), specs: count("specs") } }),
+    stated, // what the instructions name and is there, also with --changed; the reports print `verified`
+    ...(!changed && { verified: stated }),
     problems: of("problem"),
     questions,
     notChecked: of("not checked").filter((i) => !asked.has(`${i.file}:${i.line}:${i.value}`)),

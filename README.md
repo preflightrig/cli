@@ -8,7 +8,7 @@
 
 > **Language:** English | [Español](https://github.com/preflightrig/cli/blob/main/README.es.md)
 
-Claude Code, Cursor, Copilot and other coding agents rely on your `AGENTS.md`, `CLAUDE.md` or rules files. When those name a file that was moved or a test script that no longer exists, the agent works from wrong information. In the `AGENTS.md` files of 70 popular repositories, 253 of the 926 paths cited (27%) [were not in the repository](https://github.com/preflightrig/cli/blob/main/decisions/0002-declare-then-verify.md). Some are examples or generated files; others are mistakes that an agent will follow.
+Claude Code, Cursor, Copilot and other coding agents rely on your `AGENTS.md`, `CLAUDE.md` or rules files. When those name a file that was moved or a test script that no longer exists, the agent works from wrong information.
 
 `preflightrig check` compares what those files say with your repo and shows the file and line of what is wrong. Run it at the root of your repo. There is nothing to configure, and it changes nothing:
 
@@ -73,9 +73,12 @@ npx preflightrig check ../other     # another directory
 npx preflightrig check --changed -  # only what a list of changed files concerns
 npx preflightrig check --json       # for programs and agents
 npx preflightrig check --strict     # fail on questions too
+npx preflightrig check --no-animation
 ```
 
 Requires Node 20 or later. Colour is used only on a terminal, and never when `NO_COLOR` is set.
+
+A person at a terminal sees a test tube tell the result, for 1.6 seconds at most: it turns green, amber if there is a question, or red and breaks if there is a problem. Agents, scripts and CI get the text alone, at once. `--no-animation` turns it off.
 
 ### Exit codes and CI
 
