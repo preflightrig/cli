@@ -7,6 +7,7 @@ import path from "node:path";
 import { startReading, stat, readText, filesIn, namesIn, indexNames, whyMissing, exists, onDisk, realPlace, stem } from "./files.js";
 import { gitignored, inSubmodule } from "./ignore.js";
 import { lineBefore, textBefore } from "./diff.js";
+import { isWritten, makefileIn, mayBe, readMakefile, targetsOf } from "./make.js";
 import { Past } from "./past.js";
 import { clip } from "./untrusted.js";
 import { CODES, GROUP_OF } from "./codes.js";
@@ -135,6 +136,7 @@ function context(root) {
     inSubmodule: inSubmodule(root),
     package: readPackageJson(root),
     packagesRead: new Map(),
+    makefilesRead: new Map(),
   };
 }
 
@@ -424,14 +426,16 @@ function likeness(name, other) {
   return (name.length >= 4 && other.includes(name)) || isTypo(name, other) ? 2 : null;
 }
 
-/** The scripts whose name is closest to one that is missing. The nearest package.json comes first, also when it has none. */
-function closest(packages, name) {
+const scriptsIn = ({ rel, pkg }) => ({ rel, names: Object.keys(pkg?.scripts ?? {}) });
+
+/** The names closest to one that is missing. The nearest file comes first, also when it has none. */
+function closest(files, name) {
   const isShort = (n) => n.length <= MAX_NAME;
-  const alike = packages.flatMap(({ rel, pkg }) =>
-    Object.keys(isShort(name) ? pkg?.scripts ?? {} : {}).slice(0, 500).filter(isShort).map((other) => ({ rel, other, score: likeness(name, other) })),
+  const alike = files.flatMap(({ rel, names }) =>
+    (isShort(name) ? names : []).slice(0, 500).filter(isShort).map((other) => ({ rel, other, score: likeness(name, other) })),
   );
   const best = alike.filter((o) => o.score !== null).sort((x, y) => x.score - y.score).slice(0, 3).map(({ rel, other }) => seenIn(rel, other));
-  const nearest = packages[0].rel;
+  const nearest = files[0].rel;
   const own = best.filter((e) => e.file === nearest);
   return own.length > 0 ? [...own, ...best.filter((e) => e.file !== nearest)] : [seenIn(nearest), ...best];
 }
@@ -446,9 +450,11 @@ function checkCommands(ctx) {
   let compared = 0;
   return unique(ctx.own.commands, "cmd").flatMap((d) => {
     const at = { file: d.file, line: d.line, value: d.cmd };
-    if (!isRun(d.cmd, TEST_WORDS) && !isRun(d.cmd, LINT_WORDS)) return item("other-command", at);
-    if (d.elsewhere) return item("other-folder", at);
     const run = scriptOf(d.cmd);
+    const isMake = /^make\s/.test(d.cmd);
+    if (!run?.sure && !isMake && !isRun(d.cmd, TEST_WORDS) && !isRun(d.cmd, LINT_WORDS)) return item("other-command", at);
+    if (d.elsewhere) return item("other-folder", at);
+    if (isMake) return checkMake(ctx, d, at, () => compared++ < MAX_COMPARED);
     if (!run) return item("tool-command", at);
     if (run.name.includes("...") || !/^[\w:.@+-]+$/.test(run.name)) return item(run.name.includes("/") ? "tool-command" : "command-pattern", at);
     const packages = packagesOf(ctx, d.file);
@@ -458,6 +464,7 @@ function checkCommands(ctx) {
     if (!own && packages.some(({ pkg }) => !pkg)) return []; // checkReading says why a package.json was not read
     const script = own ? scriptIn(own.pkg, run.name) : null;
     const isEmpty = script !== null && runsNothing(script);
+    if ((script === null || isEmpty) && isOfAnother(ctx, d)) return item("other-repository", at);
     if (d.negated && (script === null || isEmpty)) return item("negated-line", at);
     if (d.later && (script === null || isEmpty)) return item("later-path", at);
     if (script === null && /\s--if-present\b/.test(d.cmd)) return item("optional-path", at);
@@ -471,9 +478,59 @@ function checkCommands(ctx) {
     if (packages.length === 0) return item("no-package-json", at, others);
     if (others.length > 0) return item("script-in-other-package", at, others);
     if (EXAMPLE.test(d.file) && packages[0].rel === "package.json") return item("no-package-json", at, [seenIn("package.json")]);
-    return run.sure ? item("missing-script", at, compared++ < MAX_COMPARED ? closest(packages, run.name) : [seenIn(packages[0].rel)]) : item("tool-command", at);
+    return run.sure ? item("missing-script", at, compared++ < MAX_COMPARED ? closest(packages.map(scriptsIn), run.name) : [seenIn(packages[0].rel)]) : item("tool-command", at);
   });
 }
+
+/** True when the line speaks of the scripts of another project, or of one made from this one. */
+const isOfAnother = (ctx, d) =>
+  d.foreign || d.madeFromThis || Boolean(d.within && !exists(ctx.root, d.within) && byName(ctx, d.within).length === 0);
+
+/** The Makefiles a line of `file` may speak of, nearest first. */
+function makefilesOf(ctx, file) {
+  return foldersOf(ctx, file).flatMap((folder) => {
+    if (!ctx.makefilesRead.has(folder)) {
+      const rel = makefileIn(ctx.root, folder);
+      ctx.makefilesRead.set(folder, rel && { rel, ...readMakefile(ctx.root, rel) });
+    }
+    return ctx.makefilesRead.get(folder) ?? [];
+  });
+}
+
+/** Other Makefiles of the repository that have this target, up to three. */
+function makefilesWith(ctx, name) {
+  ctx.makefiles ??= filesIn(ctx.root, ".", (f) => /\/(GNUm|[Mm])akefile$/.test(f), 100).map((rel) => ({ rel, ...readMakefile(ctx.root, rel) }));
+  return ctx.makefiles.filter(({ targets }) => targets.has(name)).slice(0, 3).map(({ rel }) => seenIn(rel, name));
+}
+
+/** `make <target>`: a file may still make it in a way that cannot be read, so it is a question at most. */
+function checkMake(ctx, d, at, isCompared) {
+  const { targets, isElsewhere } = targetsOf(d.cmd);
+  if (isElsewhere || targets.length === 0) return item("tool-command", at);
+  const files = makefilesOf(ctx, d.file);
+  const missing = targets.filter((name) => !files.some((f) => f.targets.has(name)));
+  const there = targets.filter((name) => !missing.includes(name)).map((name) => found("scripts", `make ${name}`));
+  if (missing.length === 0) return there;
+  const reason = () => {
+    if (!missing.every((name) => /^[\w.@+-]+$/.test(name) && !/^[A-Z_]+$/.test(name))) return "command-pattern";
+    // "make sure that it works" in a block of text.
+    if (missing.length > 2 || NOT_TARGETS.has(targets[0])) return "other-command";
+    if (missing.some((name) => files.some((f) => f.globs.some((g) => mayBe(g, name))))) return "make-rule";
+    if (foldersOf(ctx, d.file).some((folder) => isWritten(ctx.root, folder)) || missing.some((name) => name.includes("."))) return "make-rule";
+    if (d.negated) return "negated-line";
+    if (d.later) return "later-path";
+    if (isOfAnother(ctx, d)) return "other-repository";
+    return d.moved ? "other-folder" : null;
+  };
+  const why = reason();
+  if (why) return [...there, item(why, at)];
+  const others = makefilesWith(ctx, missing[0]);
+  if (others.some((o) => d.text.includes(path.posix.dirname(o.file)))) return [...there, item("other-folder", at)];
+  if (files.length === 0) return item("no-makefile", at, others);
+  const near = isCompared() ? closest(files.map(({ rel, targets: names }) => ({ rel, names: [...names] })), missing[0]) : [seenIn(files[0].rel)];
+  return [...there, item("missing-target", at, others.length > 0 ? others : near)];
+}
+const NOT_TARGETS = new Set("sure a an the it this that these your any changes edits one two no".split(" "));
 
 function checkDeclared(ctx) {
   const declares = (words) => ctx.all.commands.some((d) => isRun(d.cmd, words));
@@ -570,6 +627,10 @@ function concerns(ctx, i) {
   if (files.has(i.file) || i.code === "no-instructions") return true;
   if (!i.file) return false;
   if (FROM_PACKAGE.has(i.code)) return foldersOf(ctx, i.file).some((folder) => files.has(packageIn(folder)));
+  if (i.code === "missing-target" || i.code === "no-makefile") {
+    const names = foldersOf(ctx, i.file).flatMap((folder) => TASK_FILES.make.map((name) => path.posix.join(folder, name)));
+    return [...names, ...makefilesOf(ctx, i.file).flatMap((f) => f.files)].some((rel) => files.has(rel));
+  }
   if (!i.value) return false;
   // A changed path with something below is a link or a submodule.
   const isBelow = (ref) => ref.split("/").some((_, at, parts) => at > 0 && files.has(parts.slice(0, at).join("/")));
@@ -624,11 +685,15 @@ function runChecks(ctx) {
   return items.concat(checkPaths(ctx), checkSpecs(ctx), checkCommands(ctx), checkDeclared(ctx));
 }
 
+const NO_FILE = new Set(["no-makefile", "no-package-json"]);
+
 /** One result for each fact: the first place, and the others in `also`. */
 function grouped(items) {
   const first = new Map();
   for (const i of items) {
-    const key = `${i.code}\0${i.value ?? `${i.file}:${i.line}`}`;
+    // Many commands and no file for any of them: that is one fact.
+    const fact = NO_FILE.has(i.code) ? String(i.evidence[0]?.file) : (i.value ?? `${i.file}:${i.line}`);
+    const key = `${i.code}\0${fact}`;
     const same = first.get(key);
     if (!same) first.set(key, i);
     else if (same.file !== i.file || same.line !== i.line) same.also.push({ file: i.file, line: i.line });

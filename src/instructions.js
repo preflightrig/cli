@@ -175,6 +175,13 @@ const IN_ANOTHER = /^\s+(?:in|from) (?:the )?`([\w.]+(?:-[\w.]+)+)`/;
 // "A decision gets a record in `docs/decisions/`" says where to put the next one.
 const NEW_ONES_GO = /\b(gets?|goes?|belongs?|place|add|put|record)\s(\S+\s){0,6}(in|into|to|under)\s*$/i;
 const PLANNED = /\b(planned|proposed|intended) (layout|structure|architecture)\b/i;
+// "In a generated app, `npm run dev`": its scripts are not the ones here.
+const MADE_FROM_THIS = new RegExp(
+  "\\b(generated|scaffolded|bootstrapped|resulting|created|consuming|consumer|downstream|new|target|host|users?['’]s?|their|customer) " +
+    "(\\w+ )?(apps?|applications?|projects?|repos?|repositor(y|ies)|sites?|workspaces?)\\b|" +
+    "\\b(in|inside|from|for|with|using) (a|an|the|each|every|your|this) (\\w+ )?(template|starter|boilerplate|scaffold)\\b|\\b(template|starter|boilerplate)['’]s\\b",
+  "i",
+);
 const NEW_BLOCK = /^[\s>]*([-*+|#]|\d+[.)]|$)/;
 
 /** What the words around a path or command, from `index` for `length` characters, say about it. */
@@ -205,7 +212,7 @@ function flagsAt(lines, i, index, length) {
 /**
  * What the files declare. Every declaration has its file, line and context;
  * `negated` when the line may say it is not there, `later` when it may be
- * created then or be an example, `isLink` for Markdown links, `elsewhere` when a command
+ * created then or be an example, `madeFromThis` when it speaks of a project that this one makes, `isLink` for Markdown links, `elsewhere` when a command
  * runs after a change of folder, `moved` when an earlier block of the section changed it. `others` are the ones seen and not understood.
  */
 export function extractDeclarations(files) {
@@ -248,7 +255,13 @@ export function extractDeclarations(files) {
         // "Never run:" speaks of the block that follows.
         const intro = lines[i - 1]?.trim() ? i - 1 : i - 2;
         const said = lines[intro]?.trimEnd().endsWith(":") ? flagsAt(lines, intro, lines[intro].length, 0) : {};
-        fence = { line: i + 1, elsewhere: false, unread: false, flags: { negated: Boolean(said.negated), later: Boolean(said.later) } };
+        const about = `${heading} ${lines[intro] ?? ""}`;
+        fence = {
+          line: i + 1,
+          elsewhere: false,
+          unread: false,
+          flags: { negated: Boolean(said.negated), later: Boolean(said.later), foreign: Boolean(said.foreign), madeFromThis: MADE_FROM_THIS.test(about) },
+        };
       }
       if (part === "in") {
         const read = readCommands(lineText, fence, () => fence.flags);
@@ -270,7 +283,7 @@ export function extractDeclarations(files) {
       }
       at.context = `${heading} ${lineText}`;
       for (const m of said.matchAll(/`([^`\n]+)`/g)) {
-        const flags = () => flagsAt(lines, i, m.index, m[0].length);
+        const flags = () => ({ ...flagsAt(lines, i, m.index, m[0].length), madeFromThis: MADE_FROM_THIS.test(at.context) });
         if (!readCommands(m[1], { elsewhere: false }, flags)) readPath(m[1], flags);
       }
       for (const { target, at: index } of linkTargets(live)) {

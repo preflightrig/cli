@@ -45,9 +45,11 @@ Known limits, all on the side of stopping the agent: a wrong line that the chang
 
 ### 3. Commands it can settle
 
-- [ ] `npm run <name>` and `pnpm run <name>` with no such script are a problem for any name, with today's exceptions. If another package has it, it is a question. Forms that may run a program (`pnpm generate`, `yarn build`) are never a problem unless the name can only be a script, as today.
-- [ ] A line about a project made from this one (a template, a generated app) is not a problem. Today it is.
-- [ ] `make <target>` is looked up in the nearest `GNUmakefile`, `makefile` or `Makefile`, then in the root's, following `include` lines that name a file. No file or no target is a question. Pattern rules, variables, `-C` and `-f` are "not checked".
+- [x] `npm run <name>` and `pnpm run <name>` with no such script are a problem for any name, with today's exceptions. If another package has it, it is a question. Forms that may run a program (`pnpm generate`, `yarn build`) are never a problem unless the name can only be a script, as today. Proof: `test/commands.test.js`
+- [x] A line about a project made from this one (a template, a generated app) is not a problem. Today it is. Proof: `test/commands.test.js`
+- [x] `make <target>` is looked up in the nearest `GNUmakefile`, `makefile` or `Makefile`, then in the root's, following `include` lines that name a file. No file or no target is a question. Pattern rules, variables, `-C` and `-f` are "not checked". Proof: `test/commands.test.js`
+
+A target that a pattern, a variable, a function or a generated Makefile may make is "not checked" too. Many commands and no file for any of them (no `package.json`, no Makefile) are one question, not one each. A command of another project ("its `npm run sync`", "`npm run dev` there") is "not checked": with any name, that was the one false problem in 300 known repositories.
 
 ### 4. It is right often enough
 
