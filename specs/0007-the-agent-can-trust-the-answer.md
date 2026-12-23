@@ -25,10 +25,10 @@ Five agents answered the same questions about a first draft, separately (a codin
 ### 1. Every instruction file an agent would load
 
 - [x] It reads `.claude/CLAUDE.md`, `.claude/rules/**/*.md`, and `AGENTS.md`, `CLAUDE.md` and `.claude/rules/` in subfolders (and `.claude/AGENTS.md`), and follows imports four levels deep, as Claude Code does. The limit of files goes from 50 to 200: one pilot repository has 140. Proof: `test/everywhere.test.js`
-- [x] In a file in a subfolder, a path or command is tried from that folder, from the root and from those between. If any has it, it is right. Proof: `test/everywhere.test.js`
+- [x] In a file in a subfolder, a path or command is tried from that folder, from the root and from those between (the nearest seven). If any has it, it is right. Proof: `test/everywhere.test.js`
 - [x] Scripts are looked up in the nearest `package.json`, then in the root's. Proof: `test/everywhere.test.js`
 - [x] The same false line gives the same result in each of those places. Two exceptions, where a subfolder would give more doubtful questions than real ones: a short name with no extension, such as `login/options`, and a loose name in capitals, such as `SOUL.md`. Proof: `test/everywhere.test.js`
-- [x] Instruction files that it finds and does not read (skills, subagents, `CLAUDE.local.md`, those of a template or a fixture, over the limit) are named in "not checked", and the one-line answer says how many. Proof: `test/everywhere.test.js`
+- [x] Instruction files that it finds and does not read (skills, subagents, `CLAUDE.local.md`, those of a template, a fixture or a copied project, over the limit) are named in "not checked", and the one-line answer says how many. Proof: `test/everywhere.test.js`
 
 ### 2. `--changed` separates what you broke
 

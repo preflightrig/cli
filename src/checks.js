@@ -8,7 +8,7 @@ import { startReading, stat, readText, filesIn, namesIn, indexNames, whyMissing,
 import { gitignored, inSubmodule } from "./ignore.js";
 import { clip } from "./untrusted.js";
 import { CODES, GROUP_OF } from "./codes.js";
-import { readInstructions, extractDeclarations, longLines, foldersOf, placesOf, INSTRUCTION_FILES } from "./instructions.js";
+import { readInstructions, extractDeclarations, longLines, placesOf, INSTRUCTION_FILES } from "./instructions.js";
 
 const LINTER_FILES = [
   "eslint.config.js",
@@ -132,11 +132,15 @@ function context(root) {
   };
 }
 
+/** Where a path of a line can be, and the folders whose package.json it may mean. */
+const placesFor = (ctx, p) => placesOf(p, ctx.instructions.from(p.file));
+const foldersOf = (ctx, file) => ctx.instructions.from(file).folders;
+
 const packageIn = (folder) => path.posix.join(folder, "package.json");
 
 /** The package.json files a line of `file` may speak of, nearest first: { rel, pkg, unreadable, invalid, isCut }. */
 function packagesOf(ctx, file) {
-  return foldersOf(file).flatMap((folder) => {
+  return foldersOf(ctx, file).flatMap((folder) => {
     const rel = packageIn(folder);
     if (!ctx.packagesRead.has(rel)) ctx.packagesRead.set(rel, { rel, ...(folder === "." ? ctx.package : readPackageJson(ctx.root, rel)) });
     const read = ctx.packagesRead.get(rel);
@@ -189,7 +193,7 @@ const WORDS_ONLY = new Set(["optional-path", "later-path", "other-repository", "
 function excuse(ctx, p) {
   if (p.elsewhere) return "other-folder";
   if (p.foreign) return "other-repository";
-  const places = placesOf(p);
+  const places = placesFor(ctx, p);
   if (places.some(ctx.inSubmodule)) return "submodule-path";
   // "in `other-repo`", when nothing here has that name.
   if (p.within && !exists(ctx.root, p.within) && byName(ctx, p.within).length === 0) return "other-repository";
@@ -225,8 +229,9 @@ function nearest(ctx, ref) {
 const hasExtension = (ref) => path.posix.extname(ref) !== "";
 
 /** The path as it is in the repository: from the root, from a folder of its file, or without its extension. */
-function locate({ root }, p) {
-  for (const rel of placesOf(p)) {
+function locate(ctx, p) {
+  const { root } = ctx;
+  for (const rel of placesFor(ctx, p)) {
     if (exists(root, rel)) return rel;
     if (p.isLink || hasExtension(rel)) continue;
     // `src/lib/db`, as an import writes it, is src/lib/db.ts.
@@ -248,25 +253,30 @@ function startsHere(ctx, p) {
   const isFolder = (rel) => Boolean(stat(ctx.root, rel)?.isDirectory());
   if (isFolder(first)) return true;
   const isClear = p.isDir || hasExtension(p.ref) || p.ref.split("/").length > 2;
-  return isClear && placesOf({ ...p, ref: first }).some(isFolder);
+  return isClear && placesFor(ctx, { ...p, ref: first }).some(isFolder);
 }
-
-/** False for the instructions of a subfolder: there, SOUL.md is more often a kind of file than one to read. */
-const isAboutRoot = (file) => foldersOf(file).every((dir) => dir === "." || dir.startsWith("."));
 
 function checkPaths(ctx) {
   return unique(ctx.own.paths, "ref").map((p) => {
     const at = { file: p.file, line: p.line, value: p.ref };
     const here = p.elsewhere ? null : locate(ctx, p);
+    const places = placesFor(ctx, p);
+    const gone = ctx.changed ? places.findIndex((rel) => (ctx.changed.files.has(rel) || ctx.changed.folders.has(rel)) && !exists(ctx.root, rel)) : -1;
+    const isGone = gone >= 0;
+    // The file of the package is gone, and another folder has one with that name.
+    if (here && isGone && gone < places.indexOf(here)) return item("names-removed-file", at, [seenIn(here)]);
     if (here) return found("paths", here);
     const reason = excuse(ctx, p);
-    const isGone = ctx.changed && placesOf(p).some((rel) => ctx.changed.files.has(rel) || ctx.changed.folders.has(rel));
     // It was here until this change, so the words around it do not excuse it: a reader has to look.
     if (isGone && WORDS_ONLY.has(reason)) return item("names-removed-file", at, [{ ...at, value: clip(p.text) }]);
     if (reason) return item(reason, at);
     if (p.isLink) return missingLink(ctx, p, at);
     const removed = () => item("removed-path", at, nearest(ctx, p.ref));
-    if (isGone) return removed();
+    if (isGone) {
+      // `src/old.ts` in packages/web, which has its own src/: the one removed from the root may be another.
+      const isNearer = placesFor(ctx, { ...p, ref: p.ref.split("/")[0] }).slice(0, gone).some((rel) => stat(ctx.root, rel)?.isDirectory());
+      return isNearer && p.ref.includes("/") ? item("missing-path", at, [seenIn(places[gone])]) : removed();
+    }
     // `x11/dri3.rs` names src/x11/dri3.rs; people cite the end of a path.
     const partial = byName(ctx, path.posix.basename(p.ref)).find((rel) => rel.endsWith(`/${p.ref}`)) ?? numbered(ctx, p.ref);
     if (partial) return item("partial-path", at, [seenIn(partial)]);
@@ -275,8 +285,9 @@ function checkPaths(ctx) {
     if (cited && !exists(ctx.root, cited)) return item("missing-path", at, [seenIn(cited)]);
     // `src/old.ts` is worth asking about when src/ exists; `origin/main` or `@scope/pkg` may not be paths at all.
     // A document in capitals at the root (PLAN.md) is one the writer expects to be read.
+    // In the instructions of a subfolder, SOUL.md is more often a kind of file.
     if (KINDS.has(p.ref)) return item("unknown-folder", at);
-    if (!startsHere(ctx, p) && !(isAboutRoot(p.file) && /^[A-Z][A-Z0-9_-]*\.md$/.test(p.ref))) return item("unknown-folder", at);
+    if (!startsHere(ctx, p) && !(ctx.instructions.from(p.file).isRoot && /^[A-Z][A-Z0-9_-]*\.md$/.test(p.ref))) return item("unknown-folder", at);
     return item("missing-path", at, evidenceFor(ctx, p.ref));
   });
 }
@@ -298,7 +309,7 @@ function evidenceFor(ctx, ref) {
 
 /** A link to nothing is a problem, unless it may be a page of a site or be written from the root. */
 function missingLink(ctx, p, at) {
-  const elsewhere = p.fromRoot && placesOf({ ref: p.fromRoot, file: p.file }).find((rel) => exists(ctx.root, rel));
+  const elsewhere = p.fromRoot && placesFor(ctx, { ref: p.fromRoot, file: p.file }).find((rel) => exists(ctx.root, rel));
   if (elsewhere) return item("missing-path", at, [seenIn(elsewhere)]);
   if (p.isSure) return item("broken-link", at, evidenceFor(ctx, p.ref));
   const isHere = p.ref.includes("/") && stat(ctx.root, p.ref.split("/")[0]);
@@ -327,7 +338,8 @@ function checkSpecs(ctx) {
   const { root } = ctx;
   const named = new Map();
   for (const p of ctx.all.paths) {
-    const folder = specFolder((!p.elsewhere && locate(ctx, p)) || p.ref);
+    const here = p.elsewhere ? null : placesFor(ctx, p).find((rel) => exists(root, rel));
+    const folder = specFolder(here ?? p.ref);
     if (folder && !named.has(folder)) named.set(folder, p);
   }
   const items = [];
@@ -377,6 +389,8 @@ const scriptIn = (pkg, name) => {
   const scripts = pkg?.scripts;
   return scripts && typeof scripts === "object" && Object.hasOwn(scripts, name) && typeof scripts[name] === "string" ? scripts[name] : null;
 };
+// The project of an example is often not complete.
+const EXAMPLE = /(^|\/)(examples?|samples?|demos?|playgrounds?)\//i;
 const runsNothing = (script) => !script.trim() || NPM_PLACEHOLDER.test(script.trim());
 
 /** Other package.json files of the repository that have this script, up to three. */
@@ -394,7 +408,9 @@ function checkCommands(ctx) {
     if (!run) return item("tool-command", at);
     if (run.name.includes("...") || !/^[\w:.@+-]+$/.test(run.name)) return item(run.name.includes("/") ? "tool-command" : "command-pattern", at);
     const packages = packagesOf(ctx, d.file);
-    const own = packages.find(({ pkg }) => scriptIn(pkg, run.name) !== null);
+    const having = packages.filter(({ pkg }) => scriptIn(pkg, run.name) !== null);
+    // A placeholder that npm wrote does not hide the script that works.
+    const own = having.find(({ pkg }) => !runsNothing(scriptIn(pkg, run.name))) ?? having[0];
     if (!own && packages.some(({ pkg }) => !pkg)) return []; // checkReading says why a package.json was not read
     const script = own ? scriptIn(own.pkg, run.name) : null;
     const isEmpty = script !== null && runsNothing(script);
@@ -410,6 +426,7 @@ function checkCommands(ctx) {
     if (d.moved) return item("other-folder", at);
     if (packages.length === 0) return item("no-package-json", at, others);
     if (others.length > 0) return item("script-in-other-package", at, others);
+    if (EXAMPLE.test(d.file) && packages[0].rel === "package.json") return item("no-package-json", at, [seenIn("package.json")]);
     return run.sure ? item("missing-script", at, [seenIn(packages[0].rel)]) : item("tool-command", at);
   });
 }
@@ -471,22 +488,23 @@ function checkChanged(ctx) {
     if (d.elsewhere) return [];
     const [tool] = d.cmd.split(/\s+/);
     const run = scriptOf(d.cmd);
-    const tasks = foldersOf(d.file).flatMap((dir) => (TASK_FILES[tool] ?? []).map((f) => path.posix.join(dir, f)));
+    const tasks = foldersOf(ctx, d.file).flatMap((dir) => (TASK_FILES[tool] ?? []).map((f) => path.posix.join(dir, f)));
     const from = tasks.find((f) => changed.files.has(f)) ?? (run && packagesOf(ctx, d.file).find(({ pkg }) => scriptIn(pkg, run.name) !== null)?.rel);
     return from && changed.files.has(from) ? [again("runs-changed-script", d, from)] : [];
   });
   // Trees and plain text, where a name is not marked as a path.
   const cited = new Set(own.paths.map((p) => `${p.file}:${p.line}:${p.ref}`));
-  const removed = (word) => {
+  const removed = (word, file) => {
     const rel = changed.files.has(word) ? word : changed.endings.get(word);
     if (!rel || LOGS.test(rel) || exists(ctx.root, rel) || !/[./]/.test(word)) return false;
+    if (placesFor(ctx, { ref: word, file }).some((place) => exists(ctx.root, place))) return false;
     return word.includes("/") || changed.files.has(word) || byName(ctx, word).length === 0;
   };
   const mentions = ctx.instructions.files.flatMap(({ rel: file, text }) =>
     text.split(/\r?\n/).flatMap((line, i) => {
       const words = new Set(line.slice(0, 10_000).split(/[^\p{L}\p{N}_.@+/-]+/u).map((w) => w.replace(/^\.\/|[.:]+$/g, "")));
       return [...words]
-        .filter((word) => removed(word) && !cited.has(`${file}:${i + 1}:${word}`))
+        .filter((word) => removed(word, file) && !cited.has(`${file}:${i + 1}:${word}`))
         .map((word) => again("names-removed-file", { file, line: i + 1, text: line.trim() }, word));
     }),
   );
@@ -501,12 +519,13 @@ function checkChanged(ctx) {
 const FROM_PACKAGE = new Set(["missing-script", "placeholder-script", "script-in-other-package", "no-package-json", "invalid-json"]);
 
 /** True when a result is about something in the change. */
-function concerns({ files, folders, endings }, i) {
+function concerns(ctx, i) {
+  const { files, folders, endings } = ctx.changed;
   if (files.has(i.file) || i.code === "no-instructions") return true;
   if (!i.file) return false;
-  if (FROM_PACKAGE.has(i.code)) return foldersOf(i.file).some((folder) => files.has(packageIn(folder)));
+  if (FROM_PACKAGE.has(i.code)) return foldersOf(ctx, i.file).some((folder) => files.has(packageIn(folder)));
   if (!i.value) return false;
-  return placesOf({ ref: i.value, file: i.file }).some((ref) => files.has(ref) || folders.has(ref)) || endings.has(i.value);
+  return placesFor(ctx, { ref: i.value, file: i.file }).some((ref) => files.has(ref) || folders.has(ref)) || endings.has(i.value);
 }
 
 /** One result for each fact: the first place, and the others in `also`. */
@@ -534,10 +553,10 @@ export function inspect(root, changed = null) {
   const count = (what) => new Set(items.filter((i) => i.found === what).map((i) => i.value)).size;
   const stated = { paths: count("paths"), scripts: count("scripts"), specs: count("specs") };
   if (changed) {
-    const others = items.filter((i) => i.code && !concerns(changed, i));
+    const others = items.filter((i) => i.code && !concerns(ctx, i));
     // Something is wrong there, even if this change is not the cause: do not count it as fine.
     for (const { code } of others) if (GROUP_OF[code]) stated[GROUP_OF[code]] = 0;
-    items = [...items.filter((i) => i.code && concerns(changed, i)), ...checkChanged(ctx)];
+    items = [...items.filter((i) => i.code && concerns(ctx, i)), ...checkChanged(ctx)];
   }
   const of = (kind) => grouped(items.filter((i) => i.code && CODES[i.code].kind === kind));
   const questions = of("question");

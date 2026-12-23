@@ -36,6 +36,12 @@ export function stat(root, rel) {
   }
 }
 
+/** Where root/rel really is, from the root of the repo, once links are followed; null when it is not there or is outside. */
+export function realPlace(root, rel) {
+  const real = realInside(root, rel);
+  return real && path.relative(realRoot(root), real).split(path.sep).join("/");
+}
+
 /** The real path of root/rel if it exists and stays inside the repo, else null. */
 function realInside(root, rel) {
   const key = `${root}\0${rel}`;

@@ -2,7 +2,7 @@
 // commands written in backticks, fenced code blocks or Markdown links, each
 // with its file, line and nearest heading. Read-only and bounded.
 import { posix } from "node:path";
-import { stat, readText, filesIn, namesIn, insideRepo } from "./files.js";
+import { stat, readText, filesIn, namesIn, insideRepo, realPlace } from "./files.js";
 import { gitignored } from "./ignore.js";
 import { linkTargets, readLines } from "./markdown.js";
 
@@ -21,9 +21,10 @@ export const INSTRUCTION_DIRS = [".cursor/rules", ".clinerules"];
 const IN_ANY_FOLDER = /(^|\/)((\.claude\/)?(AGENTS|CLAUDE)\.md|\.claude\/rules\/.+\.md)$/;
 // Also instructions for an agent, and not read: they are for one task, one person or another tool's folders.
 const NOT_READ = /(^|\/)(CLAUDE\.local\.md|\.[\w-]+\/skills\/.+\/SKILL\.md|\.claude\/(agents|commands)\/.+\.md|\.github\/instructions\/.+\.instructions\.md)$/;
-const IN_A_FOLDER = /\/(GEMINI\.md|\.cursorrules|\.cursor\/rules\/.+\.mdc?)$/;
-// They speak of a project that does not exist yet, or is made up.
-const NOT_THIS_PROJECT = /(^|\/)(templates?|fixtures?|__fixtures__|testdata|scaffolds?)\//i;
+const IN_A_FOLDER = /\/(GEMINI\.md|\.cursorrules|\.windsurfrules|\.clinerules(\/.+\.md)?|\.cursor\/rules\/.+\.mdc?)$/;
+// They speak of a project that does not exist yet, is made up, or is someone else's.
+const NOT_THIS_PROJECT =
+  /(^|\/)(templates?(-[\w.-]+)?|boilerplates?|starters?|scaffolds?|fixtures?|__fixtures__|__tests__|testdata|tests?\/data|vendor|third[_-]party)\//i;
 
 const MAX_FILES = 200;
 const MAX_LINKED = 50;
@@ -306,34 +307,66 @@ function imports(rel, text) {
   return out;
 }
 
-/** The folders a file is in, nearest first, up to the root ("."). What it names may be in any of them. */
-export function foldersOf(rel) {
-  const out = [];
-  for (let at = posix.dirname(rel); at !== "."; at = posix.dirname(at)) out.push(at);
-  return [...out, "."];
+// A path is looked for in this many folders above the file, and in the root.
+const MAX_ABOVE = 7;
+// Nobody works deeper than this, and each path there is slow to look for.
+const MAX_DEPTH = 25;
+
+const IN_CLAUDE = /(^|\/)\.claude\/(rules\/.+|(AGENTS|CLAUDE)\.md)$/;
+
+/**
+ * Where the instructions in `rel` speak from. Those of the root speak of the
+ * root, and of the folder they are in. Those of a subfolder speak of it, of
+ * the folders above it and of the root, nearest first.
+ * @returns {{isRoot: boolean, folders: string[], places: string[]}} `folders` may have the package.json it
+ *          means; `places` are where its paths may start
+ */
+function speaksFrom(rel) {
+  const own = posix.dirname(rel);
+  const home = IN_CLAUDE.test(rel) ? posix.normalize(rel.replace(IN_CLAUDE, "$1.")) : own;
+  const isRoot = home === "." || INSTRUCTION_FILES.includes(rel) || INSTRUCTION_DIRS.some((d) => rel.startsWith(`${d}/`));
+  if (isRoot) return { isRoot, folders: ["."], places: [...new Set([".", own, ...(IN_CLAUDE.test(rel) ? [".claude"] : [])])] };
+  const above = [];
+  for (let at = home; at !== "." && above.length < MAX_ABOVE; at = posix.dirname(at)) above.push(at);
+  const folders = [...above, "."];
+  const inClaude = own === home ? [] : [own, posix.join(home, ".claude")];
+  return { isRoot, folders, places: [...new Set([...inClaude, ...folders])] };
 }
 
-/** Where a declared path can be, from the root of the repository: as it is written, and from each folder of its file. */
-export const placesOf = ({ ref, file, isLink }) => (isLink ? [ref] : [...new Set([ref, ...foldersOf(file).map((dir) => posix.join(dir, ref))])]);
+/** A file that another one imports speaks from the same place, and of its own folder. */
+function importedBy(from, rel) {
+  const own = posix.dirname(rel);
+  return { ...from, places: [...new Set(from.isRoot ? [...from.places, own] : [own, ...from.places])] };
+}
+
+/** Where a declared path can be, from the root of the repository. */
+export const placesOf = ({ ref, isLink }, from) => (isLink ? [ref] : [...new Set(from.places.map((dir) => posix.join(dir, ref)))]);
 
 /** Instruction files in any folder: those to read, and those to name. Copies of other projects are left out. */
 function findEverywhere(root) {
+  const isCopy = (dir) => namesIn(root, dir).includes(".git");
   const ignored = gitignored(root);
-  const isOurs = (dir) => !namesIn(root, dir).includes(".git") && !ignored(dir, true);
+  const isOurs = (dir) => !ignored(dir, true) && !isCopy(dir);
   const all = filesIn(root, ".", (f) => IN_ANY_FOLDER.test(f) || NOT_READ.test(f) || IN_A_FOLDER.test(f), Infinity, isOurs);
-  const toRead = all.filter((f) => IN_ANY_FOLDER.test(f) && !NOT_THIS_PROJECT.test(f));
-  // Those of the root come first even when git ignores the folder: the agent loads them.
-  const own = filesIn(root, ".claude", (f) => IN_ANY_FOLDER.test(f)).sort();
+  // A rule about templates is a rule.
+  const isAbout = (f) => !NOT_THIS_PROJECT.test(f.replace(/\.claude\/rules\/.*$/, ""));
   const depth = (f) => f.split("/").length;
+  const toRead = all.filter((f) => IN_ANY_FOLDER.test(f) && isAbout(f) && depth(f) <= MAX_DEPTH);
+  // Those of the root come first even when git ignores the folder: the agent loads them.
+  const rules = ".claude/rules";
+  const shared = namesIn(root, rules).map((name) => `${rules}/${name}`); // the folders may be links
+  const own = [rules, ...shared].flatMap((dir) => filesIn(root, dir, (f) => f.endsWith(".md"), 1000, (d) => !isCopy(d))).sort();
   toRead.sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1));
-  return { toRead: [...own, ...toRead], unread: all.filter((f) => !toRead.includes(f)) };
+  const isRead = new Set(toRead);
+  return { toRead: [".claude/AGENTS.md", ".claude/CLAUDE.md", ...own, ...toRead], unread: all.filter((f) => !isRead.has(f)) };
 }
 
 /**
  * Reads the instruction files, their @imports (up to 4 levels, as Claude Code
  * does) and, one hop away, the Markdown docs they cite.
  * @returns {{files: {rel, text}[], linked: {rel, text, from: {file, line, value}}[], unreadable: {file, reason}[],
- *            cut: string[], unread: string[], skippedDocs: number}} `unread` are instruction files left out
+ *            cut: string[], unread: string[], skippedDocs: number, from: (rel: string) => object}} `unread` are
+ *            instruction files left out; `from` says where a file speaks from
  */
 export function readInstructions(root) {
   const files = [];
@@ -343,14 +376,27 @@ export function readInstructions(root) {
   const overLimit = [];
   let skippedDocs = 0;
   const seen = new Set();
+  const speaks = new Map();
+  const from = (rel) => speaks.get(rel) ?? { isRoot: true, folders: ["."], places: ["."] };
 
   const ruleFiles = INSTRUCTION_DIRS.flatMap((d) => filesIn(root, d, (f) => /\.mdc?$/i.test(f), 1000));
   const everywhere = findEverywhere(root);
-  let queue = [...INSTRUCTION_FILES, ...ruleFiles, ...everywhere.toRead].map((rel) => ({ rel, depth: 0 }));
+  let queue = [...INSTRUCTION_FILES, ...ruleFiles].map((rel) => ({ rel, depth: 0, by: speaksFrom(rel) }));
+  for (const link of everywhere.toRead) {
+    // One file with several names is read once, and its links start where it is.
+    const rel = realPlace(root, link);
+    if (rel) queue.push({ rel, link, depth: 0, by: rel === link ? speaksFrom(rel) : importedBy(speaksFrom(link), rel) });
+  }
   while (queue.length > 0) {
-    const { rel, depth } = queue.shift();
-    if (seen.has(rel)) continue;
+    const { rel, link, depth, by } = queue.shift();
+    if (seen.has(rel)) {
+      // Each folder that shares it may be the one that a line is about.
+      const first = speaks.get(rel);
+      if (link && link !== rel && first && !first.isRoot) first.places = [...new Set([...first.places, ...by.places])].slice(0, 30);
+      continue;
+    }
     seen.add(rel);
+    speaks.set(rel, by);
     if (files.length >= MAX_FILES) {
       if (stat(root, rel)?.isFile()) overLimit.push(rel);
       continue;
@@ -360,12 +406,12 @@ export function readInstructions(root) {
     if (error) unreadable.push({ file: rel, reason: error });
     if (text === null) continue;
     files.push({ rel, text });
-    if (depth < MAX_IMPORT_DEPTH) queue = queue.concat(imports(rel, text).map((r) => ({ rel: r, depth: depth + 1 })));
+    if (depth < MAX_IMPORT_DEPTH) queue = queue.concat(imports(rel, text).map((r) => ({ rel: r, depth: depth + 1, by: importedBy(by, r) })));
   }
 
   for (const p of extractDeclarations(files).paths) {
     if (!/\.mdc?$/i.test(p.ref)) continue;
-    const rel = placesOf(p).find((place) => stat(root, place)?.isFile());
+    const rel = placesOf(p, from(p.file)).find((place) => stat(root, place)?.isFile());
     if (!rel || seen.has(rel)) continue;
     seen.add(rel);
     if (linked.length >= MAX_LINKED) {
@@ -373,8 +419,10 @@ export function readInstructions(root) {
       continue;
     }
     const { text } = readText(root, rel);
-    if (text !== null) linked.push({ rel, text, from: { file: p.file, line: p.line, value: null } });
+    if (text === null) continue;
+    speaks.set(rel, importedBy(from(p.file), rel));
+    linked.push({ rel, text, from: { file: p.file, line: p.line, value: null } });
   }
   const unread = [...overLimit, ...everywhere.unread.filter((rel) => !seen.has(rel))];
-  return { files, linked, unreadable, cut, unread, skippedDocs };
+  return { files, linked, unreadable, cut, unread, skippedDocs, from };
 }
