@@ -35,6 +35,7 @@ Published to npm as `preflightrig`. Language of code, docs and output: English.
 - `src/untrusted.js` — escapes and cuts text that comes from the analysed repo
 - `src/markdown.js` — tells a live link from code, comments and examples
 - `src/report.js` — text and JSON output
+- `src/tube.js`, `src/play.js` — the test tube that a person sees at a terminal
 - `scripts/route.mjs` — the route for changes here; it does not ship
 - `docs/agents.md` — how an agent uses the tool; it ships, and a test compares its codes with the source
 - `specs/` — one spec per change, with its state

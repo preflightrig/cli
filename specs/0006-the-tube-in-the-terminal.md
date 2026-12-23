@@ -1,8 +1,9 @@
 ---
-status: pending
+status: active
 owner: "@gala1234"
 date: 2026-12-23
 version: 0.3.1
+approved: "@gala1234 2026-12-23"
 ---
 
 # A person at a terminal sees the test tube work; an agent sees nothing new
@@ -17,25 +18,25 @@ Two facts limit it. The tool is fast: 0.21 seconds at most on the 30 pilot repos
 
 ## Success criteria
 
-- [ ] When a person runs `check` in a terminal, they see two columns: a slender test tube on the left, and on the right the three groups it checks (paths, scripts, specs), marked one by one. It takes 12 lines.
-- [ ] Purple liquid fills the tube and bubbles all the time. Purple means: not known yet.
-- [ ] The three groups go one after another in the same tube, without a cut. Each one that passes turns a third of the liquid green.
-- [ ] In the terminal the sign and its colour are only in the text beside the tube: `✓` green, `✗` red, `?` amber. The tube has no sign of its own. On the web and in video, where there is no text beside it, the sign is outside the tube, always in the same place.
-- [ ] A problem: the liquid turns red, the tube cracks and breaks in a small burst. The broken tube stays in view, with red liquid.
-- [ ] A question: all the liquid turns amber.
-- [ ] A group with nothing to check is shown in grey with `–`, and the liquid is shared among the groups that do have something. No colour for what was not checked.
-- [ ] With `--changed` it moves the same way, and a line to read again is shown as `?`.
-- [ ] It never says more than the result: a colour or sign appears only for what the check has already found.
-- [ ] Solid shapes are whole cells of background colour, never block characters: some terminals leave a gap above and below each character, and the drawing breaks into bands.
-- [ ] Colour is never the only signal, and nothing flashes more than three times in a second.
+- [x] When a person runs `check` in a terminal, they see two columns: a slender test tube on the left, and on the right the three groups it checks (paths, scripts, specs), marked one by one. It takes 12 lines. Proof: `test/tube.test.js`
+- [x] Purple liquid fills the tube and bubbles all the time. Purple means: not known yet. A bubble is always a tint of the liquid around it. Proof: `test/tube.test.js`
+- [x] The three groups go one after another in the same tube, without a cut. Each one that passes turns its share of the liquid green. Proof: `test/tube.test.js`
+- [x] In the terminal the sign and its colour are only in the text beside the tube: `✓` green, `✗` red, `?` amber. The tube has no sign of its own. On the web and in video, where there is no text beside it, the sign is outside the tube, always in the same place. Proof: `docs/brand/tube/logo.js`, `test/tube.test.js`
+- [x] A problem: the liquid turns red, the tube cracks and breaks in a small burst. The broken tube stays in view, with red liquid. Proof: `test/tube.test.js`
+- [x] A question: all the liquid turns amber. Proof: `test/tube.test.js`
+- [x] A group with nothing to check is shown in grey with `–`, and the liquid is shared among the groups that do have something. No colour for what was not checked. Proof: `test/tube.test.js`
+- [x] With `--changed` it moves the same way, and a line to read again is shown as `?`. Proof: `test/tube.test.js`
+- [x] It never says more than the result: a colour or sign appears only for what the check has already found. Proof: `test/tube.test.js`
+- [x] Solid shapes are whole cells of background colour, never block characters: some terminals leave a gap above and below each character, and the drawing breaks into bands. Proof: `test/tube.test.js`
+- [x] Colour is never the only signal, and nothing flashes more than three times in a second. Proof: `test/tube.test.js`
 - [ ] It reads on a dark and on a light background, seen in macOS Terminal and Windows Terminal. With fewer than 256 colours it is not drawn.
-- [ ] It is over in 1.6 seconds, and the last frame stays on screen above the result.
-- [ ] Nothing is drawn, and nothing is delayed, when standard output or standard error is not a terminal, with `--json`, in CI, with `NO_COLOR`, with `TERM=dumb`, or in a window too narrow for it. The output is then the same, byte for byte, as without this change.
-- [ ] `--no-animation` turns it off, and the help says so.
-- [ ] The cursor is visible again at the end, also after Ctrl+C.
-- [ ] The result on standard output and the exit codes do not change.
-- [ ] No text of the analysed repository is drawn in it.
-- [ ] It works on Node 20, on Linux, macOS and Windows, with no dependencies.
+- [x] It is over in 1.6 seconds, and the last frame stays on screen above the result. Proof: `test/tube.test.js`
+- [x] Nothing is drawn, and nothing is delayed, when standard output or standard error is not a terminal, with `--json`, in CI, with `NO_COLOR`, with `TERM=dumb`, in a window too small for it, or when an agent that names itself in the environment runs the command. The output is then the same, byte for byte, as without this change. Proof: `test/tube.test.js`
+- [x] `--no-animation` turns it off, and the help says so. Proof: `test/tube.test.js`
+- [x] The cursor is visible again at the end, also after Ctrl+C. Proof: `test/tube.test.js`
+- [x] The result on standard output and the exit codes do not change. Proof: `test/tube.test.js`
+- [x] No text of the analysed repository is drawn in it. Proof: `test/tube.test.js`
+- [x] It works on Node 20, on Linux, macOS and Windows, with no dependencies. Proof: `test/tube.test.js`
 
 ## Out of scope
 
@@ -49,7 +50,9 @@ Two facts limit it. The tool is fast: 0.21 seconds at most on the 30 pilot repos
 - **Two columns and a longer tube; the sign outside it; all the liquid amber for a question; the broken tube stays next to the cross; clearer, not longer** — @gala1234, 2026-12-23, after seeing the first drawing.
 - **No large sign in the terminal, because the line of text already has it; red liquid when something fails** — @gala1234, 2026-12-23, after seeing it in a real terminal.
 
-Proposed by the agent that drafted this spec, not approved yet:
+- **The design is approved, once a bubble has the colour of the liquid around it** — @gala1234, 2026-12-23.
+
+Proposed by the agent that drafted this spec, and shown to the owner before the approval:
 
 - **It delays a person by up to 1.6 seconds.** The check itself takes about 0.1; the animation tells its result step by step. That is the price of seeing it.
 - **It goes to standard error**, so that a person who saves the output to a file gets clean text.
