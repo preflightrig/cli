@@ -124,6 +124,17 @@ describe("References", () => {
       (root) => assert.equal(checkReferences(root).status, "verified"),
     ));
 
+  for (const [cited, expected] of [
+    [["gone.js"], "1 of 1 cited path does not exist"],
+    [["gone.js", "a.js"], "1 of 2 cited paths do not exist"],
+    [["gone.js", "old.js"], "2 of 2 cited paths do not exist"],
+  ]) {
+    test(`counts read well: ${expected}`, () =>
+      withRepo({ "AGENTS.md": cited.map((f) => `\`src/${f}\``).join("\n"), "src/a.js": "" }, (root) =>
+        assert.equal(checkReferences(root).found, expected),
+      ));
+  }
+
   test("lists at most five, then a count", () =>
     withRepo(
       { "AGENTS.md": [1, 2, 3, 4, 5, 6, 7].map((n) => `\`src/gone${n}.js\``).join("\n"), "src/a.js": "" },
