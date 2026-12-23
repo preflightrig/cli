@@ -55,7 +55,7 @@ Para que tu agente lo ejecute, añade esto a tu `AGENTS.md`:
 
 Solo los problemas hacen fallar el comando. No hay nota: un repositorio sin specs o sin linter no está mal, así que solo sale una línea diciendo que no se declara ninguno.
 
-Lee `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` y `.cursor/rules/`, y los archivos que importan con `@`. Mira los enlaces, y las rutas y los comandos escritos entre comillas invertidas.
+Lee `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` y `.cursor/rules/`, y los archivos que importan con `@`. En cualquier carpeta lee también `AGENTS.md`, `CLAUDE.md` y `.claude/rules/`. Si encuentra instrucciones que no lee, como las skills, dice cuántas. Mira los enlaces, y las rutas y los comandos escritos entre comillas invertidas.
 
 ## Hasta dónde fiarse
 

@@ -55,7 +55,7 @@ To have your agent run it, add this to your `AGENTS.md`:
 
 Only problems fail the command. There is no score: a repo without specs or a linter is not wrong, so it gets one line saying that none is declared.
 
-It reads `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` and `.cursor/rules/`, and the files they import with `@`. It looks at links, and at paths and commands in backticks.
+It reads `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` and `.cursor/rules/`, and the files they import with `@`. In any folder, it also reads `AGENTS.md`, `CLAUDE.md` and `.claude/rules/`. When it finds instructions that it does not read, such as skills, it says how many. It looks at links, and at paths and commands in backticks.
 
 ## How far to trust it
 

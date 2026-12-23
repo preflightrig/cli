@@ -16,6 +16,7 @@ const place = ({ file, line }) => [file, line].filter((x) => x !== null).join(":
 const SCHEMA_VERSION = 1; // docs/agents.md says when it goes up
 const MAX_ITEMS = 200;
 const MAX_EXAMPLES = 3;
+const UNREAD = "unread-instructions";
 const LISTS = ["problems", "questions", "review"];
 
 /** The object as JSON with one item per line: short to read, and a diff shows what changed. */
@@ -30,14 +31,14 @@ function toJson(object) {
 
 const header = (version) => ({ schemaVersion: SCHEMA_VERSION, tool: { name: "preflightrig", version } });
 
-/** What was not checked, by reason: how many, and a few to look at. */
+/** What was not checked, by reason: how many, and a few to look at. Files that were not read are all named. */
 function byReason(items) {
   const reasons = new Map();
   for (const { code, file, line, value } of items) {
     if (!reasons.has(code)) reasons.set(code, { code, count: 0, examples: [] });
     const reason = reasons.get(code);
     reason.count++;
-    if (reason.examples.length < MAX_EXAMPLES) reason.examples.push({ file, line, value });
+    if (reason.examples.length < (code === UNREAD ? MAX_ITEMS : MAX_EXAMPLES)) reason.examples.push({ file, line, value });
   }
   return [...reasons.values()];
 }
@@ -104,11 +105,13 @@ function summary({ verified, problems, questions, notChecked, review = [], chang
     [verified.specs, "spec folder"],
   ].filter(([n]) => n > 0);
   const undeclared = notChecked.filter((i) => i.code.endsWith("-not-declared"));
-  const others = notChecked.length - undeclared.length;
+  const unread = notChecked.filter((i) => i.code === UNREAD).length;
+  const others = notChecked.length - undeclared.length - unread;
   return [
     outcome,
     inPlace.length > 0 && `Found as stated: ${inPlace.map(([n, word]) => plural(n, word)).join(", ")}.`,
     undeclared.length > 0 && `Not declared: ${undeclared.map((i) => CODES[i.code].says).join(", ")}.`,
+    unread > 0 && `Instruction files not read: ${unread}.`,
     others > 0 && `Not checked: ${others} (--json says why).`,
   ]
     .filter(Boolean)

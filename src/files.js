@@ -36,6 +36,12 @@ export function stat(root, rel) {
   }
 }
 
+/** Where root/rel really is, from the root of the repo, once links are followed; null when it is not there or is outside. */
+export function realPlace(root, rel) {
+  const real = realInside(root, rel);
+  return real && path.relative(realRoot(root), real).split(path.sep).join("/");
+}
+
 /** The real path of root/rel if it exists and stays inside the repo, else null. */
 function realInside(root, rel) {
   const key = `${root}\0${rel}`;
@@ -43,13 +49,16 @@ function realInside(root, rel) {
   return reals.get(key);
 }
 
+/** False for the root, and for a path that has to be resolved to know its folder. */
+const isPlain = (rel) => rel !== "." && !rel.includes("\\") && path.posix.normalize(rel) === rel && !rel.endsWith("/");
+
 /**
  * True when the list of its folder shows that root/rel is not there. Asking the
  * system about each missing path is slow, and a list is read only once.
  * Case is left out: `onDisk` compares it. False when the list cannot tell.
  */
 function isUnlisted(root, rel) {
-  if (rel === "." || rel.includes("\\") || path.posix.normalize(rel) !== rel || rel.endsWith("/")) return false;
+  if (!isPlain(rel)) return false;
   const real = realInside(root, path.posix.dirname(rel));
   if (!real) return false;
   if (!listed.has(real)) {
@@ -66,6 +75,8 @@ function isUnlisted(root, rel) {
 const plainName = (name) => name.normalize("NFC").toLowerCase();
 
 function resolveInside(root, rel) {
+  // Nothing is in a folder that is not there, or that is outside.
+  if (isPlain(rel) && rel.includes("/") && !realInside(root, path.posix.dirname(rel))) return null;
   if (isUnlisted(root, rel)) return null;
   try {
     const real = fs.realpathSync(path.join(root, rel));
@@ -167,9 +178,10 @@ export function exists(root, rel) {
  * Files under a folder (recursively), as paths relative to root, that
  * `accept(relPath)` keeps. Unreadable folders are skipped; symlinked folders
  * are not entered (so the walk stays in the repo and cannot loop);
- * node_modules and .git are skipped. Stops after `limit` matches.
+ * node_modules and .git are skipped, and so are the folders that `enter(relPath)`
+ * turns down. Stops after `limit` matches.
  */
-export function filesIn(root, rel, accept = () => true, limit = Infinity) {
+export function filesIn(root, rel, accept = () => true, limit = Infinity, enter = () => true) {
   if (!stat(root, rel)?.isDirectory()) return [];
   const found = [];
   const pending = [rel];
@@ -186,7 +198,7 @@ export function filesIn(root, rel, accept = () => true, limit = Infinity) {
     for (const entry of entries) {
       const child = dir === "." ? entry.name : `${dir}/${entry.name}`;
       if (entry.isDirectory()) {
-        if (entry.name !== "node_modules" && entry.name !== ".git") pending.push(child);
+        if (entry.name !== "node_modules" && entry.name !== ".git" && enter(child)) pending.push(child);
       } else if (accept(child) && (entry.isFile() || stat(root, child)?.isFile())) {
         found.push(child);
         if (found.length >= limit) break;

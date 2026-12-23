@@ -49,11 +49,11 @@ export const CODES = {
     "If it moved or is gone, correct it. If it is an example, a branch or a file created later, leave it.",
   ),
   "script-in-other-package": question(
-    "The script in this command is not in the root package.json, and another package has it.",
+    "The script in this command is not in the package.json of these instructions or in the root one, and another package has it.",
     "If it runs in that folder, the instructions should say so.",
   ),
   "no-package-json": question(
-    "The instructions give a package.json script, and there is no package.json at the root.",
+    "The instructions give a package.json script, and there is no package.json for them.",
     "Does it run in another folder? If so, the instructions should say which.",
   ),
 
@@ -88,7 +88,8 @@ export const CODES = {
   "linked-doc": notChecked("paths and commands in linked documents"),
   "long-line": notChecked("the end of very long lines"),
   "large-file": notChecked("the end of files over 512 KB"),
-  "too-many-files": notChecked("instruction files after the first 50"),
+  "unread-instructions": notChecked("instruction files it does not read: skills, subagents, personal ones, those of a template, a fixture or a copied project, or after the first 200"),
+  "too-many-files": notChecked("linked documents after the first 50"),
   "unreadable-file": notChecked("files that cannot be read"),
   "invalid-json": notChecked("scripts, because package.json is not a valid JSON object"),
   "specs-not-declared": notChecked("specs"),
