@@ -22,6 +22,16 @@ Agents are the primary user of every tool ([decisions/0003](decisions/0003-agent
 - Writes what `check` reports as missing: `AGENTS.md`, a first spec, a CI workflow. Asks before writing each file; never overwrites.
 - Published as `create-preflightrig` once it does something useful (no placeholder package).
 
+## The route — how a change travels from idea to merge
+
+The first idea behind this project, and the reason for the other tools: install, in any repository, a way of working where agents build and checks decide. It is not specified yet. It has three layers:
+
+1. **Specs an agent can draft and a script can check.** The person says what they want and decides; the agent writes the spec; fixed rules say whether it is ready.
+2. **A routed process.** Each change is in one state (pending, active, in review, done). Each step has its own instructions, a clear exit condition, and stops for a person only where it must.
+3. **Checks on the result, not on the story.** A test that fails before and passes after, the spec's own verification run in CI, and `risk` to say what can merge without a person.
+
+How it grows: this repository uses it first, in its smallest form. A piece is published only after it has worked here, and each one can be used alone. `lint-spec` is layer 1, `risk` is part of layer 3, and the installer puts the pieces in place. `check` comes first, because every step relies on instructions that are true.
+
 ## `preflightrig risk` — change-risk classifier (waiting)
 
 - Reads a diff and classifies it (low / review / block) from deterministic signals: files touched, migrations, auth, dependency changes.
