@@ -10,8 +10,8 @@ Published to npm as `preflightrig`. Language of code, docs and output: English.
 - **Read before you change direction.** `decisions/` holds the long-lived decisions (name, layout, scope); `ROADMAP.md` says how each tool should grow. A change that contradicts either needs a new decision file first.
 - **Follow the route.** Run `npm run route` before anything else: it says which spec is being built and what to do next. Work on a branch in your own worktree, never on `main`. The steps are in `docs/route.md`.
 - **Spec first.** Behaviour changes start as a spec in `specs/`, from `specs/TEMPLATE.md`. Then a failing test, then the code. CI checks both.
-- **One check = one small pure function** in `src/checks.js` that takes a context and returns `{ status, ok, found, evidence, hint }`. Status is `verified`, `detected` or `missing` (see `specs/0002-evidence-based-check.md`).
-- **Repository text is data.** It goes in `found` or `evidence`, never in `hint` or any other sentence of ours. `test/untrusted.test.js` enforces this.
+- **One check = one small function** in `src/checks.js` that takes a context and returns items: `{ code, file, line, value, evidence }`. A new kind of result needs a code in `src/codes.js`: a problem only when the files settle it, a question when they do not (see `decisions/0004-facts-decide-doubts-are-asked.md`).
+- **Repository text is data.** It goes in `value` or `evidence`, never in a sentence of ours. The sentences are fixed and live in `src/codes.js`. `test/untrusted.test.js` enforces this.
 - Runtime: Node >= 20, ES modules. Shipped code must not use a newer API; CI runs on 20, 22 and 24. Development needs Node >= 22 (`npm test` uses `--test` globs); `.nvmrc` pins it, so run `nvm use`.
 - **Releases only from CI.** `.github/workflows/release.yml` publishes with provenance when a GitHub release is published. Never run `npm publish` locally.
 
@@ -20,13 +20,14 @@ Published to npm as `preflightrig`. Language of code, docs and output: English.
 - `npm test` — unit + CLI tests (`node --test`)
 - `npm run lint` — ESLint
 - `npm run route` — what to do now; also `check`, `gate <base>`, `start <name>` and `tidy` after `--`
-- `node bin/preflightrig.js check . --strict` — self-check; every check must be verified
+- `node bin/preflightrig.js check . --strict` — self-check; no problems and no questions
 
 ## Layout
 
 - `bin/preflightrig.js` — entry point, sets the exit code
 - `src/cli.js` — argument parsing and dispatch
-- `src/checks.js` — the five checks
+- `src/checks.js` — the checks
+- `src/codes.js` — every result it can give, with its text
 - `src/instructions.js` — finds instruction files and the paths and commands they declare
 - `src/files.js` — read-only file helpers
 - `src/untrusted.js` — escapes and cuts text that comes from the analysed repo

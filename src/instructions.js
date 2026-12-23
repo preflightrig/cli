@@ -21,7 +21,7 @@ const MAX_IMPORT_DEPTH = 3;
 const MAX_LINE = 10_000;
 const linesOf = (text) => text.split("\n").map((l) => l.slice(0, MAX_LINE));
 
-const RUNNERS = new Set(
+export const RUNNERS = new Set(
   (
     "npm npx pnpm pnpx yarn bun bunx node deno vitest jest mocha ava playwright cypress pytest python python3 " +
     "uv poetry tox nox hatch go cargo make just mvn ./mvnw mvnw gradle ./gradlew gradlew dotnet phpunit " +
@@ -31,6 +31,12 @@ const RUNNERS = new Set(
 );
 const FILE_EXT = /\.(md|mdc|mdx|txt|js|mjs|cjs|jsx|ts|mts|cts|tsx|json|jsonc|ya?ml|toml|py|go|rs|rb|php|sh|sql|css|scss|html|astro|vue|svelte|java|kt|cs|swift)$/i;
 const BAD_PATH_CHARS = /[\s*?<>{}[\]|$()'",;=`!]/;
+
+/** The lines that are not read to the end. */
+export const longLines = (files) =>
+  files.flatMap(({ rel, text }) =>
+    text.split("\n").flatMap((l, i) => (l.length > MAX_LINE ? [{ file: rel, line: i + 1 }] : [])),
+  );
 
 /** Normalises a code span or link target into a repo-relative path, or null. */
 export function asPath(raw) {
@@ -134,7 +140,7 @@ function imports(rel, text) {
 /**
  * Reads the instruction files, their @imports (up to 3 levels) and, one hop
  * away, the Markdown docs they cite.
- * @returns {{files: {rel, text}[], linked: {rel, text, from}[], unreadable: string[]}}
+ * @returns {{files: {rel, text}[], linked: {rel, text, from: {file, line, value}}[], unreadable: {file, reason}[]}}
  */
 export function readInstructions(root) {
   const files = [];
@@ -149,7 +155,7 @@ export function readInstructions(root) {
     if (seen.has(rel)) continue;
     seen.add(rel);
     const { text, error } = readText(root, rel);
-    if (error) unreadable.push(error);
+    if (error) unreadable.push({ file: rel, reason: error });
     if (text === null) continue;
     files.push({ rel, text });
     if (depth < MAX_IMPORT_DEPTH) queue = queue.concat(imports(rel, text).map((r) => ({ rel: r, depth: depth + 1 })));
@@ -160,7 +166,7 @@ export function readInstructions(root) {
     if (seen.has(p.ref) || !/\.mdc?$/i.test(p.ref) || !stat(root, p.ref)?.isFile()) continue;
     seen.add(p.ref);
     const { text } = readText(root, p.ref);
-    if (text !== null) linked.push({ rel: p.ref, text, from: `${p.file}:${p.line}` });
+    if (text !== null) linked.push({ rel: p.ref, text, from: { file: p.file, line: p.line, value: null } });
   }
   return { files, linked, unreadable };
 }

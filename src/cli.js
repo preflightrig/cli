@@ -2,30 +2,34 @@
 // calling process.exit, so it can be tested in-process.
 import fs from "node:fs";
 import path from "node:path";
-import { runChecks } from "./checks.js";
-import { toReport, formatJson, formatText } from "./report.js";
+import { inspect } from "./checks.js";
+import { formatJson, formatText } from "./report.js";
 import { visible } from "./untrusted.js";
 
-export const EXIT = { OK: 0, MISSING: 1, USAGE: 2, INTERNAL: 3 };
+export const EXIT = { OK: 0, PROBLEMS: 1, USAGE: 2, INTERNAL: 3 };
 
 export const VERSION = JSON.parse(
   fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ).version;
 
 const HELP = `preflightrig v${VERSION}
-Checks whether a repository is ready for AI coding agents.
+Checks that what a repository tells its AI coding agents is true.
 
 Usage:
   npx preflightrig check [dir]    Check dir (default: current directory)
   npx preflightrig check --json   Print the result as JSON
-  npx preflightrig check --strict Fail unless every check is verified
+  npx preflightrig check --strict Fail on questions too
   npx preflightrig --version
   npx preflightrig --help
 
-Statuses: ✓ verified (declared and true) · ~ detected (found, not declared) · ✗ missing.
-Exit codes: 0 nothing missing · 1 something missing (or not verified, with --strict)
+Problem:     the instructions state something the files contradict.
+Question:    there are signs of a problem and the files cannot settle it.
+Not checked: it saw something and did not check it; --json gives each one.
+
+Exit codes: 0 no problems · 1 problems (or questions, with --strict)
             2 usage error · 3 internal error.
 Read-only: never writes to the repo, never uses the network.
+More: https://galacalero.com/preflightrig/
 `;
 
 /**
@@ -37,7 +41,7 @@ export function run(args, io) {
   try {
     return dispatch(args, io);
   } catch (err) {
-    // Exit 1 means "something is missing"; a crash must not look like that in CI.
+    // Exit 1 means "there are problems"; a crash must not look like that in CI.
     io.stderr(`preflightrig: internal error: ${visible(err?.message ?? err)}\nPlease report it: https://github.com/preflightrig/cli/issues\n`);
     return EXIT.INTERNAL;
   }
@@ -83,7 +87,7 @@ function dispatch(args, io) {
     return EXIT.USAGE;
   }
 
-  const report = toReport({ version: VERSION, root, checks: runChecks(root) });
+  const report = { version: VERSION, root, ...inspect(root) };
   if (options.includes("--json")) {
     io.stdout(formatJson(report));
   } else {
@@ -91,6 +95,6 @@ function dispatch(args, io) {
     io.stdout(formatText(report, { color }));
   }
   const strict = options.includes("--strict");
-  const ok = strict ? report.summary.verified === report.total : report.summary.missing === 0;
-  return ok ? EXIT.OK : EXIT.MISSING;
+  const failing = report.problems.length + (strict ? report.questions.length : 0);
+  return failing === 0 ? EXIT.OK : EXIT.PROBLEMS;
 }

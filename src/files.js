@@ -39,7 +39,7 @@ function realInside(root, rel) {
   }
 }
 
-/** { text } of a file, { text: null } if absent, or { error } if it cannot be read. */
+/** { text } of a file, { text: null } if absent, or { error } with the reason if it cannot be read. */
 export function readText(root, rel) {
   const real = realInside(root, rel);
   const st = real && stat(root, rel);
@@ -55,7 +55,7 @@ export function readText(root, rel) {
       fs.closeSync(fd);
     }
   } catch (err) {
-    return { text: null, error: `${rel} cannot be read (${err.code ?? err.message}).` };
+    return { text: null, error: err.code ?? err.message };
   }
 }
 
@@ -83,6 +83,8 @@ export function filesIn(root, rel, accept = () => true, limit = Infinity) {
     } catch {
       continue;
     }
+    // The system decides the order; ours must not depend on it.
+    entries.sort((a, b) => (a.name < b.name ? -1 : 1));
     for (const entry of entries) {
       const child = dir === "." ? entry.name : `${dir}/${entry.name}`;
       if (entry.isDirectory()) {

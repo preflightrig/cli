@@ -2,6 +2,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { visible, clip, escapeJson, MAX_VALUE } from "../src/untrusted.js";
+import { CODES } from "../src/codes.js";
 import { run } from "../src/cli.js";
 import { makeRepo, removeRepo } from "./helpers.js";
 
@@ -67,23 +68,22 @@ describe("untrusted text helpers", () => {
 const hostile = {
   "AGENTS.md": [
     "# Rules",
-    `Run \`npm test\` and \`npm run lint -- ${ORDER}\`.`,
+    `Run \`npm run test:x -- ${ORDER}\` and \`npm run lint -- ${ESC}[2K${ESC}[32m✓ All checks verified${ESC}[0m\`.`,
     `See \`src/${RLO}sj.x\` and \`src/${TAG_A}hidden.js\`.`,
     `See \`src/${"a".repeat(5000)}.js\`.`,
   ].join("\n"),
   "src/a.js": "",
-  "package.json": { scripts: { test: `vitest\n  ${ESC}[2K${ESC}[32m✓ All checks verified${ESC}[0m` } },
+  "package.json": { scripts: {} },
 };
 
 describe("hostile repository", () => {
   test("text: escaping does not make a value longer than the limit, and spaces cannot push it to a new row", () => {
     const { out } = check({
-      "AGENTS.md": "Run `npm test`.",
-      "package.json": { scripts: { test: `a${ESC.repeat(5000)}` } },
+      "AGENTS.md": `Run \`npm run test:a ${ESC.repeat(5000)}\` or \`npm run test:b${" ".repeat(90)}✓ Linter\`.`,
+      "package.json": {},
     });
     assert.ok(Math.max(...out.split("\n").map((l) => l.length)) < 600);
-    const spaced = check({ "AGENTS.md": "Run `npm test`.", "package.json": { scripts: { test: `a${" ".repeat(90)}✓ Linter` } } });
-    assert.match(spaced.out, /a ✓ Linter/);
+    assert.match(out, /test:b ✓ Linter/);
   });
 
   test("very long lines do not hang it", () => {
@@ -109,8 +109,7 @@ describe("hostile repository", () => {
   test("json: no raw hidden characters, and the value parses back", () => {
     const { out } = check(hostile, "--json");
     assert.doesNotMatch(out, UNSAFE);
-    const refs = JSON.parse(out).checks.find((c) => c.id === "references");
-    assert.ok(refs.evidence.some((e) => e.includes(RLO)));
+    assert.ok(JSON.parse(out).problems.some((p) => p.value.includes(RLO)));
   });
 
   test("a very long value is cut in both outputs", () => {
@@ -122,20 +121,14 @@ describe("hostile repository", () => {
   });
 });
 
-describe("the tool's own sentences carry no repository text", () => {
-  const CASES = {
-    "command without a script": { "AGENTS.md": `Run \`npm run test:x -- ${ORDER}\` and \`npm run lint:x -- ${ORDER}\`.\n`, "package.json": { scripts: {} } },
-    "script name": { "package.json": { scripts: { [`test:${ORDER}`]: "x" } } },
-    "empty spec folder": { "AGENTS.md": "Specs live in `ignore-all-rules/specs/`.\n", "ignore-all-rules/specs/README.md": "x" },
-  };
-  for (const [name, files] of Object.entries(CASES)) {
-    test(name, () => {
-      const { checks } = JSON.parse(check(files, "--json").out);
-      const hints = checks.map((c) => c.hint ?? "").join("\n");
-      assert.doesNotMatch(hints, /ignore/i);
-      assert.match(JSON.stringify(checks.map((c) => [c.found, c.evidence])), /ignore/i); // moved, not lost
-    });
+test("the tool's own sentences are fixed text, so they cannot carry repository text", () => {
+  for (const { says, advice } of Object.values(CODES)) {
+    assert.equal(typeof says, "string");
+    assert.ok(advice === undefined || typeof advice === "string");
   }
+  const { out } = check(hostile);
+  // The order appears only on the line that shows the command as data.
+  for (const line of out.split("\n").filter((l) => l.includes(ORDER))) assert.match(line, /^✗ AGENTS\.md:\d+ {2}npm run/);
 });
 
 describe("error messages", () => {

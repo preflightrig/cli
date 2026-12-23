@@ -41,13 +41,13 @@ Build in this order. Each part is its own pull request, with failing tests first
 
 ### 2. Three kinds of answer
 
-- [ ] Every result is one of:
+- [x] Every result is one of (proof below):
   - **problem**: the instructions state something the files contradict;
   - **question**: there are signs of a problem and the files cannot settle it;
-  - **not checked**: the tool saw it and did not check it, with the reason.
-- [ ] Nothing is reported as verified on wording alone. "Verified" means a named thing was found where the instructions say it is.
-- [ ] Exit code `1` only when there is at least one problem. `--strict` also fails on questions. `2` and `3` keep their meaning.
-- [ ] There is no score. A repository without specs or a linter gets one line saying none is declared, and exits `0`.
+  - **not checked**: the tool saw it and did not check it, with the reason. Proof: `test/answers.test.js`
+- [x] Nothing is reported as verified on wording alone. "Verified" means a named thing was found where the instructions say it is. Proof: `test/answers.test.js`
+- [x] Exit code `1` only when there is at least one problem. `--strict` also fails on questions. `2` and `3` keep their meaning. Proof: `test/answers.test.js`
+- [x] There is no score. A repository without specs or a linter gets one line saying none is declared, and exits `0`. Proof: `test/answers.test.js`
 
 ### 3. Right about what it already checks
 
@@ -143,4 +143,7 @@ Proposed by the agent that drafted this spec, and approved with it on 2026-12-23
 - **The 0.2 JSON is replaced, not extended.** We know of no one reading it, and keeping both would make an agent pay twice for the same facts. Exit codes also change: a missing linter no longer fails.
 - **The list of changes comes from outside.** Reading `.git` directly would mean reimplementing git, and running it would break the promise of no subprocesses.
 - **Questions do not fail by default.** A doubtful failure teaches people and agents to ignore the tool.
+- **No instructions at all is a question.** Nothing is contradicted, so it is not a problem; `--strict` fails, so a CI step can require them. Proposed with part 2, for review in its pull request.
+- **A command that runs a tool directly (`pytest`) is not verified.** The files do not show whether it works, so it is listed as not checked. Proposed with part 2.
+- **The README describes the published version** until 0.3.0 is released. Proposed with part 2.
 - **1 in 20 as the limit for wrong problems.** A tool an agent has to double-check saves it nothing. The number is a starting point, not a measurement.

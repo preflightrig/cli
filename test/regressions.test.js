@@ -4,7 +4,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { checkAgentInstructions, checkLinter, checkSpecs, checkTests } from "../src/checks.js";
+import { inspect } from "../src/checks.js";
 import { run } from "../src/cli.js";
 import { fixtures, link, makeRepo, removeRepo, skipAsRoot } from "./helpers.js";
 
@@ -16,34 +16,36 @@ function withRepo(files, fn) {
     removeRepo(root);
   }
 }
+const SPECS = { "AGENTS.md": "Specs live in `specs/`.\n" };
+const has = (items, code) => items.some((i) => i.code === code);
 
 describe("F1: an unreadable folder inside specs/ does not crash", () => {
-  test("still passes on the readable Markdown file", { skip: skipAsRoot }, () =>
-    withRepo({ "specs/ok.md": "# A\n", "specs/locked/b.md": "# B\n" }, (root) => {
+  test("still finds the readable Markdown file", { skip: skipAsRoot }, () =>
+    withRepo({ ...SPECS, "specs/ok.md": "# A\n", "specs/locked/b.md": "# B\n" }, (root) => {
       fs.chmodSync(path.join(root, "specs/locked"), 0o000);
-      assert.equal(checkSpecs(root).ok, true);
+      assert.equal(inspect(root).verified.specs, 1);
     }));
 
-  test("fails without throwing when nothing readable is left", { skip: skipAsRoot }, () =>
-    withRepo({ "specs/locked/b.md": "# B\n" }, (root) => {
+  test("asks, without throwing, when nothing readable is left", { skip: skipAsRoot }, () =>
+    withRepo({ ...SPECS, "specs/locked/b.md": "# B\n" }, (root) => {
       fs.chmodSync(path.join(root, "specs/locked"), 0o000);
-      assert.equal(checkSpecs(root).ok, false);
+      assert.ok(has(inspect(root).questions, "empty-spec-folder"));
     }));
 });
 
 describe("F2: an unreadable instruction file does not crash", () => {
-  test("fails, and the evidence names the file", { skip: skipAsRoot }, () =>
+  test("it is named, and there is nothing else to go by", { skip: skipAsRoot }, () =>
     withRepo({ "AGENTS.md": "# Rules\n" }, (root) => {
       fs.chmodSync(path.join(root, "AGENTS.md"), 0o000);
-      const r = checkAgentInstructions(root);
-      assert.equal(r.ok, false);
-      assert.match(r.evidence[0], /AGENTS\.md cannot be read/);
+      const r = inspect(root);
+      assert.equal(r.notChecked.find((i) => i.code === "unreadable-file").file, "AGENTS.md");
+      assert.ok(has(r.questions, "no-instructions"));
     }));
 
-  test("still passes on another readable instruction file", { skip: skipAsRoot }, () =>
+  test("another readable instruction file is used", { skip: skipAsRoot }, () =>
     withRepo({ "AGENTS.md": "# Rules\n", "CLAUDE.md": "# Rules\n" }, (root) => {
       fs.chmodSync(path.join(root, "AGENTS.md"), 0o000);
-      assert.equal(checkAgentInstructions(root).found, "CLAUDE.md");
+      assert.ok(!has(inspect(root).questions, "no-instructions"));
     }));
 });
 
@@ -51,71 +53,71 @@ describe("F3: the specs walk stays inside the analysed folder", () => {
   test("does not follow a symlinked folder that points outside", () => {
     const outside = makeRepo({ "elsewhere.md": "# Not this repo\n" });
     try {
-      withRepo({ "specs/linked": link(outside) }, (root) => {
-        assert.equal(checkSpecs(root).ok, false);
-      });
+      withRepo({ ...SPECS, "specs/linked": link(outside) }, (root) => assert.equal(inspect(root).verified.specs, 0));
     } finally {
       removeRepo(outside);
     }
   });
 
   test("a symlink loop ends", () =>
-    withRepo({ "specs/up": link("..") }, (root) => {
-      assert.equal(checkSpecs(root).ok, false);
-    }));
+    withRepo({ ...SPECS, "specs/up": link("..") }, (root) => assert.equal(inspect(root).verified.specs, 0)));
 });
+
+const COMMANDS = { "AGENTS.md": "`npm test`\n" };
 
 describe("F4: a package.json that starts with a BOM is read", () => {
   test("as npm reads it", () =>
-    withRepo({ "package.json": Buffer.from('\uFEFF{"scripts":{"test":"node --test"},"eslintConfig":{"root":true}}') }, (root) => {
-      assert.equal(checkTests(root).ok, true);
-      assert.equal(checkLinter(root).ok, true);
-    }));
+    withRepo({ ...COMMANDS, "package.json": Buffer.from('\uFEFF{"scripts":{"test":"node --test"}}') }, (root) =>
+      assert.equal(inspect(root).verified.scripts, 1)));
 });
 
 describe("F5: an unreadable package.json is not called invalid JSON", () => {
-  test("the hint says it cannot be read", { skip: skipAsRoot }, () =>
-    withRepo({ "package.json": { scripts: { test: "node --test" } } }, (root) => {
+  test("it says it cannot be read, and blames no command", { skip: skipAsRoot }, () =>
+    withRepo({ ...COMMANDS, "package.json": { scripts: { test: "node --test" } } }, (root) => {
       fs.chmodSync(path.join(root, "package.json"), 0o000);
-      const r = checkTests(root);
-      assert.equal(r.ok, false);
-      assert.match(r.hint, /package\.json cannot be read/);
+      const r = inspect(root);
+      assert.equal(r.notChecked.find((i) => i.code === "unreadable-file").file, "package.json");
+      assert.ok(!has(r.notChecked, "invalid-json"));
+      assert.deepEqual([...r.problems, ...r.questions], []);
     }));
 });
 
-describe("F6: oxlint.config.ts counts as a linter config", () => {
-  test("as used by vitejs/vite", () =>
-    withRepo({ "oxlint.config.ts": "export default {};\n" }, (root) => {
-      assert.deepEqual(checkLinter(root).found, "oxlint.config.ts");
-    }));
+describe("F6: linter configs are found when nobody declares a linter", () => {
+  for (const file of ["oxlint.config.ts", "eslint.config.js", ".eslintrc", "biome.jsonc", ".golangci.yml", "ruff.toml", ".rubocop.yml", ".flake8"]) {
+    test(file, () =>
+      withRepo({ "AGENTS.md": "x\n", [file]: "x\n" }, (root) =>
+        assert.equal(inspect(root).notChecked.find((i) => i.code === "linter-not-declared").evidence[0].file, file)));
+  }
+
+  test("inside pyproject.toml and package.json", () => {
+    for (const files of [{ "pyproject.toml": "[tool.ruff]\nline-length = 100\n" }, { "package.json": { eslintConfig: { root: true } } }]) {
+      withRepo({ "AGENTS.md": "x\n", ...files }, (root) =>
+        assert.equal(inspect(root).notChecked.find((i) => i.code === "linter-not-declared").evidence[0].file, Object.keys(files)[0]));
+    }
+  });
 });
 
 describe("F7: the Markdown extension is matched in any case", () => {
   test("specs/LOGIN.MD counts", () =>
-    withRepo({ "specs/LOGIN.MD": "# Login\n" }, (root) => {
-      assert.equal(checkSpecs(root).ok, true);
-    }));
+    withRepo({ ...SPECS, "specs/LOGIN.MD": "# Login\n" }, (root) => assert.equal(inspect(root).verified.specs, 1)));
 
   test("specs/login.spec.ts still does not", () =>
-    withRepo({ "specs/login.spec.ts": "it()\n" }, (root) => {
-      assert.equal(checkSpecs(root).ok, false);
-    }));
+    withRepo({ ...SPECS, "specs/login.spec.ts": "it()\n" }, (root) => assert.equal(inspect(root).verified.specs, 0)));
 });
 
 describe("F8: only npm's placeholder counts as a placeholder", () => {
-  test("a real runner whose comment mentions the phrase passes", () =>
-    withRepo({ "package.json": { scripts: { test: "vitest # no test specified yet for e2e" } } }, (root) => {
-      assert.equal(checkTests(root).ok, true);
-    }));
-
-  test("the placeholder with single quotes still fails", () =>
-    withRepo({ "package.json": { scripts: { test: "echo 'Error: no test specified' && exit 1" } } }, (root) => {
-      assert.equal(checkTests(root).ok, false);
-    }));
+  for (const [script, expected] of [
+    ["vitest # no test specified yet for e2e", false],
+    ["echo 'Error: no test specified' && exit 1", true],
+  ]) {
+    test(script, () =>
+      withRepo({ ...COMMANDS, "package.json": { scripts: { test: script } } }, (root) =>
+        assert.equal(has(inspect(root).problems, "placeholder-script"), expected)));
+  }
 });
 
 describe("F9: a target folder that cannot be read is a usage error", () => {
-  test("exit 2 with a message on stderr, not a silent 0/4", { skip: skipAsRoot }, () =>
+  test("exit 2 with a message on stderr, not a silent result", { skip: skipAsRoot }, () =>
     withRepo(fixtures.complete, (root) => {
       fs.chmodSync(root, 0o000);
       let out = "";
@@ -133,36 +135,20 @@ describe("F9: a target folder that cannot be read is a usage error", () => {
     }));
 });
 
-describe("F10: without package.json the tests hint is not JavaScript-only", () => {
-  test("it does not tell a Python or Go repo to add package.json", () =>
-    withRepo({ "pyproject.toml": "[project]\n" }, (root) => {
-      const r = checkTests(root);
-      assert.equal(r.ok, false);
-      assert.match(r.hint, /pytest/);
-      assert.doesNotMatch(r.hint, /package\.json/);
-    }));
-});
+describe("F10, F11: tests nobody declares are described by what was found", () => {
+  const found = (files) =>
+    withRepo({ "AGENTS.md": "x\n", ...files }, (root) =>
+      inspect(root).notChecked.find((i) => i.code === "tests-not-declared").evidence.map((e) => `${e.file} ${e.value ?? ""}`.trim()));
 
-describe("F11: test:* scripts without a test script are detected and named", () => {
-  test("as in TheFittClub: test:unit, test:e2e and no test", () =>
-    withRepo(
-      { "package.json": { scripts: { "test:unit": "vitest", "test:e2e": "playwright test", lint: "eslint ." } } },
-      (root) => {
-        const r = checkTests(root);
-        assert.equal(r.status, "detected");
-        assert.match(r.found, /test:unit, test:e2e/);
-        assert.match(r.hint, /"test" script that runs them/);
-        assert.doesNotMatch(r.found, /lint/);
-      },
-    ));
-
-  test("a long list is shortened", () =>
-    withRepo(
-      { "package.json": { scripts: Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`test:p${n}`, "x"])) } },
-      (root) => {
-        assert.match(checkTests(root).found, /test:p1, test:p2, test:p3 and 3 more/);
-      },
-    ));
+  test("scripts, manifests and test files", () => {
+    assert.deepEqual(found({ "package.json": { scripts: { "test:unit": "vitest", "test:e2e": "x", lint: "x" } } }), [
+      "package.json test:unit",
+      "package.json test:e2e",
+    ]);
+    assert.deepEqual(found({ Makefile: "test:\n\tpytest\n" }), ["Makefile test"]);
+    assert.deepEqual(found({ "tests/test_api.py": "" }), ["tests/test_api.py"]);
+    assert.deepEqual(found({}), []);
+  });
 });
 
 describe("F12: an internal error exits 3, not 1", () => {
