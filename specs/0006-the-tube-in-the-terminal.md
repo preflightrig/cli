@@ -2,7 +2,7 @@
 status: active
 owner: "@gala1234"
 date: 2026-12-23
-version: 0.3.1
+version: 0.3.2
 approved: "@gala1234 2026-12-23"
 ---
 
@@ -18,7 +18,8 @@ Two facts limit it. The tool is fast: 0.21 seconds at most on the 30 pilot repos
 
 ## Success criteria
 
-- [x] When a person runs `check` in a terminal, they see two columns: a slender test tube on the left, and on the right the three groups it checks (paths, scripts, specs), marked one by one. It takes 12 lines. Proof: `test/tube.test.js`
+- [x] When a person runs `check` in a terminal, they see two columns: a slender test tube on the left, and on the right the three groups it checks (paths, scripts, specs), marked one by one. It takes 9 lines. Proof: `test/tube.test.js`
+- [x] The tube has the proportions of the mark, and the brackets and the text are centred on it. Proof: `test/tube.test.js`
 - [x] Purple liquid fills the tube and bubbles all the time. Purple means: not known yet. A bubble is always a tint of the liquid around it. Proof: `test/tube.test.js`
 - [x] The three groups go one after another in the same tube, without a cut. Each one that passes turns its share of the liquid green. Proof: `test/tube.test.js`
 - [x] In the terminal the sign and its colour are only in the text beside the tube: `✓` green, `✗` red, `?` amber. The tube has no sign of its own. On the web and in video, where there is no text beside it, the sign is outside the tube, always in the same place. Proof: `docs/brand/tube/logo.js`, `test/tube.test.js`
@@ -53,8 +54,10 @@ Two facts limit it. The tool is fast: 0.21 seconds at most on the 30 pilot repos
 
 - **The design is approved, once a bubble has the colour of the liquid around it** — @gala1234, 2026-12-23.
 
+- **A smaller, more slender tube with the brackets centred on it; the colours stay, and no blue tile behind it, because it looks overloaded** — @gala1234, 2026-12-23, after using 0.3.1. For 0.3.2.
+
 Proposed by the agent that drafted this spec, and shown to the owner before the approval:
 
 - **It delays a person by up to 1.6 seconds.** The check itself takes about 0.1; the animation tells its result step by step. That is the price of seeing it.
 - **It goes to standard error**, so that a person who saves the output to a file gets clean text.
-- **It ships in 0.3.1**, with the new videos and GIF in the README.
+- **It ships in 0.3.1**, with the new videos and GIF in the README. The proportions change in 0.3.2.

@@ -42,7 +42,7 @@ const view = (...list) => ({
   groups: ["paths", "scripts", "specs"].map((name, i) => ({ name, sign: list[i] ?? null })),
   verdict: { sign: "pass", text: "No problems or questions" },
 });
-const liquid = (v, t) => new Set(picture(v, t).slice(8, 11).flatMap((row) => row.slice(8, 12)).map(([, , back]) => back));
+const liquid = (v, t) => new Set(picture(v, t).slice(6, 8).flatMap((row) => row.slice(7, 11)).map(([, , back]) => back));
 // eslint-disable-next-line no-control-regex
 const plain = (s) => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
 const text = (v, t = stillAt(v)) => plain(frame(v, t, 24));
@@ -183,7 +183,7 @@ describe("what the tube shows", () => {
   test("between two groups the liquid has no half-mixed row", () => {
     for (const v of [view("pass", "pass", "pass"), view("pass", null, "pass")]) {
       const at = 595; // the first group is done, the second has not begun
-      const backs = new Set(picture(v, at).slice(2, 11).flatMap((row) => row.slice(8, 12)).map((c) => c[2]));
+      const backs = new Set(picture(v, at).slice(2, 8).flatMap((row) => row.slice(7, 11)).map((c) => c[2]));
       assert.deepEqual(backs, new Set([PURPLE, GREEN]));
     }
   });
@@ -255,6 +255,20 @@ describe("what the tube shows", () => {
     assert.ok(seen > 1000);
   });
 
+  test("the brackets are centred on the tube, and the text on both", () => {
+    const v = view("pass", "pass", "pass");
+    const grid = picture(v, stillAt(v));
+    const centre = (colour) => {
+      const cells = grid.flatMap((row, y) => row.flatMap((c, x) => (c[2] === colour ? [[x, y]] : [])));
+      return [0, 1].map((i) => (Math.min(...cells.map((c) => c[i])) + Math.max(...cells.map((c) => c[i]))) / 2);
+    };
+    const middle = [(grid[0].length - 1) / 2, (ROWS - 1) / 2];
+    assert.deepEqual(centre("#8b9bb4"), middle);
+    assert.deepEqual(centre("#3b82f6"), middle);
+    const lines = text(v).split("\n").flatMap((line, y) => (/[a-z]/i.test(line) ? [y] : []));
+    assert.equal((lines[0] + lines.at(-1)) / 2, middle[1]);
+  });
+
   test("solid shapes are whole cells: no block characters", () => {
     for (const [, , v] of cases) for (let t = 0; t <= 1700; t += 20) assert.doesNotMatch(text(v, t), /[\u2580-\u259f]/);
   });
@@ -289,8 +303,8 @@ describe("when it plays", () => {
     assert.deepEqual(NOBODY_WATCHING, ["CI", "CLAUDECODE", "CURSOR_AGENT", "GEMINI_CLI", "CODEX_SANDBOX", "AI_AGENT"]);
     for (const name of NOBODY_WATCHING) assert.equal(watched({ [name]: "1" }, tty(), tty()), false, name);
     assert.equal(fits(v, tty()), true);
-    assert.equal(fits(v, tty({ columns: 50 })), false);
-    assert.equal(fits(v, tty({ rows: 13 })), false);
+    assert.equal(fits(v, tty({ columns: 48 })), false);
+    assert.equal(fits(v, tty({ rows: 10 })), false);
   });
 
   /** The command with two pretend terminals: what each one got, in order. */

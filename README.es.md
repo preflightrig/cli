@@ -59,9 +59,11 @@ Lee `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.
 
 ## Hasta dónde fiarse
 
-Lo probamos con 40 repositorios públicos que no había visto nunca, con dos modelos de IA de empresas distintas como jueces. Hizo 16 preguntas; un juez encontró en ellas 9 errores reales y el otro, 8. Una versión anterior suspendió la misma prueba.
+**Comprueba lo que tus archivos pueden demostrar:** enlaces, rutas y los scripts de `package.json` que lanzan los tests y el linter. Los mismos archivos dan siempre la misma respuesta, con el archivo y la línea, así que puedes ver por ti si tiene razón.
 
-**Un resultado limpio no significa que tus instrucciones estén bien.** Se le escapa más de lo que encuentra: de 65 líneas falsas que los dos jueces daban por seguras, señaló 12. Comprueba lo que se puede decidir mirando los archivos, y una frase como «la lógica de negocio vive en el núcleo» necesita a alguien que la lea. El método, los totales y los límites están en [`docs/exam.md`](https://github.com/preflightrig/cli/blob/main/docs/exam.md), en inglés.
+**No juzga lo que significa una frase.** «La lógica de negocio vive en el núcleo» necesita a alguien que la lea. Por eso, un resultado limpio significa que no ha encontrado nada mal en lo que puede comprobar, no que todas las líneas estén bien.
+
+Lo probamos con 40 repositorios públicos que no había visto nunca, con dos modelos de IA de empresas distintas como jueces. Más o menos la mitad de sus preguntas señalaban un error real, y se le escapó la mayoría de las líneas falsas. Las cifras, lo que se le escapa y el método están en [`docs/exam.md`](https://github.com/preflightrig/cli/blob/main/docs/exam.md), en inglés.
 
 ## Qué no hace
 
@@ -133,7 +135,7 @@ npm audit signatures
 **`npx preflightrig` descarga del registro público en cada uso.** Donde eso esté bloqueado, replica el paquete en tu registro interno (Artifactory, Nexus, Verdaccio…) e instala una versión exacta como dependencia de desarrollo, para que tu lockfile fije su hash de integridad:
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts preflightrig@0.3.1
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.3.2
 npx --no-install preflightrig check   # nunca sale a la red
 ```
 
