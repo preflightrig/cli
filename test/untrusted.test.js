@@ -125,6 +125,9 @@ describe("hostile diff", () => {
         "diff --git a/x b/x\n".repeat(50_000),
         `diff --git ${"a ".repeat(200_000)}\n`,
         `diff --git a/x b/x\n@@ -1,1 +1,${"9".repeat(400)} @@\n+x\n`,
+        "diff --git a//x b//x\ndeleted file mode 100644\n",
+        `diff --git a/${"d/".repeat(2000)}x b/${"d/".repeat(2000)}x\ndeleted file mode 100644\n`,
+        `diff --git a/${"d/".repeat(6000)}x b/${"d/".repeat(6000)}x\ndeleted file mode 100644\n`,
       ]) run(["check", root, "--changed", "-"], io(text));
       assert.ok(performance.now() - start < 5000);
     } finally {

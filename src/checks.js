@@ -571,7 +571,9 @@ function concerns(ctx, i) {
   if (!i.file) return false;
   if (FROM_PACKAGE.has(i.code)) return foldersOf(ctx, i.file).some((folder) => files.has(packageIn(folder)));
   if (!i.value) return false;
-  return placesFor(ctx, { ref: i.value, file: i.file }).some((ref) => files.has(ref) || folders.has(ref)) || endings.has(i.value);
+  // A changed path with something below is a link or a submodule.
+  const isBelow = (ref) => ref.split("/").some((_, at, parts) => at > 0 && files.has(parts.slice(0, at).join("/")));
+  return placesFor(ctx, { ref: i.value, file: i.file }).some((ref) => files.has(ref) || folders.has(ref) || isBelow(ref)) || endings.has(i.value);
 }
 
 /** True when the change made this script what it is, or removed it; also when the diff does not let us know. */
@@ -605,7 +607,7 @@ function beforeThe(changed, root) {
   }
   startReading();
   // What is on disk is not what the diff left.
-  const isOther = [...diff.files].some(([rel, { isGone, isFolder }]) => !isFolder && changed.files.has(rel) && isGone === exists(root, rel));
+  const isOther = [...diff.files].some(([rel, { isGone, isFolder, isLink }]) => !isFolder && !isLink && changed.files.has(rel) && isGone === exists(root, rel));
   if (past.isDoubtful || isOther) return null;
   return (i) => {
     // A link changes when the file that it leads to does.

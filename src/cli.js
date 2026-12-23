@@ -24,10 +24,11 @@ judge what only a reader can ("business rules live in the core").
 
 Usage:
   npx preflightrig check [dir]      Check dir (default: current directory)
-  git diff --no-ext-diff --no-renames --relative HEAD | npx preflightrig check --changed -
-                                    Only what that change may have made false.
-                                    With --name-only it cannot tell old mistakes
-                                    from new ones
+  { git ls-files -ot --exclude-standard; git diff --no-ext-diff --no-renames --relative HEAD; } |
+    npx preflightrig check --changed -
+                                    Only what your change may have made false.
+                                    From a list of paths (--name-only) it cannot
+                                    tell old mistakes from new ones
 Options:
   --json      Print the result as JSON
   --strict    Fail on questions too

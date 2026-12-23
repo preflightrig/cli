@@ -58,7 +58,8 @@ function entriesOf(root, rel) {
   if (past) {
     const removed = past.removedFrom(rel);
     entries = entries.filter(({ name }) => !removed.has(name) && !isNew(root, path.posix.join(rel, name)));
-    for (const [name, isFolder] of removed) entries.push({ name, isFolder, isFile: !isFolder });
+    // Not said to be a file: it may be a link, and `stat` follows it.
+    for (const [name, isFolder] of removed) entries.push({ name, isFolder, isFile: false });
   }
   return entries.sort((a, b) => (a.name < b.name ? -1 : 1));
 }
@@ -94,7 +95,10 @@ export function realPlace(root, rel) {
 /** The real path of root/rel if it exists and stays inside the repo, else null. */
 function realInside(root, rel) {
   const key = `${root}\0${rel}`;
-  if (!reals.has(key)) reals.set(key, resolveInside(root, rel));
+  if (!reals.has(key)) {
+    reals.set(key, null); // a link that comes back here leads nowhere
+    reals.set(key, resolveInside(root, rel));
+  }
   return reals.get(key);
 }
 
@@ -120,6 +124,22 @@ function isUnlisted(root, rel) {
 
 const plainName = (name) => name.normalize("NFC").toLowerCase();
 
+/** Where a link of the repo leads now, or null when it is not one. */
+function linkNow(root, rel) {
+  try {
+    return past.isLinkNew(rel) ? null : fs.readlinkSync(path.join(realRoot(root), rel));
+  } catch {
+    return null;
+  }
+}
+
+/** The real path at the end of a link, as it was before the change; null when it leaves the repo, leads nowhere or goes round. */
+function followed(root, rel, target) {
+  if (path.isAbsolute(target)) return null;
+  const to = path.posix.join(path.posix.dirname(rel), target.split(path.sep).join("/")).replace(/\/$/, "");
+  return insideRepo(to) ? realInside(root, to) : null;
+}
+
 function resolveInside(root, rel) {
   // Nothing is in a folder that is not there, or that is outside.
   if (isPlain(rel) && rel.includes("/") && !realInside(root, path.posix.dirname(rel))) return null;
@@ -131,6 +151,8 @@ function resolveInside(root, rel) {
   try {
     if (past && rel !== ".") {
       const place = path.posix.join(relOf(root, realInside(root, path.posix.dirname(rel))), path.posix.basename(rel));
+      const target = past.linkTo(place) ?? linkNow(root, place);
+      if (target !== null) return followed(root, place, target);
       if (past.removed(place)) return path.join(realRoot(root), place);
     }
     const real = fs.realpathSync(path.join(root, rel));
@@ -164,12 +186,19 @@ export function whyMissing(root, rel) {
   return "absent";
 }
 
+/** A text that is not on disk, cut as if it were. */
+function cutText(text) {
+  const bytes = Buffer.from(text);
+  const isCut = bytes.length > MAX_FILE_BYTES;
+  return { text: isCut ? bytes.subarray(0, MAX_FILE_BYTES).toString("utf8") : text, error: null, isCut };
+}
+
 /** { text } of a file, isCut when it is over the limit, { text: null } if absent, or { error } with the reason if it cannot be read. */
 export function readText(root, rel) {
   const real = realInside(root, rel);
   const st = real && stat(root, rel);
   if (!st?.isFile()) return { text: null, error: null };
-  if (past?.removed(relOf(root, real))) return { text: past.text(relOf(root, real), null, ""), error: null, isCut: false };
+  if (past?.removed(relOf(root, real))) return cutText(past.text(relOf(root, real), null, ""));
   try {
     // Open the vetted real path, not the link the repo names.
     const fd = fs.openSync(real, "r");
@@ -177,7 +206,9 @@ export function readText(root, rel) {
       const buf = Buffer.alloc(Math.min(st.size, MAX_FILE_BYTES));
       const n = fs.readSync(fd, buf, 0, buf.length, 0);
       const text = buf.subarray(0, n).toString("utf8").replace(/^\uFEFF/, "");
-      return { text: past ? past.text(relOf(root, real), buf.subarray(0, n), text) : text, error: null, isCut: st.size > MAX_FILE_BYTES };
+      const isCut = st.size > MAX_FILE_BYTES;
+      if (past?.isChanged(relOf(root, real))) return cutText(past.text(relOf(root, real), buf.subarray(0, n), text));
+      return { text, error: null, isCut };
     } finally {
       fs.closeSync(fd);
     }
@@ -185,6 +216,9 @@ export function readText(root, rel) {
     return { text: null, error: err.code ?? err.message };
   }
 }
+
+/** The longest path that a system takes. */
+export const MAX_PATH = 4096;
 
 /** True when `rel` stays inside the repo once resolved. */
 export function insideRepo(rel) {

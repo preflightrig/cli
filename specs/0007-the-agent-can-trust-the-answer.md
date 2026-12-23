@@ -32,12 +32,16 @@ Five agents answered the same questions about a first draft, separately (a codin
 
 ### 2. `--changed` separates what you broke
 
-- [ ] `check --changed -` also accepts the output of `git diff --no-renames --relative HEAD`. It knows the difference without an option. A list of names keeps working as today.
-- [ ] With a diff, a missing script or target that the diff did not remove, on an instruction line that it did not touch, is listed as "already there" and does not fail the command.
-- [ ] With a diff, only the commands whose script changed are to be read again, not every command because `package.json` changed.
-- [ ] A missing script comes with the closest names that exist, as evidence.
-- [ ] The hook in `docs/agents.md` uses the diff, and its test covers an old mistake: the agent is not stopped.
-- [ ] The diff is text from the repository: `test/untrusted.test.js` covers it, and its contents are never printed.
+- [x] `check --changed -` also accepts the output of `git diff --no-ext-diff --no-renames --relative HEAD`, after that of `git ls-files -ot --exclude-standard` if there are new files. It knows the difference without an option. A list of names keeps working as today. Proof: `test/diff.test.js`
+- [x] With a diff, a missing script or target that the diff did not remove, on an instruction line that it did not touch, is listed as "already there" and does not fail the command. Proof: `test/diff.test.js`
+- [x] With a diff, only the commands whose script changed are to be read again, not every command because `package.json` changed. Proof: `test/diff.test.js`
+- [x] A missing script comes with the closest names that exist, as evidence. Proof: `test/diff.test.js`
+- [x] The hook in `docs/agents.md` uses the diff, and its test covers an old mistake: the agent is not stopped. Proof: `test/format.test.js`
+- [x] The diff is text from the repository: `test/untrusted.test.js` covers it, and its contents are never printed. Proof: `test/untrusted.test.js`
+
+Two independent reviews changed how this is done. Looking only at whether the line changed called "already there" what the change had caused around it: a sentence above that no longer says "never run", a script that was in another package. So the diff gives the repository as it was, and the same checks run on both. When the diff is not enough to know, nothing is called old. The command names new files because git leaves them out of the diff, and an agent creates them all the time.
+
+Known limits, all on the side of stopping the agent: a wrong line that the change moved or rewrote, a file whose line endings all changed, and files over 512 KB count as new.
 
 ### 3. Commands it can settle
 

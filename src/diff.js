@@ -4,10 +4,11 @@ import { unquote } from "./quotes.js";
 
 const COLORS = /\x1b\[[0-9;]*[mK]/g; // eslint-disable-line no-control-regex
 const SUBMODULE = /^Submodule (.+?) (?:[0-9a-f]{7,}\.{2,3}[0-9a-f]{7,}|contains \w+ content)/;
+const UNTRACKED = /^\? (.+)$/; // as `git ls-files -ot` says it
 const START = /^(?:\x1b\[[0-9;]*m)*(?:diff --(?:git|cc|combined) |Submodule .{1,1000} (?:[0-9a-f]{7,}\.{2,3}[0-9a-f]{7,}|contains ))/m; // eslint-disable-line no-control-regex
 const HUNK = /^@@ -\d{1,9}(?:,(\d{1,9}))? \+(\d{1,9})(?:,(\d{1,9}))? @@/;
 
-export const isDiff = (text) => START.test(text);
+export const isDiff = (text) => text.startsWith("? ") || START.test(text);
 
 /** Lines without the carriage return of Windows: a pipe may add or drop it. */
 const linesOf = (text) => text.split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
@@ -33,8 +34,9 @@ function pathOf(header) {
 
 /**
  * @returns {{files: Map<string, File>, isDoubtful: boolean, isUnreadable: boolean}} files by path:
- *   { isNew, isGone, isFolder, isUnknown, id, hunks: {at, lines}[] }. `isUnknown` when the diff does not
- *   say line by line what changed; `id` is what git calls the contents after the change
+ *   { isNew, isGone, isFolder, isLink, isUnknown, idBefore, id, hunks: {at, lines}[] }. `isUnknown` when the
+ *   diff does not say line by line what changed; `isLink` when it was one; the ids are what git calls the
+ *   contents before and after the change. New files that git does not follow can come first, as "? path"
  */
 export function readDiff(text) {
   const files = new Map();
@@ -48,7 +50,7 @@ export function readDiff(text) {
   const open = (rel, more = {}) => {
     // Twice, as in the log of several commits: nobody knows what was there before both.
     if (files.has(rel)) isDoubtful = true;
-    file = { isNew: false, isGone: false, isFolder: false, isUnknown: false, id: null, hunks: [], ...more };
+    file = { isNew: false, isGone: false, isFolder: false, isLink: false, isUnknown: false, idBefore: null, id: null, hunks: [], ...more };
     files.set(rel, file);
   };
   const isCut = () => left.old > 0 || left.new > 0;
@@ -77,7 +79,11 @@ export function readDiff(text) {
       giveUp();
     }
     const submodule = l.match(SUBMODULE);
-    if (l.startsWith("diff --git ")) {
+    const untracked = file || isNameless ? null : l.match(UNTRACKED);
+    if (untracked) {
+      open(unquote(untracked[1]).replace(/\/$/, ""), { isNew: true, isUnknown: true });
+      file = null;
+    } else if (l.startsWith("diff --git ")) {
       endHeader();
       const rel = pathOf(l.slice(11));
       if (rel === null) {
@@ -99,8 +105,11 @@ export function readDiff(text) {
       else if (what === "rename") open(rel, { isGone: true, isUnknown: true });
     } else if (!file) continue;
     else if (l.startsWith("new file mode ")) Object.assign(file, { isNew: true, isFolder: l.endsWith(" 160000") });
-    else if (l.startsWith("deleted file mode ")) Object.assign(file, { isGone: true, isFolder: l.endsWith(" 160000") });
-    else if (l.startsWith("index ")) file.id = l.match(/\.\.([0-9a-f]{4,64})\b/)?.[1] ?? null;
+    else if (l.startsWith("deleted file mode ")) Object.assign(file, { isGone: true, isFolder: l.endsWith(" 160000"), isLink: l.endsWith(" 120000") });
+    else if (l.startsWith("index ")) {
+      const [, idBefore = null, id = null, mode] = l.match(/^index ([0-9a-f]{4,64})\.\.([0-9a-f]{4,64})(?: (\d+))?$/) ?? [];
+      Object.assign(file, { idBefore, id, isLink: file.isLink || mode === "120000" });
+    }
     else if (l.startsWith("Binary files ") || l === "GIT binary patch") file.isUnknown = true;
     else {
       const [, old = "1", at, now = "1"] = l.match(HUNK) ?? [];

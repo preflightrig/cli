@@ -1,6 +1,6 @@
 // What changed, from a list of paths such as `git diff --name-only` prints, or
 // from the whole diff, which also says what was there before.
-import { insideRepo } from "./files.js";
+import { insideRepo, MAX_PATH } from "./files.js";
 import { isDiff, readDiff } from "./diff.js";
 import { unquote } from "./quotes.js";
 
@@ -15,7 +15,7 @@ export function readChanged(text) {
   const diff = isDiff(text) ? readDiff(text) : null;
   const names = diff ? [...diff.files.keys()] : text.includes("\0") ? text.split("\0") : text.split(/\r?\n/).map(unquote);
   const paths = names.map((name) => name.replace(/^\.\//, "")).filter(Boolean);
-  const inside = paths.filter(insideRepo);
+  const inside = paths.filter((rel) => rel.length <= MAX_PATH && insideRepo(rel));
   const files = new Set(inside);
   const folders = new Set();
   const endings = new Map();

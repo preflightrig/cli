@@ -14,7 +14,7 @@ const pkg = (scripts) => `${JSON.stringify({ name: "x", scripts, dependencies: {
 const NORMAL = ["diff", "--no-renames", "--relative", "HEAD"];
 
 /** Commits `files`, writes `edits` (null deletes), and checks what git says. */
-function after(files, edits, { git: ask = NORMAL, options = [], config = [] } = {}) {
+function after(files, edits, { git: ask = NORMAL, options = [], config = [], add = true } = {}) {
   const root = makeRepo(files);
   try {
     const git = (...args) =>
@@ -24,7 +24,10 @@ function after(files, edits, { git: ask = NORMAL, options = [], config = [] } = 
     git("commit", "-qm", "x");
     for (const [rel, text] of Object.entries(edits)) {
       const full = path.join(root, rel);
-      if (text === null) {
+      if (typeof text === "object" && text && !Buffer.isBuffer(text)) {
+        fs.rmSync(full, { recursive: true, force: true });
+        fs.symlinkSync(text.to, full);
+      } else if (text === null) {
         fs.rmSync(full);
         // As git does: a folder with nothing left goes too.
         for (let dir = path.dirname(full); dir !== root && fs.readdirSync(dir).length === 0; dir = path.dirname(dir)) fs.rmdirSync(dir);
@@ -34,7 +37,7 @@ function after(files, edits, { git: ask = NORMAL, options = [], config = [] } = 
         fs.writeFileSync(full, text);
       }
     }
-    git("add", "-A", "-N");
+    if (add) git("add", "-A", "-N");
     const diff = typeof ask === "function" ? ask(git) : git(...ask);
     const check = (...more) => {
       let out = "";
@@ -184,6 +187,53 @@ describe("the line did not change, and what makes it wrong did", () => {
     const files = { ...base, "web/AGENTS.md": "`npm run nope`\n" };
     const r = after(files, { "src/a.js": "changed\n" });
     assert.deepEqual([r.problems, r.questions, r.alreadyThere], [[], [], []]);
+  });
+});
+
+describe("links", { skip: process.platform === "win32" }, () => {
+  const lint = { "docs/a.md": "x\n", "docs/b.md": "`npm run lint`\n", "package.json": pkg({ test: "x" }) };
+  const cur = { "AGENTS.md": "[c](cur/a.js)\n", "v1/a.js": "1\n", "v2/b.js": "2\n", cur: link("v1") };
+  const cases = {
+    "the instructions lead to another file": [{ ...lint, "AGENTS.md": link("docs/a.md") }, { "AGENTS.md": { to: "docs/b.md" } }, "missing-script AGENTS.md:1 npm run lint"],
+    "the file at the end of a link is gone": [{ "AGENTS.md": "[c](docs/s.md)\n", "docs/s.md": link("../real.md"), "real.md": "x\n" }, { "real.md": null }, "broken-link AGENTS.md:1 docs/s.md"],
+    "a link to a folder is gone": [cur, { cur: null }, "broken-link AGENTS.md:1 cur/a.js"],
+    "the folder at the end of a link is gone": [cur, { "v1/a.js": null }, "broken-link AGENTS.md:1 cur/a.js"],
+    "a link leads to another folder": [cur, { cur: { to: "v2" } }, "broken-link AGENTS.md:1 cur/a.js"],
+  };
+  for (const [name, [files, edits, problem]] of Object.entries(cases)) {
+    test(name, () => {
+      const r = after(files, edits);
+      assert.deepEqual([r.code, brief(r.problems).map((l) => l.replace("removed-path", "broken-link")), r.alreadyThere], [1, [problem], []]);
+    });
+  }
+
+  test("a link is a folder now", () => {
+    const diff = (git) => git(...NORMAL);
+    const r = after(cur, { cur: null, "cur/b.js": "3\n" }, { git: diff });
+    assert.deepEqual([r.code, r.problems.length], [1, 1]);
+  });
+
+  test("links that go round in circles, or were broken before", () => {
+    const files = { "AGENTS.md": "# A\n[c](one/x.md) [d](lost/x.md)\n", one: link("two"), two: link("one"), lost: link("nowhere"), "a.md": "x\n" };
+    const r = after(files, { "AGENTS.md": "# B\n[c](one/x.md) [d](lost/x.md)\n" });
+    assert.deepEqual([r.code, r.problems], [0, []]);
+  });
+});
+
+describe("files that git does not follow yet", () => {
+  const both = (git) => git("ls-files", "-ot", "--exclude-standard") + git("diff", "--no-ext-diff", "--no-renames", "--relative", "HEAD");
+  const files = { "package.json": pkg({ test: "x" }), "AGENTS.md": "# A\n", "src/a.js": "a\n" };
+
+  test("new instructions with a mistake", () => {
+    const edits = { "package.json": pkg({ test: "x", more: "y" }), "CLAUDE.md": "`npm run lint`\n", "web/añadido nuevo/AGENTS.md": "`npm run test:no`\n" };
+    const r = after(files, edits, { git: both, add: false });
+    assert.match(r.diff, /^\? CLAUDE\.md$/m);
+    assert.deepEqual([r.code, brief(r.problems).length, r.alreadyThere, r.changed.paths], [1, 2, [], 3]);
+  });
+
+  test("only new files", () => {
+    const r = after(files, { "CLAUDE.md": "`npm run lint`\n" }, { git: both, add: false });
+    assert.deepEqual([r.changed.paths, brief(r.problems)], [1, ["missing-script CLAUDE.md:1 npm run lint"]]);
   });
 });
 
@@ -388,6 +438,18 @@ describe("less usual changes", () => {
   test("instructions that git sees as moved", () => {
     const r = after({ ...noLint, "a/AGENTS.md": old }, { "a/AGENTS.md": null, "b/AGENTS.md": old }, { git: ["diff", "-M", "HEAD"] });
     assert.match(r.diff, /rename to b/);
+    assert.deepEqual(answer(r), isNew);
+  });
+
+  test("text that did not fit in what is read", () => {
+    const big = JSON.stringify({ scripts: { test: "x" }, long: "x".repeat(600 * 1024) });
+    assert.deepEqual(answer(after({ "AGENTS.md": old, "package.json": big, "src/a.js": "" }, { "package.json": pkg({ test: "x" }) })), isNew);
+    const far = `${"word word\n".repeat(60_000)}Run \`npm run lint\`.\n`;
+    assert.deepEqual(answer(after({ ...noLint, "AGENTS.md": far }, { "AGENTS.md": "# A\nRun `npm run lint`.\n" })), isNew);
+  });
+
+  test("a diff that leaves out the changes in spaces", () => {
+    const r = after({ ...noLint, "AGENTS.md": "Text.\n\n    `npm run lint`\n\nEnd.\n" }, { "AGENTS.md": "Text.\n\n`npm run lint`\n\nThe end.\n" }, { git: ["diff", "-w", "HEAD"] });
     assert.deepEqual(answer(r), isNew);
   });
 

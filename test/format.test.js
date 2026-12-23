@@ -114,6 +114,7 @@ describe("the three uses in the guide work as written", { skip: process.platform
       git("add", "-A");
       git("commit", "-qm", "x");
       if (removed === "package.json") fs.writeFileSync(`${root}/package.json`, '{ "version": "2.0.0" }\n');
+      else if (removed === "new CLAUDE.md") fs.writeFileSync(`${root}/CLAUDE.md`, "`npm run lint`\n");
       else if (removed) fs.rmSync(`${root}/${removed}`);
       return spawnSync("sh", ["-c", example(name).replaceAll("npx preflightrig", `"${process.execPath}" "${BIN}"`)], { cwd: root, encoding: "utf8" });
     } finally {
@@ -128,6 +129,10 @@ describe("the three uses in the guide work as written", { skip: process.platform
     // A mistake from before does not stop the agent.
     const before = sh("hook", "package.json", "Run `npm run lint`.\n");
     assert.deepEqual([before.status, before.stderr], [0, ""]);
+    // One in a file that was just created does.
+    const fresh = sh("hook", "new CLAUDE.md");
+    assert.equal(fresh.status, 2);
+    assert.match(fresh.stderr, /CLAUDE\.md:1 {2}npm run lint/);
   });
   test("ci", () => assert.deepEqual([sh("ci").status, sh("ci", "docs/a.md").status], [0, 1]));
   test("tool", () => assert.equal(sh("tool", "docs/a.md").stdout, 'AGENTS.md:1 broken-link "docs/a.md"\n'));
