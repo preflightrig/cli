@@ -8,7 +8,7 @@
 
 > **Language:** English | [Español](https://github.com/preflightrig/cli/blob/main/README.es.md)
 
-Claude Code, Cursor, Copilot and other coding agents rely on your `AGENTS.md`, `CLAUDE.md` or rules files. When those name a file that was moved or a test script that no longer exists, the agent works from wrong information. It happens a lot: in the `AGENTS.md` files of 70 popular repositories, 253 of the 926 paths cited (27%) [did not exist](https://github.com/preflightrig/cli/blob/main/decisions/0002-declare-then-verify.md).
+Claude Code, Cursor, Copilot and other coding agents rely on your `AGENTS.md`, `CLAUDE.md` or rules files. When those name a file that was moved or a test script that no longer exists, the agent works from wrong information. In the `AGENTS.md` files of 70 popular repositories, 253 of the 926 paths cited (27%) [were not in the repository](https://github.com/preflightrig/cli/blob/main/decisions/0002-declare-then-verify.md). Some are examples or generated files; others are mistakes that an agent will follow.
 
 `preflightrig check` reads those files, checks the paths, specs, and test and lint commands they name against your repo, and shows the file and line of what is wrong. Run it at the root of your repo. There is nothing to configure, and it changes nothing:
 
@@ -143,8 +143,9 @@ v0.2 checks that the pieces exist and are declared, not how good they are. Plann
 
 - `preflightrig lint-spec`: checks that a spec has testable success criteria, an out-of-scope section and owned decisions.
 - Maturity levels instead of a flat count.
-- An installer, as a separate package: writes the missing pieces, with your confirmation.
 - `preflightrig risk`: a go / no-go on a change before it merges.
+
+No `AGENTS.md` yet? [`npm create preflightrig`](https://www.npmjs.com/package/create-preflightrig) offers a short one with commands that exist in your repo, and asks before writing it.
 
 ## How this repo is built
 
