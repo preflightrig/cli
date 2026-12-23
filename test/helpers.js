@@ -64,6 +64,7 @@ export const fixtures = {
     "eslint.config.js": "export default [];\n",
   },
   npmInitPlaceholder: {
+    "AGENTS.md": "Run `npm test`.\n",
     "package.json": {
       scripts: { test: 'echo "Error: no test specified" && exit 1' },
     },

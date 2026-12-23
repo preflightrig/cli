@@ -1,53 +1,63 @@
-// Turns check results into text (for people) or JSON (for machines).
-// `found` and `evidence` carry repository text: they are escaped here, in one place.
-import { visible, shown, escapeJson } from "./untrusted.js";
+// Turns results into text or JSON. Values carry repository text: they are
+// escaped here, in one place.
+import { CODES } from "./codes.js";
+import { shown, escapeJson } from "./untrusted.js";
 
-export const SITE = "https://galacalero.com";
-export const CONTRACT_URL = "https://github.com/preflightrig/cli#the-contract";
-
-const ANSI = { bold: 1, dim: 2, red: 31, green: 32, yellow: 33, cyan: 36 };
-const MARK = { verified: ["green", "✓"], detected: ["yellow", "~"], missing: ["red", "✗"] };
+const ANSI = { bold: 1, dim: 2, red: 31, green: 32, yellow: 33 };
 
 function painter(color) {
   return (style, text) => (color ? `\x1b[${ANSI[style]}m${text}\x1b[0m` : text);
 }
 
-export function toReport({ version, root, checks }) {
-  const count = (s) => checks.filter((c) => c.status === s).length;
-  return {
-    version,
-    root,
-    passed: checks.filter((c) => c.ok).length,
-    total: checks.length,
-    summary: { verified: count("verified"), detected: count("detected"), missing: count("missing") },
-    checks,
-  };
-}
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const place = ({ file, line }) => [file, line].filter((x) => x !== null).join(":");
 
 export function formatJson(report) {
   return escapeJson(`${JSON.stringify(report, null, 2)}\n`);
 }
 
+/** One result: where and what, what it means, and what it is based on. */
+function lines(item, mark, p) {
+  const { says, advice } = CODES[item.code];
+  const head = [place(item), item.value].filter(Boolean).map(shown).join("  ");
+  const evidence = item.evidence.map((e) => shown([place(e), e.value].filter(Boolean).join(" ")));
+  return [
+    `${mark} ${head || says}`,
+    `  ${head ? `${says} ` : ""}${advice}`,
+    ...(evidence.length > 0 ? [`  ${p("dim", `See ${evidence.join(" · ")}`)}`] : []),
+  ];
+}
+
+/** One line: the outcome, what was found, and what was left out. */
+function summary({ verified, problems, questions, notChecked }, p) {
+  const counts = [problems.length > 0 && plural(problems.length, "problem"), questions.length > 0 && plural(questions.length, "question")];
+  const outcome =
+    problems.length + questions.length === 0
+      ? p("green", "No problems or questions.")
+      : p("bold", `${counts.filter(Boolean).join(", ")}.`);
+
+  const inPlace = [
+    [verified.paths, "path"],
+    [verified.scripts, "script"],
+    [verified.specs, "spec folder"],
+  ].filter(([n]) => n > 0);
+  const undeclared = notChecked.filter((i) => i.code.endsWith("-not-declared"));
+  const others = notChecked.length - undeclared.length;
+  return [
+    outcome,
+    inPlace.length > 0 && `Found as stated: ${inPlace.map(([n, word]) => plural(n, word)).join(", ")}.`,
+    undeclared.length > 0 && `Not declared: ${undeclared.map((i) => CODES[i.code].says).join(", ")}.`,
+    others > 0 && `Not checked: ${others} (--json lists them).`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function formatText(report, { color = false } = {}) {
   const p = painter(color);
-  const width = Math.max(...report.checks.map((c) => c.title.length));
-  const lines = ["", `${p("bold", "preflightrig check")} ${p("dim", `v${report.version} · ${visible(report.root)}`)}`, ""];
-
-  for (const c of report.checks) {
-    const [style, mark] = MARK[c.status];
-    const found = shown(c.found ?? "missing");
-    lines.push(`  ${p(style, mark)} ${c.title.padEnd(width)}  ${c.status === "missing" ? p("red", found) : found}`);
-    if (c.evidence.length > 0) lines.push(`      ${p("dim", c.evidence.map(shown).join(" · "))}`);
-    if (c.hint) lines.push(`    ${p("cyan", "→")} ${visible(c.hint)}`);
-  }
-
-  const { verified, detected, missing } = report.summary;
-  const summary = `${verified} verified · ${detected} detected · ${missing} missing`;
-  lines.push("", p("bold", verified === report.total ? p("green", summary) : summary));
-  lines.push(
-    p("dim", "preflightrig checks what the instructions declare and what exists; it cannot tell whether your team follows them."),
-  );
-  lines.push(p("dim", `How to declare things so they verify: ${CONTRACT_URL}`));
-  lines.push(p("dim", `Why these checks, and what comes next: ${SITE}`), "");
-  return lines.join("\n");
+  const out = [
+    ...report.problems.map((i) => lines(i, p("red", "✗"), p)),
+    ...report.questions.map((i) => lines(i, p("yellow", "?"), p)),
+  ].flatMap((l) => [...l, ""]);
+  return `${[...out, summary(report, p)].join("\n")}\n`;
 }

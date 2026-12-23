@@ -72,7 +72,7 @@ function reportOf(root) {
 }
 
 test("never reads a file through a symlink that leaves the repo", () => {
-  // Everything here would turn checks green if it were read.
+  // Everything here would be verified if it were read.
   const outside = makeRepo({
     "AGENTS.md": "# Rules\n\nSpecs live in `specs/`. Run `npm test` and `npm run lint`.\n",
     "package.json": { scripts: { test: "node --test", lint: "eslint ." } },
@@ -87,7 +87,8 @@ test("never reads a file through a symlink that leaves the repo", () => {
   fs.symlinkSync(path.relative(linked, path.join(outside, "package.json")), path.join(linked, "package.json"));
   try {
     assert.deepEqual(reportOf(linked), reportOf(plain));
-    assert.equal(reportOf(linked).summary.verified, 0);
+    assert.deepEqual(reportOf(linked).verified, { paths: 0, scripts: 0, specs: 0 });
+    assert.equal(reportOf(linked).questions[0].code, "no-instructions");
   } finally {
     removeRepo(outside);
     removeRepo(plain);
@@ -105,8 +106,7 @@ test("still reads a symlink whose target stays inside the repo", () => {
     "eslint.config.js": "export default [];\n",
   });
   try {
-    assert.equal(reportOf(linked).summary.missing, reportOf(real).summary.missing);
-    assert.equal(reportOf(linked).checks[0].status, "verified");
+    assert.deepEqual(reportOf(linked), reportOf(real));
   } finally {
     removeRepo(real);
     removeRepo(linked);
@@ -118,7 +118,7 @@ test("a repo reached through a symlinked path is not mistaken for an escape", ()
   const holder = makeRepo({ via: link(real) });
   try {
     const through = path.join(holder, "via");
-    assert.deepEqual(reportOf(through).summary, reportOf(real).summary);
+    assert.deepEqual(reportOf(through), reportOf(real));
   } finally {
     removeRepo(holder);
     removeRepo(real);

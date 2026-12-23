@@ -5,7 +5,15 @@ import path from "node:path";
 
 export const MAX_FILE_BYTES = 512 * 1024;
 
+// The same paths are asked for many times in a run, and resolving them is slow on Windows.
 const realRoots = new Map();
+const reals = new Map();
+const names = new Map();
+
+/** Forgets what earlier runs saw. */
+export function startReading() {
+  for (const seen of [realRoots, reals, names]) seen.clear();
+}
 
 /** The real path of root, cached: every read is compared against it. */
 function realRoot(root) {
@@ -29,6 +37,12 @@ export function stat(root, rel) {
 
 /** The real path of root/rel if it exists and stays inside the repo, else null. */
 function realInside(root, rel) {
+  const key = `${root}\0${rel}`;
+  if (!reals.has(key)) reals.set(key, resolveInside(root, rel));
+  return reals.get(key);
+}
+
+function resolveInside(root, rel) {
   try {
     const real = fs.realpathSync(path.join(root, rel));
     const fromBase = path.relative(realRoot(root), real);
@@ -39,7 +53,27 @@ function realInside(root, rel) {
   }
 }
 
-/** { text } of a file, { text: null } if absent, or { error } if it cannot be read. */
+/**
+ * Why root/rel cannot be found: "absent", or "unreadable" when something on the
+ * way is there and cannot be followed (a link out of the repo, no permission).
+ */
+export function whyMissing(root, rel) {
+  let at = "";
+  for (const part of rel.split("/")) {
+    const parent = at;
+    at = at ? `${at}/${part}` : part;
+    if (realInside(root, at)) continue;
+    try {
+      const here = fs.lstatSync(path.join(realInside(root, parent), part));
+      return here.isSymbolicLink() && !fs.existsSync(path.join(root, at)) ? "absent" : "unreadable";
+    } catch (err) {
+      return ["ENOENT", "ENOTDIR", "ENAMETOOLONG"].includes(err.code) ? "absent" : "unreadable";
+    }
+  }
+  return "absent";
+}
+
+/** { text } of a file, isCut when it is over the limit, { text: null } if absent, or { error } with the reason if it cannot be read. */
 export function readText(root, rel) {
   const real = realInside(root, rel);
   const st = real && stat(root, rel);
@@ -50,12 +84,12 @@ export function readText(root, rel) {
     try {
       const buf = Buffer.alloc(Math.min(st.size, MAX_FILE_BYTES));
       const n = fs.readSync(fd, buf, 0, buf.length, 0);
-      return { text: buf.subarray(0, n).toString("utf8").replace(/^\uFEFF/, ""), error: null };
+      return { text: buf.subarray(0, n).toString("utf8").replace(/^\uFEFF/, ""), error: null, isCut: st.size > MAX_FILE_BYTES };
     } finally {
       fs.closeSync(fd);
     }
   } catch (err) {
-    return { text: null, error: `${rel} cannot be read (${err.code ?? err.message}).` };
+    return { text: null, error: err.code ?? err.message };
   }
 }
 
@@ -63,6 +97,20 @@ export function readText(root, rel) {
 export function insideRepo(rel) {
   const norm = path.posix.normalize(rel.replaceAll("\\", "/"));
   return norm !== ".." && !norm.startsWith("../") && !path.posix.isAbsolute(norm);
+}
+
+/** The names in a folder of the repo, sorted; empty when it cannot be read. */
+export function namesIn(root, rel) {
+  const real = realInside(root, rel);
+  if (!real) return [];
+  if (!names.has(real)) {
+    try {
+      names.set(real, fs.readdirSync(real).sort());
+    } catch {
+      names.set(real, []);
+    }
+  }
+  return names.get(real);
 }
 
 /**
@@ -83,6 +131,8 @@ export function filesIn(root, rel, accept = () => true, limit = Infinity) {
     } catch {
       continue;
     }
+    // The system decides the order; ours must not depend on it.
+    entries.sort((a, b) => (a.name < b.name ? -1 : 1));
     for (const entry of entries) {
       const child = dir === "." ? entry.name : `${dir}/${entry.name}`;
       if (entry.isDirectory()) {
