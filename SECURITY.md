@@ -38,8 +38,10 @@ test that runs in CI on Linux and Windows, on Node 20, 22 and 24.
 | Repository text cannot act on the terminal or hide: control and invisible characters are written out, and long values are cut | `test/untrusted.test.js` |
 | No install scripts (`preinstall`, `postinstall`…) | `package.json` has none; the CI smoke test installs with `--ignore-scripts` |
 
-The only environment variable it reads is `NO_COLOR`. It sends no telemetry and uses no
-AI model.
+It reads environment variables only to decide whether to use colour and the animation:
+`NO_COLOR`, `TERM`, the ones that Node reads to tell how many colours a terminal has, and those
+with which CI and agents name themselves (`CI`, `CLAUDECODE`, `CURSOR_AGENT`, `GEMINI_CLI`,
+`CODEX_SANDBOX`, `AI_AGENT`). It never prints them. It sends no telemetry and uses no AI model.
 
 ## How releases are built
 
