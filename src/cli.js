@@ -121,9 +121,9 @@ function dispatch(args, io) {
   if (options.includes("--json")) {
     io.stdout(formatJson(report));
   } else {
-    if (!options.includes("--no-animation")) io.show?.(viewOf(report));
     const color = io.isTTY && !io.env.NO_COLOR;
     io.stdout(formatText(report, { color }));
+    if (io.show && !options.includes("--no-animation")) io.show(viewOf(report));
   }
   const strict = options.includes("--strict");
   const failing = report.problems.length + (strict ? report.questions.length : 0);

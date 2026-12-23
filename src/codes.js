@@ -95,3 +95,20 @@ export const CODES = {
   "tests-not-declared": notChecked("tests"),
   "linter-not-declared": notChecked("linter"),
 };
+
+/** Which of the three groups each result is about. `no-instructions` is about none. */
+export const GROUP_OF = {
+  "broken-link": "paths",
+  "local-link": "paths",
+  "removed-path": "paths",
+  "missing-path": "paths",
+  "cites-changed-file": "paths",
+  "names-removed-file": "paths",
+  "missing-script": "scripts",
+  "placeholder-script": "scripts",
+  "script-in-other-package": "scripts",
+  "no-package-json": "scripts",
+  "runs-changed-script": "scripts",
+  "missing-spec-folder": "specs",
+  "empty-spec-folder": "specs",
+};

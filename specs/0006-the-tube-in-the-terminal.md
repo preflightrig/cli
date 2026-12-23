@@ -24,19 +24,20 @@ Two facts limit it. The tool is fast: 0.21 seconds at most on the 30 pilot repos
 - [x] In the terminal the sign and its colour are only in the text beside the tube: `✓` green, `✗` red, `?` amber. The tube has no sign of its own. On the web and in video, where there is no text beside it, the sign is outside the tube, always in the same place. Proof: `docs/brand/tube/logo.js`, `test/tube.test.js`
 - [x] A problem: the liquid turns red, the tube cracks and breaks in a small burst. The broken tube stays in view, with red liquid. Proof: `test/tube.test.js`
 - [x] A question: all the liquid turns amber. Proof: `test/tube.test.js`
-- [x] A group with nothing to check is shown in grey with `–`, and the liquid is shared among the groups that do have something. No colour for what was not checked. Proof: `test/tube.test.js`
+- [x] A group with nothing to check is shown in grey with `–`, and the liquid is shared among the groups that do have something. No colour and no `✓` for what was not checked. With `--changed`, a group where something is wrong that the change did not touch is shown the same way. Proof: `test/tube.test.js`
 - [x] With `--changed` it moves the same way, and a line to read again is shown as `?`. Proof: `test/tube.test.js`
 - [x] It never says more than the result: a colour or sign appears only for what the check has already found. Proof: `test/tube.test.js`
 - [x] Solid shapes are whole cells of background colour, never block characters: some terminals leave a gap above and below each character, and the drawing breaks into bands. Proof: `test/tube.test.js`
-- [x] Colour is never the only signal, and nothing flashes more than three times in a second. Proof: `test/tube.test.js`
-- [ ] It reads on a dark and on a light background, seen in macOS Terminal and Windows Terminal. With fewer than 256 colours it is not drawn.
+- [x] Colour is never the only signal, and no cell flashes more than three times in a second. Proof: `test/tube.test.js`
+- [x] With fewer than 256 colours it is not drawn. Proof: `test/tube.test.js`
+- [ ] It reads on a dark and on a light background, seen in macOS Terminal and Windows Terminal. So far: seen by the owner on dark on macOS, and on light only in an imitation.
 - [x] It is over in 1.6 seconds, and the last frame stays on screen above the result. Proof: `test/tube.test.js`
 - [x] Nothing is drawn, and nothing is delayed, when standard output or standard error is not a terminal, with `--json`, in CI, with `NO_COLOR`, with `TERM=dumb`, in a window too small for it, or when an agent that names itself in the environment runs the command. The output is then the same, byte for byte, as without this change. Proof: `test/tube.test.js`
 - [x] `--no-animation` turns it off, and the help says so. Proof: `test/tube.test.js`
-- [x] The cursor is visible again at the end, also after Ctrl+C. Proof: `test/tube.test.js`
+- [x] The cursor is visible again at the end, also after Ctrl+C or when the process is told to end. Proof: `test/tube.test.js`
 - [x] The result on standard output and the exit codes do not change. Proof: `test/tube.test.js`
 - [x] No text of the analysed repository is drawn in it. Proof: `test/tube.test.js`
-- [x] It works on Node 20, on Linux, macOS and Windows, with no dependencies. Proof: `test/tube.test.js`
+- [x] It works on Node 20, on Linux, macOS and Windows, with no dependencies. Proof: `test/tube.test.js`, `.github/workflows/ci.yml` (Linux and Windows; macOS by hand)
 
 ## Out of scope
 

@@ -2,6 +2,8 @@
 // Everything here is a pure function of time; src/play.js puts it on a terminal.
 // It shows only fixed words, signs and counts: no text of the analysed repository.
 
+import { GROUP_OF } from "./codes.js";
+
 const FILL = 300; // ms: the liquid rises
 const STEP = 300; // then each group has its turn: it moves, and rests so the steps can be counted
 const MOVE = 190;
@@ -20,47 +22,35 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // ---- what it is told
 
-const GROUP_OF = {
-  "broken-link": "paths",
-  "local-link": "paths",
-  "removed-path": "paths",
-  "missing-path": "paths",
-  "cites-changed-file": "paths",
-  "names-removed-file": "paths",
-  "missing-script": "scripts",
-  "placeholder-script": "scripts",
-  "script-in-other-package": "scripts",
-  "no-package-json": "scripts",
-  "runs-changed-script": "scripts",
-  "missing-spec-folder": "specs",
-  "empty-spec-folder": "specs",
-};
-
 /** The result in signs: one for each group, null when there was nothing to check, and the verdict. */
 export function viewOf({ problems, questions, review = [], stated, changed }) {
   const doubts = [...questions, ...review];
+  const empty = changed && changed.paths + changed.outside === 0;
   const has = (items, name) => items.some((i) => GROUP_OF[i.code] === name);
   const groups = ["paths", "scripts", "specs"].map((name) => ({
     name,
-    sign: has(problems, name) ? "problem" : has(doubts, name) ? "question" : stated[name] > 0 ? "pass" : null,
+    sign: has(problems, name) ? "problem" : has(doubts, name) ? "question" : stated[name] > 0 && !empty ? "pass" : null,
   }));
   // A result that belongs to no group still has to be seen in the liquid.
   if (problems.some((i) => !GROUP_OF[i.code])) groups.push({ name: null, sign: "problem" });
   if (doubts.some((i) => !GROUP_OF[i.code])) groups.push({ name: null, sign: "question" });
+  // With --changed, "no instructions to update" is an answer even when no group has one.
+  const signed = groups.some((g) => g.sign);
+  if (!signed && changed && !empty) groups.push({ name: null, sign: "pass" });
+  const nothing = !signed && (!changed || empty);
 
   const counts = [
     problems.length > 0 && plural(problems.length, "problem"),
     questions.length > 0 && plural(questions.length, "question"),
     review.length > 0 && `${plural(review.length, "line")} to read again`,
   ].filter(Boolean);
-  const empty = changed && changed.paths + changed.outside === 0;
   const clear = changed ? "No instructions to update" : "No problems or questions";
   return {
     title: `preflightrig check${changed ? " --changed" : ""}`,
-    groups: empty ? groups.map((g) => ({ ...g, sign: null })) : groups,
+    groups,
     verdict: {
-      sign: empty ? null : problems.length > 0 ? "problem" : doubts.length > 0 ? "question" : "pass",
-      text: empty ? "Nothing to check" : counts.join(", ") || clear,
+      sign: nothing ? null : problems.length > 0 ? "problem" : doubts.length > 0 ? "question" : "pass",
+      text: nothing ? "Nothing checked" : counts.join(", ") || clear,
     },
   };
 }
@@ -163,7 +153,7 @@ export function picture(view, t) {
     }
   }
   const broken = s.burst > 0;
-  const dx = s.shake > 0 && !broken ? Math.floor(t / 50) % 2 : 0;
+  const dx = s.shake > 0.5 && !broken ? 1 : 0; // one jolt: shaking back and forth would flash
 
   for (let y = 0; y <= 9; y++) for (const x of broken ? (STUMP[y] ?? []) : [LEFT, RIGHT]) fill(x + dx, y, C.glass);
   if (!broken) for (const x of [LEFT - 1, RIGHT + 1]) fill(x + dx, 0, C.glass);

@@ -7,7 +7,7 @@ import path from "node:path";
 import { startReading, stat, readText, filesIn, namesIn, indexNames, whyMissing, exists, onDisk, stem } from "./files.js";
 import { gitignored, inSubmodule } from "./ignore.js";
 import { clip } from "./untrusted.js";
-import { CODES } from "./codes.js";
+import { CODES, GROUP_OF } from "./codes.js";
 import { readInstructions, extractDeclarations, longLines, INSTRUCTION_FILES } from "./instructions.js";
 
 const LINTER_FILES = [
@@ -497,7 +497,12 @@ export function inspect(root, changed = null) {
   }
   const count = (what) => new Set(items.filter((i) => i.found === what).map((i) => i.value)).size;
   const stated = { paths: count("paths"), scripts: count("scripts"), specs: count("specs") };
-  if (changed) items = [...items.filter((i) => i.code && concerns(changed, i)), ...checkChanged(ctx)];
+  if (changed) {
+    const others = items.filter((i) => i.code && !concerns(changed, i));
+    // Something is wrong there, even if this change is not the cause: do not count it as fine.
+    for (const { code } of others) if (GROUP_OF[code]) stated[GROUP_OF[code]] = 0;
+    items = [...items.filter((i) => i.code && concerns(changed, i)), ...checkChanged(ctx)];
+  }
   const of = (kind) => grouped(items.filter((i) => i.code && CODES[i.code].kind === kind));
   const questions = of("question");
   // One fact, one result: a spec folder that is asked about is not also "not checked".

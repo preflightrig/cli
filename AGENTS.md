@@ -25,6 +25,7 @@ Published to npm as `preflightrig`. Language of code, docs and output: English.
 ## Layout
 
 - `bin/preflightrig.js` — entry point, sets the exit code
+- `src/main.js` — the whole command: the result, and the tube before it
 - `src/cli.js` — argument parsing and dispatch
 - `src/checks.js` — the checks
 - `src/changed.js` — reads the list of changed paths for `--changed`
