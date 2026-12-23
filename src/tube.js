@@ -11,10 +11,10 @@ const SHAKE = 200; // a problem: it turns red and cracks, then it breaks
 const BURST = 500;
 const SETTLE = 160;
 
-export const COLS = 20;
-export const ROWS = 12;
+export const COLS = 18;
+export const ROWS = 9;
 const GAP = "    ";
-const LIQUID = 9; // rows
+const LIQUID = 6; // rows
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
 export const ease = (x) => 1 - (1 - clamp(x)) ** 2;
@@ -105,30 +105,31 @@ const C = {
   crack: "#f3e8ff",
   spark: "#fecaca",
 };
+// The proportions of the mark: a slender tube, and the brackets centred on it.
 const LEFT = 6;
-const RIGHT = 13;
-const BASE = 11;
+const RIGHT = 11;
+const BASE = 8;
 const BRACKET = [[2, 2], [1, 3], [0, 4], [1, 5], [2, 6]];
-const CRACK = [[6, 5], [7, 5], [8, 4], [9, 4], [10, 3], [11, 3], [12, 2], [13, 2]];
+const CRACK = [[6, 4], [7, 4], [8, 3], [9, 3], [10, 2], [11, 2]];
 /** Broken glass, by row: the columns that are left. It breaks along the crack. */
-const STUMP = { 2: [13], 3: [13], 4: [12, 13], 5: [6, 12, 13], 6: [6, 7, 11, 12, 13], 7: [6, 7, 8, 12, 13], 8: [6, 13], 9: [6, 13] };
+const STUMP = { 2: [11], 3: [10, 11], 4: [6, 11], 5: [6, 7, 10, 11], 6: [6, 11], 7: [6, 11] };
 const STAR = [
-  ["", ".........oo", ".......oooooo", ".....oooooooooo", ".......oooooo", ".........oo"],
-  [".........##", ".....##.#oo#.##", "......#oooooo#", "....#oooooooooo#", "......#oooooo#", ".....##.#oo#.##"],
-  ["....#....##....#", "", "", "....#..........#", "", "....#..........#"],
+  ["", "........oo", "......oooooo", ".....oooooooo", "......oooooo", "........oo"],
+  ["........##", ".....#.oo.#", "......oooooo", "....#oooooooo#", "......oooooo", ".....#.oo.#"],
+  ["....#...##...#", "", "", "....#........#", "", "....#........#"],
 ];
 /** Thrown pieces: where each lands, how high it goes, and its colour. */
 const PIECES = [
-  [5, 11, 3.2, C.glass],
-  [2, 13, 3.6, C.glass],
-  [4, 13, 2.2, C.glass],
-  [23, 13, 3.4, C.glass],
-  [-6, 9, 2.4, C.red],
-  [-3, 12, 1.6, C.red],
-  [26, 9, 2.6, C.red],
-  [18, 13, 2, C.red],
+  [4, 8, 2.6, C.glass],
+  [1, 10, 3, C.glass],
+  [3, 10, 1.8, C.glass],
+  [21, 10, 2.8, C.glass],
+  [-6, 7, 2, C.red],
+  [-3, 9, 1.4, C.red],
+  [24, 7, 2.2, C.red],
+  [16, 10, 1.7, C.red],
 ];
-const BUBBLES = [[8, 0.1], [11, 0.38], [9, 0.63], [10, 0.86]]; // column, and where in its climb it starts
+const BUBBLES = [[8, 0.1], [10, 0.38], [7, 0.63], [9, 0.86]]; // column, and where in its climb it starts
 const CLIMB = [".", "•", "°"]; // three heights inside one cell
 
 const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -136,7 +137,7 @@ function mix(a, b, k) {
   const to = channels(b);
   return `#${channels(a).map((v, i) => Math.round(v * (1 - k) + to[i] * k).toString(16).padStart(2, "0")).join("")}`;
 }
-const holds = (x, y) => (y <= 9 && x > LEFT && x < RIGHT) || (y === 10 && x > LEFT + 1 && x < RIGHT - 1);
+const holds = (x, y) => y < BASE && x > LEFT && x < RIGHT;
 
 /** The tube at time t: ROWS rows of COLS cells. */
 export function picture(view, t) {
@@ -155,28 +156,27 @@ export function picture(view, t) {
   const broken = s.burst > 0;
   const dx = s.shake > 0.5 && !broken ? 1 : 0; // one jolt: shaking back and forth would flash
 
-  for (let y = 0; y <= 9; y++) for (const x of broken ? (STUMP[y] ?? []) : [LEFT, RIGHT]) fill(x + dx, y, C.glass);
+  for (let y = 0; y < BASE; y++) for (const x of broken ? (STUMP[y] ?? []) : [LEFT, RIGHT]) fill(x + dx, y, C.glass);
   if (!broken) for (const x of [LEFT - 1, RIGHT + 1]) fill(x + dx, 0, C.glass);
-  for (const x of [LEFT + 1, RIGHT - 1]) fill(x + dx, 10, C.glass); // it closes in two steps, so it looks round
-  for (let x = LEFT + 2; x <= RIGHT - 2; x++) fill(x + dx, BASE, C.glass);
+  for (let x = LEFT + 1; x < RIGHT; x++) fill(x + dx, BASE, C.glass);
 
-  const top = broken ? 8 : BASE - Math.round(s.level * LIQUID + s.shake * 1.4);
-  const reached = (y, k) => clamp(k * LIQUID - (10 - y)); // how much of this row a colour has filled
+  const top = broken ? BASE - 2 : BASE - Math.round(s.level * LIQUID + s.shake * 1.4);
+  const reached = (y, k) => clamp(k * LIQUID - (BASE - 1 - y)); // how much of this row a colour has filled
   const colour = (y) => {
     const calm = mix(mix(C.purple, C.green, reached(y, s.green)), C.amber, reached(y, s.amber));
     return mix(calm, C.red, broken ? 1 : clamp(s.shake * 1.6));
   };
-  for (let y = top; y <= 10; y++) for (let x = LEFT + 1; x < RIGHT; x++) if (holds(x, y)) fill(x + dx, y, colour(y));
+  for (let y = top; y < BASE; y++) for (let x = LEFT + 1; x < RIGHT; x++) if (holds(x, y)) fill(x + dx, y, colour(y));
 
   if (!broken) {
     for (const [x, from] of BUBBLES) {
       const up = ((Math.min(t, stillAt(view)) / 800 + from) % 1) * (LIQUID + 1);
-      const y = 10 - Math.floor(up);
+      const y = BASE - 1 - Math.floor(up);
       if (!holds(x, y) || y < top - (s.level === 1 ? 1 : 0)) continue;
       const tint = y < top ? colour(top) : mix(colour(y), "#ffffff", 0.75);
       grid[y][x + dx] = [CLIMB[Math.floor((up % 1) * 3)], tint, back(x + dx, y)];
     }
-    if (s.shake > 0.3) for (const [x, y] of CRACK.slice(0, s.shake > 0.6 ? 8 : 4)) fill(x + dx, y, C.crack);
+    if (s.shake > 0.3) for (const [x, y] of CRACK.slice(0, s.shake > 0.6 ? 6 : 3)) fill(x + dx, y, C.crack);
     return grid;
   }
 
@@ -190,8 +190,8 @@ export function picture(view, t) {
   }
   if (p >= 0.16) {
     for (const [toX, toY, height, c] of PIECES) {
-      const x = Math.round(9.5 + (toX - 9.5) * clamp(p * 1.25));
-      const y = Math.round(3 + (toY - 3) * p - 4 * height * p * (1 - p));
+      const x = Math.round(8.5 + (toX - 8.5) * clamp(p * 1.25));
+      const y = Math.round(2 + (toY - 2) * p - 4 * height * p * (1 - p));
       const behind = [x - 1, x, x + 1].some((i) => back(i, y) === C.blue);
       if (back(x, y) === null && !behind) fill(x, y, c);
     }
@@ -209,17 +209,17 @@ const INK = { pass: "#059669", problem: "#ef4444", question: "#c26a08", now: "#a
 function words(view, t) {
   const s = stateAt(view, t);
   const rows = Array.from({ length: ROWS }, () => []);
-  rows[2] = [[view.title, null, true]];
+  rows[1] = [[view.title, null, true]];
   view.groups
     .filter((g) => g.name)
     .forEach((group, i) => {
       const sign = s.signs.get(group);
-      rows[4 + i] = sign
+      rows[3 + i] = sign
         ? [[MARK[sign], INK[sign], true], [` ${group.name}`, null, false]]
         : [[`${group.sign ? "·" : "–"} ${group.name}`, INK.dim, false]];
     });
   const { sign, text } = view.verdict;
-  if (s.done) rows[8] = [[`${MARK[sign] ?? "–"} ${text}`, INK[sign ?? "dim"], true]];
+  if (s.done) rows[7] = [[`${MARK[sign] ?? "–"} ${text}`, INK[sign ?? "dim"], true]];
   return rows;
 }
 
