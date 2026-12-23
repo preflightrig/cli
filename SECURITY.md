@@ -18,7 +18,8 @@ them.
 
 | Version | Supported |
 | --- | --- |
-| 0.2.x (from 0.2.2) | ✓ |
+| 0.3.x | ✓ |
+| 0.2.2 | ✗ (no known vulnerability; upgrade for fixes) |
 | 0.2.1 | ✗ (text from the analysed repository can alter what the terminal shows, and very long lines can hang the tool) |
 | < 0.2.1 | ✗ (both of the above, and 0.2.0 can follow a file symlink out of the repository) |
 
@@ -33,7 +34,7 @@ test that runs in CI on Linux and Windows, on Node 20, 22 and 24.
 | No network access, no subprocesses (no `http`, `net`, `dns`, `child_process`, `fetch`…) | `test/guarantees.test.js` · "no network access and no subprocesses" |
 | Never writes: the analysed folder is byte-for-byte unchanged | `test/guarantees.test.js` · "read-only" |
 | Never reads outside the analysed folder, through `..` paths or through symlinks | `test/guarantees.test.js` · "never reads a file through a symlink that leaves the repo"; `test/regressions.test.js` · F3 |
-| Bounded reads: at most 50 instruction files and 512 KB per file | `src/files.js` (`MAX_FILE_BYTES`), `specs/0002-evidence-based-check.md` |
+| Bounded reads: at most 50 instruction files and 512 KB per file | `src/files.js` (`MAX_FILE_BYTES`), `src/instructions.js` (`MAX_FILES`) |
 | Repository text cannot act on the terminal or hide: control and invisible characters are written out, and long values are cut | `test/untrusted.test.js` |
 | No install scripts (`preinstall`, `postinstall`…) | `package.json` has none; the CI smoke test installs with `--ignore-scripts` |
 

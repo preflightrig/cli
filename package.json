@@ -1,7 +1,7 @@
 {
   "name": "preflightrig",
-  "version": "0.2.2",
-  "description": "Checks that your AGENTS.md is true: verifies the paths, specs, test and lint commands it declares, with file-and-line evidence.",
+  "version": "0.3.0",
+  "description": "Checks what your AGENTS.md or CLAUDE.md says against your files, and tells an agent which lines to update after a change.",
   "type": "module",
   "bin": {
     "preflightrig": "bin/preflightrig.js"
