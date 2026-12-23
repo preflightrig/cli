@@ -4,8 +4,8 @@
 // once and returns items: { code, file, line, value, also[], evidence[] }.
 // src/codes.js says what each code means. Everything here only reads.
 import path from "node:path";
-import { startReading, stat, readText, filesIn, namesIn, indexNames, whyMissing } from "./files.js";
-import { gitignored, submodules } from "./ignore.js";
+import { startReading, stat, readText, filesIn, namesIn, indexNames, whyMissing, exists, onDisk, stem } from "./files.js";
+import { gitignored, inSubmodule } from "./ignore.js";
 import { clip } from "./untrusted.js";
 import { CODES } from "./codes.js";
 import { readInstructions, extractDeclarations, longLines, INSTRUCTION_FILES } from "./instructions.js";
@@ -126,7 +126,7 @@ function context(root) {
     others: own.others,
     all: { paths: [...own.paths, ...linked.paths], commands: [...own.commands, ...linked.commands] },
     ignored: gitignored(root),
-    submodules: submodules(root),
+    inSubmodule: inSubmodule(root),
     package: readPackageJson(root),
   };
 }
@@ -162,28 +162,40 @@ function checkReading({ instructions, others, package: { unreadable, invalid, is
 function excuse(ctx, p) {
   if (p.elsewhere) return "other-folder";
   if (p.foreign) return "other-repository";
-  if (ctx.submodules.some((dir) => p.ref === dir || p.ref.startsWith(`${dir}/`))) return "submodule-path";
+  if (ctx.inSubmodule(p.ref)) return "submodule-path";
   if (OPTIONAL.test(p.context)) return "optional-path";
-  if (ctx.ignored(p.ref)) return "ignored-by-git";
+  if (ctx.ignored(p.ref, p.isDir || !hasExtension(p.ref))) return "ignored-by-git";
   if (whyMissing(ctx.root, p.ref) === "unreadable") return "unreadable-path";
   if (p.negated) return "negated-line";
   if (p.later) return "later-path";
   return null;
 }
 
-/** Everything in the repository, by name, the first time something is not where it should be. */
+/** Everything in the repository with that name, read the first time something is not where it should be. */
 function byName(ctx, name) {
   ctx.index ??= indexNames(ctx.root);
-  return ctx.index.get(name) ?? [];
+  return (ctx.index.get(stem(name)) ?? []).filter((rel) => path.posix.basename(rel) === name);
+}
+
+const MAX_NEAR = 3;
+
+/** Where a missing path may be now: the same name first, then another extension or case. */
+function nearest(ctx, ref) {
+  const name = path.posix.basename(ref);
+  const same = byName(ctx, name);
+  const alike = same.length > 0 ? same : (ctx.index.get(stem(name)) ?? []);
+  // Many alike (index.ts, utils) say nothing about this one.
+  return alike.length <= 5 ? alike.slice(0, MAX_NEAR).map((rel) => seenIn(rel)) : [];
 }
 
 const hasExtension = (ref) => path.posix.extname(ref) !== "";
 
 /** The path as it is in the repository: from the root, from its own file, or without its extension. */
-function locate({ root }, { ref, file }) {
+function locate({ root }, { ref, file, isLink }) {
+  if (isLink) return exists(root, ref) ? ref : null;
   const near = path.posix.join(path.posix.dirname(file), ref);
   for (const rel of new Set([ref, near])) {
-    if (stat(root, rel)) return rel;
+    if (exists(root, rel)) return rel;
     if (hasExtension(rel)) continue;
     // `src/lib/db`, as an import writes it, is src/lib/db.ts.
     const folder = path.posix.dirname(rel);
@@ -207,17 +219,32 @@ function checkPaths(ctx) {
     if (here) return found("paths", here);
     const reason = excuse(ctx, p);
     if (reason) return item(reason, at);
-    if (p.isLink) return item("broken-link", at);
-    const name = path.posix.basename(p.ref);
-    const alike = byName(ctx, name);
+    if (p.isLink) return missingLink(ctx, p, at);
+    const removed = () => item("removed-path", at, nearest(ctx, p.ref));
+    if (ctx.changed?.files.has(p.ref) || ctx.changed?.folders.has(p.ref)) return removed();
     // `x11/dri3.rs` names src/x11/dri3.rs; people cite the end of a path.
-    if (alike.some((rel) => rel.endsWith(`/${p.ref}`))) return item("partial-path", at);
-    if (wasRemoved(ctx.changed, p)) return item("removed-path", at, alike.slice(0, 3).map((rel) => seenIn(rel)));
+    const partial = byName(ctx, path.posix.basename(p.ref)).find((rel) => rel.endsWith(`/${p.ref}`));
+    if (partial) return item("partial-path", at, [seenIn(partial)]);
+    if (wasRemoved(ctx.changed, p)) return removed();
     // `src/old.ts` is worth asking about when src/ exists; `origin/main` or `@scope/pkg` may not be paths at all.
     // A document in capitals at the root (PLAN.md) is one the writer expects to be read.
     if (!stat(ctx.root, p.ref.split("/")[0]) && !/^[A-Z][A-Z0-9_-]*\.md$/.test(p.ref)) return item("unknown-folder", at);
-    return item("missing-path", at, hasExtension(name) ? alike.slice(0, 3).map((rel) => seenIn(rel)) : []);
+    return item("missing-path", at, evidenceFor(ctx, p.ref));
   });
+}
+
+/** The same path in another case, or what is alike elsewhere. */
+function evidenceFor(ctx, ref) {
+  const real = onDisk(ctx.root, ref);
+  return real ? [seenIn(real)] : nearest(ctx, ref);
+}
+
+/** A link to nothing is a problem, unless it may be a page of a site or be written from the root. */
+function missingLink(ctx, p, at) {
+  if (p.fromRoot && exists(ctx.root, p.fromRoot)) return item("missing-path", at, [seenIn(p.fromRoot)]);
+  if (p.isSure) return item("broken-link", at, evidenceFor(ctx, p.ref));
+  const isHere = p.ref.includes("/") && stat(ctx.root, p.ref.split("/")[0]);
+  return isHere ? item("missing-path", at, evidenceFor(ctx, p.ref)) : item("unclear-link", at);
 }
 
 // ─── Specs ──────────────────────────────────────────────────────────────────
@@ -316,6 +343,8 @@ function checkCommands(ctx) {
     }
     if (d.negated) return item("negated-line", at);
     const others = packagesWith(ctx, run.name);
+    // "`npm test` in `skills/run/`" already says where.
+    if (others.some((o) => d.text.includes(path.posix.dirname(o.file)))) return item("other-folder", at);
     if (absent) return item("no-package-json", at, others);
     if (others.length > 0) return item("script-in-other-package", at, others);
     return run.sure ? item("missing-script", at, [seenIn("package.json")]) : item("tool-command", at);

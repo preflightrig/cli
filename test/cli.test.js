@@ -73,7 +73,7 @@ describe("check --json", () => {
     withRepo(fixtures.empty, (root) => {
       const { out } = cli(["check", root, "--json"], { isTTY: true });
       const report = JSON.parse(out);
-      assert.equal(report.version, pkg.version);
+      assert.equal(report.tool.version, pkg.version);
       assert.equal(report.root, root);
       assert.ok(!out.includes("\x1b["));
     }));

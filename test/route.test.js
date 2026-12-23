@@ -285,5 +285,5 @@ describe("route gate", () => {
 
 test("the route does not ship to npm", () => {
   const { files } = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
-  assert.deepEqual(files, ["bin", "src"]);
+  assert.deepEqual(files, ["bin", "src", "docs/agents.md"]);
 });

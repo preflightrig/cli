@@ -13,9 +13,52 @@ const MAX_PLACES = 5;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const place = ({ file, line }) => [file, line].filter((x) => x !== null).join(":");
 
-export function formatJson(report) {
-  return escapeJson(`${JSON.stringify(report, null, 2)}\n`);
+const SCHEMA_VERSION = 1; // docs/agents.md says when it goes up
+const MAX_ITEMS = 200;
+const MAX_EXAMPLES = 3;
+const LISTS = ["problems", "questions", "review"];
+
+/** The object as JSON with one item per line: short to read, and a diff shows what changed. */
+function toJson(object) {
+  const fields = Object.entries(object).map(([key, value]) => {
+    const isList = Array.isArray(value) && value.length > 0;
+    const text = isList ? `[\n${value.map((v) => `  ${JSON.stringify(v)}`).join(",\n")}\n]` : JSON.stringify(value);
+    return `${JSON.stringify(key)}: ${text}`;
+  });
+  return escapeJson(`{\n${fields.join(",\n")}\n}\n`);
 }
+
+const header = (version) => ({ schemaVersion: SCHEMA_VERSION, tool: { name: "preflightrig", version } });
+
+/** What was not checked, by reason: how many, and a few to look at. */
+function byReason(items) {
+  const reasons = new Map();
+  for (const { code, file, line, value } of items) {
+    if (!reasons.has(code)) reasons.set(code, { code, count: 0, examples: [] });
+    const reason = reasons.get(code);
+    reason.count++;
+    if (reason.examples.length < MAX_EXAMPLES) reason.examples.push({ file, line, value });
+  }
+  return [...reasons.values()];
+}
+
+export function formatJson({ version, root, verified, changed, notChecked, ...lists }) {
+  const present = LISTS.filter((name) => lists[name]);
+  const left = present.map((name) => [name, lists[name].length - MAX_ITEMS]).filter(([, n]) => n > 0);
+  const used = new Set(present.flatMap((name) => lists[name].map((i) => i.code)));
+  return toJson({
+    ...header(version),
+    root,
+    ...(verified && { verified }),
+    ...(changed && { changed }),
+    ...Object.fromEntries(present.map((name) => [name, lists[name].slice(0, MAX_ITEMS)])),
+    notChecked: byReason(notChecked),
+    ...(left.length > 0 && { omitted: Object.fromEntries(left) }),
+    help: Object.fromEntries([...used].map((code) => [code, `${CODES[code].says} ${CODES[code].advice}`])),
+  });
+}
+
+export const formatError = (version, code, message) => toJson({ ...header(version), error: { code, message } });
 
 /** One result: where and what, what it means, and what it is based on. */
 function lines(item, mark, p) {
@@ -64,7 +107,7 @@ function summary({ verified, problems, questions, notChecked, review = [], chang
     outcome,
     inPlace.length > 0 && `Found as stated: ${inPlace.map(([n, word]) => plural(n, word)).join(", ")}.`,
     undeclared.length > 0 && `Not declared: ${undeclared.map((i) => CODES[i.code].says).join(", ")}.`,
-    others > 0 && `Not checked: ${others} (--json lists them).`,
+    others > 0 && `Not checked: ${others} (--json says why).`,
   ]
     .filter(Boolean)
     .join(" ");

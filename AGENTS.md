@@ -33,8 +33,10 @@ Published to npm as `preflightrig`. Language of code, docs and output: English.
 - `src/files.js` — read-only file helpers
 - `src/ignore.js` — what git leaves out: ignored paths and submodules
 - `src/untrusted.js` — escapes and cuts text that comes from the analysed repo
+- `src/markdown.js` — tells a live link from code, comments and examples
 - `src/report.js` — text and JSON output
 - `scripts/route.mjs` — the route for changes here; it does not ship
+- `docs/agents.md` — how an agent uses the tool; it ships, and a test compares its codes with the source
 - `specs/` — one spec per change, with its state
 - `decisions/` — long-lived decisions, never rewritten (superseded instead)
 - `ROADMAP.md` — how each tool grows

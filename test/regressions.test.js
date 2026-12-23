@@ -117,7 +117,7 @@ describe("F8: only npm's placeholder counts as a placeholder", () => {
 });
 
 describe("F9: a target folder that cannot be read is a usage error", () => {
-  test("exit 2 with a message on stderr, not a silent result", { skip: skipAsRoot }, () =>
+  test("exit 2 with a message, not a silent result", { skip: skipAsRoot }, () =>
     withRepo(fixtures.complete, (root) => {
       fs.chmodSync(root, 0o000);
       let out = "";
@@ -130,8 +130,8 @@ describe("F9: a target folder that cannot be read is a usage error", () => {
         stderr: (s) => (err += s),
       });
       assert.equal(code, 2);
-      assert.equal(out, "");
-      assert.match(err, /Cannot read directory/);
+      assert.equal(err, "");
+      assert.match(JSON.parse(out).error.message, /Cannot read directory/);
     }));
 });
 

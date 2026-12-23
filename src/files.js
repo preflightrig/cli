@@ -113,6 +113,31 @@ export function namesIn(root, rel) {
   return names.get(real);
 }
 
+const sameName = (a, b) => a === b || a.normalize("NFC") === b.normalize("NFC");
+
+/**
+ * root/rel as it is written on disk, or null. Some systems find "README.MD"
+ * for README.md and others do not, so names are compared here.
+ */
+export function onDisk(root, rel) {
+  let at = ".";
+  for (const part of rel.split("/")) {
+    if (part === ".") continue;
+    const names = namesIn(root, at);
+    const name = names.find((n) => sameName(n, part)) ?? names.find((n) => n.toLowerCase() === part.toLowerCase());
+    if (!name) return null;
+    at = at === "." ? name : `${at}/${name}`;
+  }
+  return at;
+}
+
+/** True when root/rel is there with exactly that name. */
+export function exists(root, rel) {
+  if (!stat(root, rel)) return false;
+  const real = onDisk(root, rel);
+  return real === null || sameName(real, rel);
+}
+
 /**
  * Files under a folder (recursively), as paths relative to root, that
  * `accept(relPath)` keeps. Unreadable folders are skipped; symlinked folders
@@ -148,7 +173,10 @@ export function filesIn(root, rel, accept = () => true, limit = Infinity) {
 
 const MAX_INDEXED = 40_000;
 
-/** Every file and folder of the repo by its name, nearest first. node_modules and .git are left out. */
+/** A name without its last extension or its case: Setup.md and setup.txt are alike. */
+export const stem = (name) => name.replace(/(?<=.)\.\w+$/, "").toLowerCase();
+
+/** Every file and folder of the repo by its stem, nearest first. node_modules and .git are left out. */
 export function indexNames(root) {
   const index = new Map();
   const pending = ["."];
@@ -165,8 +193,9 @@ export function indexNames(root) {
     for (const entry of entries) {
       if (entry.name === "node_modules" || entry.name === ".git") continue;
       const child = dir === "." ? entry.name : `${dir}/${entry.name}`;
-      if (!index.has(entry.name)) index.set(entry.name, []);
-      index.get(entry.name).push(child);
+      const key = stem(entry.name);
+      if (!index.has(key)) index.set(key, []);
+      index.get(key).push(child);
       seen++;
       if (entry.isDirectory()) pending.push(child);
     }

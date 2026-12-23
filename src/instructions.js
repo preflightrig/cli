@@ -3,6 +3,7 @@
 // with its file, line and nearest heading. Read-only and bounded.
 import { posix } from "node:path";
 import { stat, readText, filesIn, insideRepo } from "./files.js";
+import { linkTargets, readLines } from "./markdown.js";
 
 export const INSTRUCTION_FILES = [
   "AGENTS.md",
@@ -38,32 +39,64 @@ export const longLines = (files) =>
     text.split("\n").flatMap((l, i) => (l.length > MAX_LINE ? [{ file: rel, line: i + 1 }] : [])),
   );
 
-const ONE_COMPUTER = /^(file:\/\/)?(\/(Users|home)\/|\/?[A-Za-z]:[\\/])/;
+// "/home/start" may be a page of a site; after file://, or with a drive, there is no doubt.
+const ONE_COMPUTER = /^(file:\/\/\/?(Users|home|[A-Za-z]:)\/|\/Users\/[^/]+\/[^/]+|[A-Za-z]:[\\/])/;
 const TEMPLATE = /(^|[^A-Za-z])(N{3,}|X{3,}|YYYY)([^A-Za-z]|$)/;
 
+/** A model of a path. "..." and "…" mean "and so on", not a folder. */
+const isPattern = (s) =>
+  /[*?<>{}[\]]/.test(s) || s.split("/").some((seg) => seg === "..." || seg === "…") || TEMPLATE.test(s) || /^path\/to\//.test(s);
+
 /**
- * Reads a code span or link target as a path.
+ * Reads the target of a link in the file `from`.
+ * @returns {{ref: string, fromRoot?: string, isSure: boolean} | {code: string, value: string} | null}
+ *          `ref` starts at the root of the repository; `fromRoot` is the same
+ *          target read from the root, when that is another place; null when it
+ *          is not a file
+ */
+export function asLink(raw, from) {
+  if (raw === null) return { code: "unclear-link", value: null };
+  if (ONE_COMPUTER.test(raw)) return { code: "local-link", value: raw.split("#")[0] };
+  const isCursors = raw.startsWith("mdc:");
+  const target = isCursors ? raw.slice(4) : raw;
+  if (!target || /^(#|\/\/|[a-z][a-z0-9+.-]*:)/i.test(target)) return null;
+  const s = decode(target.split(/[?#]/)[0]).replaceAll("\\", "/").replace(/(\.\w+):\d+(:\d+)?$/, "$1"); // a.py:117
+  if (!s) return null;
+  if (isPattern(s)) return { code: "path-pattern", value: s };
+  const isRooted = s.startsWith("/") || isCursors || /\.mdc$/.test(from);
+  const clean = (rel) => posix.normalize(rel).replace(/^\/+|\/+$/g, "");
+  const here = clean(isRooted ? s : posix.join(posix.dirname(from), s));
+  if (!insideRepo(here)) return { code: "outside-path", value: s };
+  const fromRoot = clean(s);
+  return {
+    ref: here || ".",
+    isDir: s.endsWith("/"),
+    ...(fromRoot !== here && insideRepo(fromRoot) && { fromRoot }),
+    // "/docs/a.md" may be a page of a site, and "foo/bar" anything.
+    isSure: !s.startsWith("/") && (FILE_EXT.test(s) || s.endsWith("/")),
+  };
+}
+
+/**
+ * Reads a code span as a path.
  * @returns {{ref: string, isDir: boolean} | {code: string, value: string} | null}
  *          null when it is not a path; a code when it is one that cannot be checked
  */
-export function asPath(raw, isLink = false) {
+export function asPath(raw) {
   let s = raw.trim();
   // "`file.md § Section`" and "`file.md#anchor`" name the file.
-  s = isLink ? s.split(/[?#]/)[0] : s.replace(/\s[§#].*$/, "").replace(/#.*$/, "").trim();
+  s = s.replace(/\s[§#].*$/, "").replace(/#.*$/, "").trim();
   s = s.replace(/^\.\//, "").replace(/:\d+(:\d+)?$/, "");
   // `a.ts:12-20`, `a.ts:L12`, `a.py::test_x` and `a.py:load()` name the file too.
   s = s.replace(/^([^\s:]+\.[A-Za-z][A-Za-z0-9]{0,7}):\S*$/, "$1");
   const isDir = s.endsWith("/");
   s = s.replace(/\/+$/, "");
-  if (isLink && ONE_COMPUTER.test(s)) return { code: "local-link", value: s };
   if (!s || s.includes("://") || s.startsWith("mailto:")) return null;
   if (/^\.\.\/[\w./-]+$/.test(s) || !insideRepo(s)) return s.startsWith("../") ? { code: "outside-path", value: s } : null;
   if (/^[/~@\-.]/.test(s) && !/^\.[\w-]/.test(s)) return null;
   const segments = s.split("/");
-  const badChars = BAD_PATH_CHARS.test(isLink ? s.replaceAll(" ", "") : s);
-  // "..." and "…" mean "and so on", not a folder.
-  const pattern = /[*?<>{}[\]]/.test(s) || segments.some((seg) => seg === "..." || seg === "…") || TEMPLATE.test(s) || /^path\/to\//.test(s);
-  if (pattern) return segments.length > 1 && /^[\w.*-][^\s()$"'`=;|!]*$/.test(s) ? { code: "path-pattern", value: s } : null;
+  const badChars = BAD_PATH_CHARS.test(s);
+  if (isPattern(s)) return segments.length > 1 && /^[\w.*-][^\s()$"'`=;|!]*$/.test(s) ? { code: "path-pattern", value: s } : null;
   if (badChars || segments.includes("..")) return null;
   if (!isDir && segments.length === 1 && !FILE_EXT.test(s)) return null;
   return { ref: s, isDir };
@@ -104,7 +137,7 @@ const OURS = /^(project|repo|repository|package|app|library|module|codebase|it|t
 const ANOTHER = /^(private|other|another|upstream|sister|website)\s/i;
 const NOT_BEFORE = /\b(no|never|not|without|don['’]t|instead of|rather than|legacy|removed|deleted|reintroduce)\b/i;
 const NOT_AFTER =
-  /\b(does not exist|doesn['’]t exist|do not exist|don['’]t exist|is gone|(was|were|been) (removed|deleted|renamed)|no longer|deprecated|not (found|present|used))\b/i;
+  /\b(does not exist|doesn['’]t exist|do not exist|don['’]t exist|is gone|removed (under|in|by|from)|(was|were|been) (removed|deleted|renamed)|no longer|deprecated|not (found|present|used))\b/i;
 const LATER = /\b(creates?|created|writes?|generates?|generated|saves?|puts?|stores?|outputs?|produces?|e\.g\.|for example|such as|example:)(\s|$)/i;
 const NEW_BLOCK = /^[\s>]*([-*+|#]|\d+[.)]|$)/;
 
@@ -115,7 +148,8 @@ function flagsAt(lines, i, index, length) {
   // A paragraph goes on from the line before; a list item, table row or heading does not.
   const previous = NEW_BLOCK.test(lineText) || i === 0 ? "" : lines[i - 1].slice(-200);
   const before = plain(`${previous} ${lineText.slice(Math.max(0, index - 300), index)}`);
-  const after = plain(lineText.slice(index + length, index + length + 200));
+  const next = NEW_BLOCK.test(lines[i + 1] ?? "") ? "" : lines[i + 1].slice(0, 200);
+  const after = plain(`${lineText.slice(index + length, index + length + 200)} ${next}`);
   const clause = before.split(/(?:[;!?]|(?<!e\.g|i\.e)\.)\s/).pop();
   const [, word, owner] = `${lines[i - 1]?.slice(-100) ?? ""} ${before.slice(-100)}`.match(OWNER) ?? [];
   return {
@@ -139,6 +173,7 @@ export function extractDeclarations(files) {
     let heading = "";
     let fence = null;
     const lines = linesOf(text);
+    const kinds = readLines(lines);
     lines.forEach((lineText, i) => {
       const at = { file: rel, line: i + 1, context: `${heading} ${lineText}`, text: lineText.trim() };
 
@@ -157,49 +192,44 @@ export function extractDeclarations(files) {
         }
         return any;
       };
-      const readPath = (raw, isLink, flags) => {
-        const path = asPath(raw, isLink);
-        const dir = posix.dirname(rel);
-        // A link starts from its own file, so there "../" may stay in the repository.
-        const near = isLink && dir !== "." && asPath(posix.join(dir, raw.split(/[?#]/)[0]), true);
+      const readPath = (raw, flags) => {
+        const path = asPath(raw);
         if (path?.ref) paths.push({ ...at, ...path, ...flags });
-        else if (near?.ref) paths.push({ ...at, ...near, ...flags });
         else if (path?.code) others.push({ file: rel, line: i + 1, ...path });
       };
 
-      if (/^\s*(```|~~~)/.test(lineText)) {
-        if (fence?.unread) others.push({ code: "code-block", file: rel, line: fence.line, value: null });
-        fence = fence ? null : { line: i + 1, elsewhere: false, unread: false };
-        return;
-      }
-      if (fence) {
+      const { fence: part, live, hasComment } = kinds[i];
+      if (part === "open") fence = { line: i + 1, elsewhere: false, unread: false };
+      if (part === "in") {
         const read = readCommands(lineText, fence, { negated: false, later: false });
         if (!read && lineText.includes("/")) fence.unread = true;
-        return;
+      }
+      if (part === "close" && fence.unread) others.push({ code: "code-block", file: rel, line: fence.line, value: null });
+      if (part) return;
+      if (hasComment) {
+        others.push({ code: "html-comment", file: rel, line: i + 1, value: null });
+        if (!live.trim()) return;
       }
       const h = lineText.match(/^#{1,6}\s+(.*)/);
       if (h) heading = h[1];
       at.context = `${heading} ${lineText}`;
       for (const m of lineText.matchAll(/`([^`\n]+)`/g)) {
         const flags = flagsAt(lines, i, m.index, m[0].length);
-        if (!readCommands(m[1], { elsewhere: false }, flags)) readPath(m[1], false, flags);
+        if (!readCommands(m[1], { elsewhere: false }, flags)) readPath(m[1], flags);
       }
-      // A link inside a code span is an example of how to write one.
-      const outside = lineText.replace(/`[^`]*`/g, (span) => " ".repeat(span.length));
-      const link = { foreign: false, negated: false, later: false, isLink: true };
-      for (const m of outside.matchAll(/\]\(\s{0,9}<?([^)\s>]{1,1000})>?(?:\s{1,9}"[^"]{0,1000}")?\s{0,9}\)/g)) {
-        readPath(safeDecode(m[1]), true, link);
+      for (const target of linkTargets(live)) {
+        const link = asLink(target, rel);
+        if (link?.ref) paths.push({ ...at, ...link, isLink: true });
+        else if (link?.code) others.push({ file: rel, line: i + 1, ...link });
       }
-      const definition = outside.match(/^\s{0,3}\[[^\]]{1,200}\]:\s{0,9}<?([^\s>]{1,1000})/);
-      if (definition) readPath(safeDecode(definition[1]), true, link);
     });
   }
   return { paths, commands, others };
 }
 
-function safeDecode(s) {
+function decode(s) {
   try {
-    return decodeURI(s);
+    return decodeURIComponent(s);
   } catch {
     return s;
   }

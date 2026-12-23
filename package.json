@@ -8,7 +8,8 @@
   },
   "files": [
     "bin",
-    "src"
+    "src",
+    "docs/agents.md"
   ],
   "scripts": {
     "test": "node --test \"test/*.test.js\"",

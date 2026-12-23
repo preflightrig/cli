@@ -249,11 +249,6 @@ describe("text output", () => {
   test("a question is marked apart", () => assert.match(cli({}).out, /\? /));
 });
 
-test("--json carries the four lists", () => {
-  const report = JSON.parse(cli(good, "--json").out);
-  assert.deepEqual(Object.keys(report), ["version", "root", "verified", "problems", "questions", "notChecked"]);
-});
-
 // Found by the independent review of part 2.
 describe("commands that are not a contradiction", () => {
   const web = { "package.json": { scripts: { test: "x", lint: "x" } }, "web/package.json": { scripts: { "test:e2e": "x", build: "x" } } };
@@ -271,7 +266,7 @@ describe("commands that are not a contradiction", () => {
   });
 
   test("a script that another package of the repository has is a question, and says where", () => {
-    const r = look({ "AGENTS.md": "In `web/`, run `npm run test:e2e`.\n", ...web });
+    const r = look({ "AGENTS.md": "Then run `npm run test:e2e`.\n", ...web });
     assert.deepEqual(r.problems, []);
     assert.equal(r.questions[0].code, "script-in-other-package");
     assert.equal(r.questions[0].evidence[0].file, "web/package.json");
@@ -334,7 +329,7 @@ describe("paths that are not a contradiction", () => {
 
   test("links in an imported file start from that file", () => {
     const r = look({ "AGENTS.md": "@docs/g.md\n", "docs/g.md": "[x](src/x.md) [y](../src/y.md) [z](src/gone.md)\n", "docs/src/x.md": "", "src/y.md": "" });
-    assert.deepEqual([brief(r.problems).map(([, , , v]) => v), r.verified.paths], [["src/gone.md"], 2]);
+    assert.deepEqual([brief(r.problems).map(([, , , v]) => v), r.verified.paths], [["docs/src/gone.md"], 2]);
   });
 
   test("templates and patterns are listed, not judged", () => {
