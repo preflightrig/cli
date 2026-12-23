@@ -377,8 +377,8 @@ describe("nothing is dropped in silence", () => {
     assert.ok(codes({ "AGENTS.md": "word\n".repeat(120_000) }).includes("large-file"));
     const big = codes({ "AGENTS.md": "`npm test`", "package.json": `{"a":"${"x".repeat(600_000)}"}` });
     assert.ok(big.includes("large-file") && !big.includes("invalid-json"));
-    const rules = Object.fromEntries([...Array(60).keys()].map((i) => [`.cursor/rules/${i}.mdc`, "x"]));
-    assert.ok(codes(rules).includes("too-many-files"));
+    const rules = Object.fromEntries([...Array(210).keys()].map((i) => [`.cursor/rules/${i}.mdc`, "x"]));
+    assert.equal(codes(rules).filter((c) => c === "unread-instructions").length, 10);
   });
 
   test("a package.json that is not an object", () => {

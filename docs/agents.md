@@ -2,6 +2,8 @@
 
 `preflightrig check` compares what a repository's agent instructions say (`AGENTS.md`, `CLAUDE.md`, Cursor rules and similar) with its files. It only reads: no network, no git, no commands from the repository.
 
+It reads them at the root and, as Claude Code loads them, `AGENTS.md`, `CLAUDE.md` and `.claude/rules/` in any folder. There, a path or command is right if it is so from any folder between that file and the root. `unread-instructions` names the ones it found and left out.
+
 ## When to run it
 
 - **After moving, renaming, deleting or changing files**, before you finish:
@@ -72,7 +74,7 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 | `broken-link`, `local-link`, `removed-path`, `missing-script`, `placeholder-script` | `problems` |
 | `missing-path`, `missing-spec-folder`, `empty-spec-folder`, `script-in-other-package`, `no-package-json`, `no-instructions` | `questions` |
 | `cites-changed-file`, `names-removed-file`, `runs-changed-script` | `review` |
-| `unclear-link`, `hidden-text`, `partial-path`, `submodule-path`, `later-path`, `optional-path`, `ignored-by-git`, `other-repository`, `unreadable-path`, `outside-path`, `path-pattern`, `negated-line`, `unknown-folder`, `other-folder`, `command-pattern`, `code-block`, `tool-command`, `other-command`, `linked-doc`, `long-line`, `large-file`, `too-many-files`, `unreadable-file`, `invalid-json`, `specs-not-declared`, `tests-not-declared`, `linter-not-declared` | `notChecked` |
+| `unclear-link`, `hidden-text`, `partial-path`, `submodule-path`, `later-path`, `optional-path`, `ignored-by-git`, `other-repository`, `unreadable-path`, `outside-path`, `path-pattern`, `negated-line`, `unknown-folder`, `other-folder`, `command-pattern`, `code-block`, `tool-command`, `other-command`, `linked-doc`, `long-line`, `large-file`, `unread-instructions`, `too-many-files`, `unreadable-file`, `invalid-json`, `specs-not-declared`, `tests-not-declared`, `linter-not-declared` | `notChecked` |
 
 ## Three uses
 

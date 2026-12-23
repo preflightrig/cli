@@ -167,9 +167,10 @@ export function exists(root, rel) {
  * Files under a folder (recursively), as paths relative to root, that
  * `accept(relPath)` keeps. Unreadable folders are skipped; symlinked folders
  * are not entered (so the walk stays in the repo and cannot loop);
- * node_modules and .git are skipped. Stops after `limit` matches.
+ * node_modules and .git are skipped, and so are the folders that `enter(relPath)`
+ * turns down. Stops after `limit` matches.
  */
-export function filesIn(root, rel, accept = () => true, limit = Infinity) {
+export function filesIn(root, rel, accept = () => true, limit = Infinity, enter = () => true) {
   if (!stat(root, rel)?.isDirectory()) return [];
   const found = [];
   const pending = [rel];
@@ -186,7 +187,7 @@ export function filesIn(root, rel, accept = () => true, limit = Infinity) {
     for (const entry of entries) {
       const child = dir === "." ? entry.name : `${dir}/${entry.name}`;
       if (entry.isDirectory()) {
-        if (entry.name !== "node_modules" && entry.name !== ".git") pending.push(child);
+        if (entry.name !== "node_modules" && entry.name !== ".git" && enter(child)) pending.push(child);
       } else if (accept(child) && (entry.isFile() || stat(root, child)?.isFile())) {
         found.push(child);
         if (found.length >= limit) break;

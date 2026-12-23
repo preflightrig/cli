@@ -1,5 +1,6 @@
 ---
-status: pending
+status: active
+approved: "@gala1234 2026-12-23"
 owner: "@gala1234"
 date: 2026-12-23
 version: 0.4.0
@@ -23,11 +24,11 @@ Five agents answered the same questions about a first draft, separately (a codin
 
 ### 1. Every instruction file an agent would load
 
-- [ ] It reads `.claude/CLAUDE.md`, `.claude/rules/**/*.md`, and `AGENTS.md`, `CLAUDE.md` and `.claude/rules/` in subfolders, and follows imports four levels deep, as Claude Code does. The limit of files stays, and grows only if a pilot repository needs it.
-- [ ] In a file in a subfolder, a path or command is tried from that folder and from the root. If either has it, it is right.
-- [ ] Scripts are looked up in the nearest `package.json`, then in the root's.
-- [ ] The same false line gives the same result in each of those places.
-- [ ] Instruction files that it finds and does not read (skills, `CLAUDE.local.md`, over the limit) are named in "not checked", and the one-line answer says how many.
+- [x] It reads `.claude/CLAUDE.md`, `.claude/rules/**/*.md`, and `AGENTS.md`, `CLAUDE.md` and `.claude/rules/` in subfolders (and `.claude/AGENTS.md`), and follows imports four levels deep, as Claude Code does. The limit of files goes from 50 to 200: one pilot repository has 140. Proof: `test/everywhere.test.js`
+- [x] In a file in a subfolder, a path or command is tried from that folder, from the root and from those between. If any has it, it is right. Proof: `test/everywhere.test.js`
+- [x] Scripts are looked up in the nearest `package.json`, then in the root's. Proof: `test/everywhere.test.js`
+- [x] The same false line gives the same result in each of those places. Two exceptions, where a subfolder would give more doubtful questions than real ones: a short name with no extension, such as `login/options`, and a loose name in capitals, such as `SOUL.md`. Proof: `test/everywhere.test.js`
+- [x] Instruction files that it finds and does not read (skills, subagents, `CLAUDE.local.md`, those of a template or a fixture, over the limit) are named in "not checked", and the one-line answer says how many. Proof: `test/everywhere.test.js`
 
 ### 2. `--changed` separates what you broke
 
@@ -77,7 +78,7 @@ Built in `create-preflightrig`, after the rest is on npm, with its own spec ther
 - **Follow Anthropic's current practice, and serve agents first** — @gala1234, 2026-12-23.
 - **Ask several agents, against what exists and what Anthropic recommends** — @gala1234, 2026-12-23.
 
-Proposed by the agent that drafted this, and not approved yet:
+Proposed by the agent that drafted this, and approved with the plan by @gala1234, 2026-12-23:
 
 - **Reading everything and not blaming come first**, before more kinds of checks: both are faults of the published version.
 - **Compete on the moment of the change, not on the number of rules.**
