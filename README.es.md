@@ -27,18 +27,18 @@ Cuando todo va bien, escribe una sola línea. La salida del comando está en ing
 Un agente que mueve o borra un archivo no suele darse cuenta de que `AGENTS.md` lo sigue nombrando. `--changed` se lo dice antes de que termine:
 
 ```bash
-git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -
+git diff --no-renames --relative HEAD | npx preflightrig check --changed -
 ```
 
 ![Un agente de IA mueve un archivo. Antes de terminar ejecuta preflightrig check --changed, que marca la línea 4 de AGENTS.md con una cruz roja, y el agente corrige esa línea](https://raw.githubusercontent.com/preflightrig/cli/main/docs/check-changed.gif)
 
-Responde con dos cosas: lo que el cambio ha dejado falso, y las líneas que hablan de los archivos cambiados, para releerlas. En 342 commits reales, 4 de cada 10 tenían algo que releer, normalmente una línea.
+Responde con dos cosas: lo que el cambio ha dejado falso, y las líneas que hablan de los archivos cambiados, para releerlas. Un error que ya estaba no detiene al agente. En 342 commits reales, 4 de cada 10 tenían algo que releer, normalmente una línea.
 
 Para que tu agente lo ejecute, añade esto a tu `AGENTS.md`:
 
 ```markdown
 - After moving, renaming, deleting or changing files, run
-  `git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -`
+  `git diff --no-renames --relative HEAD | npx preflightrig check --changed -`
   and correct the instructions that your change made false.
 ```
 
@@ -51,6 +51,7 @@ Para que tu agente lo ejecute, añade esto a tu `AGENTS.md`:
 | **✗ Problema** | Los archivos contradicen las instrucciones | Un enlace a un archivo que no está; `npm run lint` sin ese script; un archivo que este cambio ha borrado |
 | **? Pregunta** | Algo no está donde se nombra, y los archivos no dicen por qué | Una ruta que no está: puede haberse movido, o ser un ejemplo |
 | **Releer** (`Read again`) | Solo con `--changed`: una línea habla de un archivo que ha cambiado | Solo quien la lea sabe si sigue siendo verdad |
+| **Ya estaba** (`Already there`) | Solo con `--changed`: estaba mal antes de tu cambio | Un enlace roto antiguo en una línea que no has tocado. No hace fallar el comando |
 | **No comprobado** (`Not checked`) | Ha visto algo y no lo ha comprobado | Contado por motivo en `--json` |
 
 Solo los problemas hacen fallar el comando. No hay nota: un repositorio sin specs o sin linter no está mal, así que solo sale una línea diciendo que no se declara ninguno.
@@ -76,7 +77,7 @@ Lo probamos con 40 repositorios públicos que no había visto nunca, con dos mod
 ```bash
 npx preflightrig check              # carpeta actual
 npx preflightrig check ../otro      # otra carpeta
-npx preflightrig check --changed -  # solo lo que afecta a una lista de archivos cambiados
+npx preflightrig check --changed -  # solo lo que afecta a un diff o a una lista de archivos cambiados
 npx preflightrig check --json       # para programas y agentes
 npx preflightrig check --strict     # falla también si hay preguntas
 npx preflightrig check --no-animation

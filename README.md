@@ -27,18 +27,18 @@ When all is well it prints one line.
 An agent that moves or deletes a file rarely notices that `AGENTS.md` still names it. `--changed` tells it, before it finishes:
 
 ```bash
-git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -
+git diff --no-renames --relative HEAD | npx preflightrig check --changed -
 ```
 
 ![An AI agent moves a file. Before it finishes, it runs preflightrig check --changed, which marks line 4 of AGENTS.md with a red cross, and the agent corrects that line](https://raw.githubusercontent.com/preflightrig/cli/main/docs/check-changed.gif)
 
-It answers with two things: what the change made false, and the lines about the files that changed, to read again. In 342 real commits, 4 in 10 had something to read again, usually one line.
+It answers with two things: what the change made false, and the lines about the files that changed, to read again. A mistake that was there before does not stop the agent. In 342 real commits, 4 in 10 had something to read again, usually one line.
 
 To have your agent run it, add this to your `AGENTS.md`:
 
 ```markdown
 - After moving, renaming, deleting or changing files, run
-  `git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -`
+  `git diff --no-renames --relative HEAD | npx preflightrig check --changed -`
   and correct the instructions that your change made false.
 ```
 
@@ -51,6 +51,7 @@ To have your agent run it, add this to your `AGENTS.md`:
 | **✗ Problem** | The files contradict the instructions | A link to a file that is not there; `npm run lint` with no such script; a file this change removed |
 | **? Question** | Something is not where it is named, and the files cannot say why | A path that is not there: it may have moved, or be an example |
 | **Read again** | Only with `--changed`: a line is about a file that changed | Only a reader can tell if it is still true |
+| **Already there** | Only with `--changed`: it was wrong before your change | An old dead link on a line you did not touch. It does not fail |
 | **Not checked** | It saw something and did not check it | Counted by reason in `--json` |
 
 Only problems fail the command. There is no score: a repo without specs or a linter is not wrong, so it gets one line saying that none is declared.
@@ -76,7 +77,7 @@ We tried it on 40 public repositories it had never seen, with two AI models from
 ```bash
 npx preflightrig check              # current directory
 npx preflightrig check ../other     # another directory
-npx preflightrig check --changed -  # only what a list of changed files concerns
+npx preflightrig check --changed -  # only what a diff, or a list of changed files, concerns
 npx preflightrig check --json       # for programs and agents
 npx preflightrig check --strict     # fail on questions too
 npx preflightrig check --no-animation
