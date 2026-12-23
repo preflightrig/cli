@@ -17,7 +17,7 @@ const SCHEMA_VERSION = 1; // docs/agents.md says when it goes up
 const MAX_ITEMS = 200;
 const MAX_EXAMPLES = 3;
 const UNREAD = "unread-instructions";
-const LISTS = ["problems", "questions", "review"];
+const LISTS = ["problems", "questions", "review", "alreadyThere"];
 
 /** The object as JSON with one item per line: short to read, and a diff shows what changed. */
 function toJson(object) {
@@ -61,10 +61,12 @@ export function formatJson({ version, root, verified, changed, notChecked, ...li
 
 export const formatError = (version, code, message) => toJson({ ...header(version), error: { code, message } });
 
+const headOf = (item) => [place(item), item.value].filter(Boolean).map(shown).join("  ");
+
 /** One result: where and what, what it means, and what it is based on. */
 function lines(item, mark, p) {
   const { says, advice } = CODES[item.code];
-  const head = [place(item), item.value].filter(Boolean).map(shown).join("  ");
+  const head = headOf(item);
   const evidence = item.evidence.map((e) => shown([place(e), e.value].filter(Boolean).join(" ")));
   const also = item.also.slice(0, MAX_PLACES).map((e) => shown(place(e))).join(", ");
   const more = item.also.length - MAX_PLACES;
@@ -76,7 +78,7 @@ function lines(item, mark, p) {
   ];
 }
 
-function changeSummary({ problems, questions, review, notChecked, changed }, p) {
+function changeSummary({ problems, questions, review, alreadyThere = [], notChecked, changed }, p) {
   if (changed.paths + changed.outside === 0) return "The list was empty: nothing to check.";
   const counts = [
     [problems, "problem"],
@@ -87,12 +89,14 @@ function changeSummary({ problems, questions, review, notChecked, changed }, p) 
   const outside = changed.outside > 0 ? ` Outside this folder: ${changed.outside}.` : "";
   const unchecked = notChecked.length > 0 ? ` Not checked: ${notChecked.length} (--json says why).` : "";
   const outcome = said ? p("bold", `${said}.`) : p("green", "No instructions to update.");
-  return `${outcome} Changed: ${plural(changed.paths, "file")}.${outside}${unchecked}`;
+  const before = alreadyThere.length > 0 ? ` Already there before this change: ${alreadyThere.length}.` : "";
+  return `${outcome} Changed: ${plural(changed.paths, "file")}.${before}${outside}${unchecked}`;
 }
 
 /** One line: the outcome, what was found, and what was left out. */
-function summary({ verified, problems, questions, notChecked, review = [], changed }, p) {
-  if (changed) return changeSummary({ problems, questions, review, notChecked, changed }, p);
+function summary(report, p) {
+  if (report.changed) return changeSummary(report, p);
+  const { verified, problems, questions, notChecked } = report;
   const counts = [problems.length > 0 && plural(problems.length, "problem"), questions.length > 0 && plural(questions.length, "question")];
   const outcome =
     problems.length + questions.length === 0
@@ -124,6 +128,7 @@ export function formatText(report, { color = false } = {}) {
     ...report.problems.map((i) => lines(i, p("red", "✗"), p)),
     ...report.questions.map((i) => lines(i, p("yellow", "?"), p)),
     ...(report.review ?? []).map((i) => lines(i, p("bold", "→"), p)),
+    ...(report.alreadyThere?.length > 0 ? [report.alreadyThere.slice(0, MAX_PLACES).map((i) => p("dim", `· ${headOf(i)}`))] : []),
   ].flatMap((l) => [...l, ""]);
   return `${[...out, summary(report, p)].join("\n")}\n`;
 }

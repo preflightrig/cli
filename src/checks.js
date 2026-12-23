@@ -4,8 +4,10 @@
 // once and returns items: { code, file, line, value, also[], evidence[] }.
 // src/codes.js says what each code means. Everything here only reads.
 import path from "node:path";
-import { startReading, stat, readText, filesIn, namesIn, indexNames, whyMissing, exists, onDisk, stem } from "./files.js";
+import { startReading, stat, readText, filesIn, namesIn, indexNames, whyMissing, exists, onDisk, realPlace, stem } from "./files.js";
 import { gitignored, inSubmodule } from "./ignore.js";
+import { lineBefore, textBefore } from "./diff.js";
+import { Past } from "./past.js";
 import { clip } from "./untrusted.js";
 import { CODES, GROUP_OF } from "./codes.js";
 import { readInstructions, extractDeclarations, longLines, placesOf, INSTRUCTION_FILES } from "./instructions.js";
@@ -105,13 +107,17 @@ function readPackageJson(root, rel = "package.json") {
   const { text, error, isCut } = readText(root, rel);
   if (text === null) return { pkg: null, unreadable: error, absent: !error };
   if (isCut) return { pkg: null, isCut };
+  const pkg = parsePackage(text);
+  return pkg ? { pkg } : { pkg: null, invalid: true };
+}
+
+function parsePackage(text) {
   try {
     const pkg = JSON.parse(text);
-    if (pkg && typeof pkg === "object" && !Array.isArray(pkg)) return { pkg };
+    return pkg && typeof pkg === "object" && !Array.isArray(pkg) ? pkg : null;
   } catch {
-    // Reported below.
+    return null;
   }
-  return { pkg: null, invalid: true };
 }
 
 /** Everything the checks need, read once. `own` leaves out linked documents. */
@@ -393,6 +399,43 @@ const scriptIn = (pkg, name) => {
 const EXAMPLE = /(^|\/)(examples?|samples?|demos?|playgrounds?)\//i;
 const runsNothing = (script) => !script.trim() || NPM_PLACEHOLDER.test(script.trim());
 
+const MAX_NAME = 50;
+const MAX_COMPARED = 200; // missing scripts; a report shows no more
+
+/** True when one name turns into the other with one change, or two in a long one. */
+function isTypo(a, b) {
+  const most = a.length >= 8 ? 2 : 1;
+  if (a.length < 4 || Math.abs(a.length - b.length) > most) return false;
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    row = next;
+  }
+  return row.at(-1) <= most;
+}
+
+/** How alike two script names are: 0 is the most, null is not alike. */
+function likeness(name, other) {
+  const [a, b] = [name, other].map((n) => n.split(/[:_.-]/));
+  const letters = (s) => [...s].sort().join("");
+  if (a.slice().sort().join() === b.slice().sort().join() || letters(name) === letters(other)) return 0;
+  if (b.includes(name) || a.includes(other)) return 1;
+  return (name.length >= 4 && other.includes(name)) || isTypo(name, other) ? 2 : null;
+}
+
+/** The scripts whose name is closest to one that is missing. The nearest package.json comes first, also when it has none. */
+function closest(packages, name) {
+  const isShort = (n) => n.length <= MAX_NAME;
+  const alike = packages.flatMap(({ rel, pkg }) =>
+    Object.keys(isShort(name) ? pkg?.scripts ?? {} : {}).slice(0, 500).filter(isShort).map((other) => ({ rel, other, score: likeness(name, other) })),
+  );
+  const best = alike.filter((o) => o.score !== null).sort((x, y) => x.score - y.score).slice(0, 3).map(({ rel, other }) => seenIn(rel, other));
+  const nearest = packages[0].rel;
+  const own = best.filter((e) => e.file === nearest);
+  return own.length > 0 ? [...own, ...best.filter((e) => e.file !== nearest)] : [seenIn(nearest), ...best];
+}
+
 /** Other package.json files of the repository that have this script, up to three. */
 function packagesWith(ctx, name) {
   ctx.packages ??= filesIn(ctx.root, ".", (f) => f.endsWith("/package.json"), 300).map((rel) => ({ rel, ...readPackageJson(ctx.root, rel) }));
@@ -400,6 +443,7 @@ function packagesWith(ctx, name) {
 }
 
 function checkCommands(ctx) {
+  let compared = 0;
   return unique(ctx.own.commands, "cmd").flatMap((d) => {
     const at = { file: d.file, line: d.line, value: d.cmd };
     if (!isRun(d.cmd, TEST_WORDS) && !isRun(d.cmd, LINT_WORDS)) return item("other-command", at);
@@ -427,7 +471,7 @@ function checkCommands(ctx) {
     if (packages.length === 0) return item("no-package-json", at, others);
     if (others.length > 0) return item("script-in-other-package", at, others);
     if (EXAMPLE.test(d.file) && packages[0].rel === "package.json") return item("no-package-json", at, [seenIn("package.json")]);
-    return run.sure ? item("missing-script", at, [seenIn(packages[0].rel)]) : item("tool-command", at);
+    return run.sure ? item("missing-script", at, compared++ < MAX_COMPARED ? closest(packages, run.name) : [seenIn(packages[0].rel)]) : item("tool-command", at);
   });
 }
 
@@ -483,14 +527,16 @@ function checkChanged(ctx) {
     const alike = byName(ctx, path.posix.basename(p.ref)).filter((rel) => rel.endsWith(`/${p.ref}`));
     return alike.length === 1 && isNews(alike[0]);
   });
-  // The list does not say which script changed, so all its lines are one result.
+  // A list does not say which script changed, so all its lines are one result.
   const commands = unique(own.commands, "cmd").flatMap((d) => {
     if (d.elsewhere) return [];
     const [tool] = d.cmd.split(/\s+/);
     const run = scriptOf(d.cmd);
     const tasks = foldersOf(ctx, d.file).flatMap((dir) => (TASK_FILES[tool] ?? []).map((f) => path.posix.join(dir, f)));
     const from = tasks.find((f) => changed.files.has(f)) ?? (run && packagesOf(ctx, d.file).find(({ pkg }) => scriptIn(pkg, run.name) !== null)?.rel);
-    return from && changed.files.has(from) ? [again("runs-changed-script", d, from)] : [];
+    // npm also runs the scripts called pre and post.
+    const isSame = run && changed.diff && ![run.name, `pre${run.name}`, `post${run.name}`].some((name) => isOtherScript(ctx, from, name));
+    return from && changed.files.has(from) && !isSame ? [again("runs-changed-script", d, from)] : [];
   });
   // Trees and plain text, where a name is not marked as a path.
   const cited = new Set(own.paths.map((p) => `${p.file}:${p.line}:${p.ref}`));
@@ -525,7 +571,57 @@ function concerns(ctx, i) {
   if (!i.file) return false;
   if (FROM_PACKAGE.has(i.code)) return foldersOf(ctx, i.file).some((folder) => files.has(packageIn(folder)));
   if (!i.value) return false;
-  return placesFor(ctx, { ref: i.value, file: i.file }).some((ref) => files.has(ref) || folders.has(ref)) || endings.has(i.value);
+  // A changed path with something below is a link or a submodule.
+  const isBelow = (ref) => ref.split("/").some((_, at, parts) => at > 0 && files.has(parts.slice(0, at).join("/")));
+  return placesFor(ctx, { ref: i.value, file: i.file }).some((ref) => files.has(ref) || folders.has(ref) || isBelow(ref)) || endings.has(i.value);
+}
+
+/** True when the change made this script what it is, or removed it; also when the diff does not let us know. */
+function isOtherScript(ctx, rel, name) {
+  if (!ctx.changed.files.has(rel)) return false;
+  ctx.packagesBefore ??= new Map();
+  if (!ctx.packagesBefore.has(rel)) {
+    const text = textBefore(ctx.changed.diff.files.get(rel) ?? { isUnknown: true }, readText(ctx.root, rel).text ?? "");
+    ctx.packagesBefore.set(rel, text === null ? null : parsePackage(text));
+  }
+  const before = ctx.packagesBefore.get(rel);
+  return before === null || scriptIn(before, name) !== scriptIn(ctx.packagesRead.get(rel)?.pkg, name);
+}
+
+const RANK = { problem: 2, question: 1 };
+const rankOf = (i) => RANK[CODES[i.code]?.kind] ?? 0;
+
+/**
+ * Tells which results were there before the change: the same checks are run on
+ * the repository as it was. Null when the diff is not enough to know how it was.
+ */
+function beforeThe(changed, root) {
+  const { diff } = changed;
+  if (!diff) return null;
+  const past = new Past(diff);
+  startReading(past);
+  const worst = new Map();
+  const id = (i, line) => JSON.stringify([i.file, line, i.value]);
+  for (const i of runChecks(context(root))) {
+    if (rankOf(i) > 0) worst.set(id(i, i.line), Math.max(rankOf(i), worst.get(id(i, i.line)) ?? 0));
+  }
+  startReading();
+  // What is on disk is not what the diff left.
+  const isOther = [...diff.files].some(([rel, { isGone, isFolder, isLink }]) => !isFolder && !isLink && changed.files.has(rel) && isGone === exists(root, rel));
+  if (past.isDoubtful || isOther) return null;
+  return (i) => {
+    // A link changes when the file that it leads to does.
+    const file = i.file && diff.files.get(realPlace(root, i.file) ?? i.file);
+    const line = i.line === null || !file ? i.line : lineBefore(file, i.line);
+    return (i.line === null || line !== null) && (worst.get(id(i, line)) ?? 0) >= rankOf(i);
+  };
+}
+
+/** Every result about the repository, and what was found as stated. */
+function runChecks(ctx) {
+  const items = checkReading(ctx);
+  if (!ctx.instructions.files.some((f) => f.text.trim())) return [...items, item("no-instructions", {})];
+  return items.concat(checkPaths(ctx), checkSpecs(ctx), checkCommands(ctx), checkDeclared(ctx));
 }
 
 /** One result for each fact: the first place, and the others in `also`. */
@@ -540,23 +636,29 @@ function grouped(items) {
   return [...first.values()];
 }
 
-/** @returns {{stated: {paths, scripts, specs}, verified?: {paths, scripts, specs}, problems: object[], questions: object[], notChecked: object[], review?: object[]}} */
+/** @returns {{stated: {paths, scripts, specs}, verified?: {paths, scripts, specs}, problems: object[], questions: object[], notChecked: object[], review?: object[], alreadyThere?: object[]}} */
 export function inspect(root, changed = null) {
   startReading();
   const ctx = { ...context(root), changed };
-  let items = checkReading(ctx);
-  if (ctx.instructions.files.some((f) => f.text.trim())) {
-    items.push(...checkPaths(ctx), ...checkSpecs(ctx), ...checkCommands(ctx), ...checkDeclared(ctx));
-  } else {
-    items.push(item("no-instructions", {}));
-  }
+  let items = runChecks(ctx);
   const count = (what) => new Set(items.filter((i) => i.found === what).map((i) => i.value)).size;
   const stated = { paths: count("paths"), scripts: count("scripts"), specs: count("specs") };
+  let before = [];
   if (changed) {
-    const others = items.filter((i) => i.code && !concerns(ctx, i));
+    const all = items.filter((i) => i.code);
+    const about = new Set(all.filter((i) => concerns(ctx, i)));
+    const again = checkChanged(ctx);
+    // Before the change there may have been nothing to read either: that is still the answer.
+    const isMistake = (i) => rankOf(i) > 0 && i.code !== "no-instructions";
+    const wasThere = all.some(isMistake) ? beforeThe(changed, root) : null;
+    const old = new Set(wasThere ? all.filter((i) => isMistake(i) && wasThere(i)) : []);
+    before = [...old].filter((i) => about.has(i));
+    // When it is known how it was, all that is wrong now and was not then is due to the change.
+    const mine = all.filter((i) => !old.has(i) && (about.has(i) || (wasThere && isMistake(i))));
+    const others = all.filter((i) => !mine.includes(i));
     // Something is wrong there, even if this change is not the cause: do not count it as fine.
     for (const { code } of others) if (GROUP_OF[code]) stated[GROUP_OF[code]] = 0;
-    items = [...items.filter((i) => i.code && concerns(ctx, i)), ...checkChanged(ctx)];
+    items = [...mine, ...again];
   }
   const of = (kind) => grouped(items.filter((i) => i.code && CODES[i.code].kind === kind));
   const questions = of("question");
@@ -569,5 +671,6 @@ export function inspect(root, changed = null) {
     questions,
     notChecked: of("not checked").filter((i) => !asked.has(`${i.file}:${i.line}:${i.value}`)),
     ...(changed && { review: of("review") }),
+    ...(changed?.diff && { alreadyThere: grouped(before) }),
   };
 }

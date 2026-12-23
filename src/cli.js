@@ -24,8 +24,11 @@ judge what only a reader can ("business rules live in the core").
 
 Usage:
   npx preflightrig check [dir]      Check dir (default: current directory)
-  git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -
-                                    Only what that change may have made false
+  { git ls-files -ot --exclude-standard; git diff --no-ext-diff --no-renames --relative HEAD; } |
+    npx preflightrig check --changed -
+                                    Only what your change may have made false.
+                                    From a list of paths (--name-only) it cannot
+                                    tell old mistakes from new ones
 Options:
   --json      Print the result as JSON
   --strict    Fail on questions too
@@ -35,6 +38,7 @@ Options:
 Problem:     the instructions state something the files contradict.
 Question:    something named is not there and the files cannot say why.
 Read again:  a line about a file that changed; only you can tell if it is true.
+Already there: wrong before this change. It does not fail.
 Not checked: it saw something and did not check it.
 
 Exit codes: 0 no problems · 1 problems (or questions, with --strict)
@@ -84,7 +88,7 @@ function dispatch(args, io) {
 
   const at = rest.indexOf("--changed");
   if (at >= 0 && rest[at + 1] !== "-") {
-    return misused("--changed reads the list of changed paths from standard input: --changed -");
+    return misused("--changed reads a diff or a list of paths from standard input: --changed -");
   }
   if (at >= 0) rest.splice(at, 2);
   const options = rest.filter((a) => a.startsWith("-"));
@@ -109,9 +113,12 @@ function dispatch(args, io) {
 
   const list = at >= 0 ? io.stdin() : null;
   if (at >= 0 && list === null) {
-    return misused("--changed - needs a list on standard input. Run: npx preflightrig --help");
+    return misused("--changed - needs a diff or a list on standard input. Run: npx preflightrig --help");
   }
   const changed = list === null ? null : readChanged(list);
+  if (changed?.diff?.isUnreadable) {
+    return misused("This diff names files in a way that cannot be read. Use: git diff --no-ext-diff --no-renames --relative HEAD");
+  }
   const report = {
     version: VERSION,
     root,

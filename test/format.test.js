@@ -106,14 +106,16 @@ describe("an agent knows when to use it", () => {
 
 describe("the three uses in the guide work as written", { skip: process.platform === "win32" }, () => {
   const example = (name) => GUIDE.split(`<!-- example: ${name} -->\n\`\`\`bash\n`)[1].split("\n```")[0];
-  function sh(name, removed) {
-    const root = makeRepo({ "AGENTS.md": "[x](docs/a.md)\n`docs/b.md`\n", "docs/a.md": "x", "docs/b.md": "x" });
+  function sh(name, removed, old = "") {
+    const root = makeRepo({ "AGENTS.md": `[x](docs/a.md)\n\`docs/b.md\`\n${old}`, "package.json": "{}\n", "docs/a.md": "x", "docs/b.md": "x" });
     try {
       const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: root });
       git("init", "-q");
       git("add", "-A");
       git("commit", "-qm", "x");
-      if (removed) fs.rmSync(`${root}/${removed}`);
+      if (removed === "package.json") fs.writeFileSync(`${root}/package.json`, '{ "version": "2.0.0" }\n');
+      else if (removed === "new CLAUDE.md") fs.writeFileSync(`${root}/CLAUDE.md`, "`npm run lint`\n");
+      else if (removed) fs.rmSync(`${root}/${removed}`);
       return spawnSync("sh", ["-c", example(name).replaceAll("npx preflightrig", `"${process.execPath}" "${BIN}"`)], { cwd: root, encoding: "utf8" });
     } finally {
       removeRepo(root);
@@ -124,6 +126,13 @@ describe("the three uses in the guide work as written", { skip: process.platform
     const r = sh("hook", "docs/b.md");
     assert.equal(r.status, 2);
     assert.match(r.stderr, /docs\/b\.md/);
+    // A mistake from before does not stop the agent.
+    const before = sh("hook", "package.json", "Run `npm run lint`.\n");
+    assert.deepEqual([before.status, before.stderr], [0, ""]);
+    // One in a file that was just created does.
+    const fresh = sh("hook", "new CLAUDE.md");
+    assert.equal(fresh.status, 2);
+    assert.match(fresh.stderr, /CLAUDE\.md:1 {2}npm run lint/);
   });
   test("ci", () => assert.deepEqual([sh("ci").status, sh("ci", "docs/a.md").status], [0, 1]));
   test("tool", () => assert.equal(sh("tool", "docs/a.md").stdout, 'AGENTS.md:1 broken-link "docs/a.md"\n'));

@@ -10,10 +10,58 @@ const realRoots = new Map();
 const reals = new Map();
 const names = new Map();
 const listed = new Map();
+let past = null;
 
-/** Forgets what earlier runs saw. */
-export function startReading() {
+/** Forgets what earlier runs saw. With a Past, all is read as it was before the change. */
+export function startReading(before = null) {
+  past = before;
   for (const seen of [realRoots, reals, names, listed]) seen.clear();
+}
+
+/** A real path of the repo, from its root. */
+const relOf = (root, real) => path.relative(realRoot(root), real).split(path.sep).join("/") || ".";
+const FOLDER = { isFile: () => false, isDirectory: () => true, size: 0 };
+const FILE = { isFile: () => true, isDirectory: () => false, size: 0 };
+
+function namesNow(real) {
+  try {
+    return fs.readdirSync(real);
+  } catch {
+    return [];
+  }
+}
+const isNew = (root, rel) => past.isNew(rel, (folder) => namesNow(path.join(realRoot(root), folder)));
+
+/** The names in a folder, given its real path; null when it cannot be read. */
+function namesAt(root, real) {
+  let here;
+  try {
+    here = fs.readdirSync(real);
+  } catch {
+    here = null;
+  }
+  if (!past) return here;
+  const folder = relOf(root, real);
+  const removed = [...past.removedFrom(folder).keys()];
+  if (!here) return removed.length > 0 ? removed : null;
+  return [...new Set([...here.filter((name) => !isNew(root, path.posix.join(folder, name))), ...removed])];
+}
+
+/** What a folder holds, sorted, as { name, isFolder, isFile }; the system decides the order, and ours must not depend on it. */
+function entriesOf(root, rel) {
+  let entries = [];
+  try {
+    entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true }).map((e) => ({ name: e.name, isFolder: e.isDirectory(), isFile: e.isFile() }));
+  } catch {
+    // Nothing, unless the change removed it.
+  }
+  if (past) {
+    const removed = past.removedFrom(rel);
+    entries = entries.filter(({ name }) => !removed.has(name) && !isNew(root, path.posix.join(rel, name)));
+    // Not said to be a file: it may be a link, and `stat` follows it.
+    for (const [name, isFolder] of removed) entries.push({ name, isFolder, isFile: false });
+  }
+  return entries.sort((a, b) => (a.name < b.name ? -1 : 1));
 }
 
 /** The real path of root, cached: every read is compared against it. */
@@ -30,6 +78,8 @@ function realRoot(root) {
 export function stat(root, rel) {
   const real = realInside(root, rel);
   try {
+    const removed = real && past?.removed(relOf(root, real));
+    if (removed) return removed === "folder" ? FOLDER : FILE;
     return real ? fs.statSync(real) : null;
   } catch {
     return null;
@@ -45,7 +95,10 @@ export function realPlace(root, rel) {
 /** The real path of root/rel if it exists and stays inside the repo, else null. */
 function realInside(root, rel) {
   const key = `${root}\0${rel}`;
-  if (!reals.has(key)) reals.set(key, resolveInside(root, rel));
+  if (!reals.has(key)) {
+    reals.set(key, null); // a link that comes back here leads nowhere
+    reals.set(key, resolveInside(root, rel));
+  }
   return reals.get(key);
 }
 
@@ -62,11 +115,8 @@ function isUnlisted(root, rel) {
   const real = realInside(root, path.posix.dirname(rel));
   if (!real) return false;
   if (!listed.has(real)) {
-    try {
-      listed.set(real, new Set(fs.readdirSync(real).map(plainName)));
-    } catch {
-      listed.set(real, null);
-    }
+    const here = namesAt(root, real);
+    listed.set(real, here && new Set(here.map(plainName)));
   }
   const here = listed.get(real);
   return here !== null && !here.has(plainName(path.posix.basename(rel)));
@@ -74,12 +124,39 @@ function isUnlisted(root, rel) {
 
 const plainName = (name) => name.normalize("NFC").toLowerCase();
 
+/** Where a link of the repo leads now, or null when it is not one. */
+function linkNow(root, rel) {
+  try {
+    return past.isLinkNew(rel) ? null : fs.readlinkSync(path.join(realRoot(root), rel));
+  } catch {
+    return null;
+  }
+}
+
+/** The real path at the end of a link, as it was before the change; null when it leaves the repo, leads nowhere or goes round. */
+function followed(root, rel, target) {
+  if (path.isAbsolute(target)) return null;
+  const to = path.posix.join(path.posix.dirname(rel), target.split(path.sep).join("/")).replace(/\/$/, "");
+  return insideRepo(to) ? realInside(root, to) : null;
+}
+
 function resolveInside(root, rel) {
   // Nothing is in a folder that is not there, or that is outside.
   if (isPlain(rel) && rel.includes("/") && !realInside(root, path.posix.dirname(rel))) return null;
   if (isUnlisted(root, rel)) return null;
+  if (past && !isPlain(rel) && rel !== "." && insideRepo(rel)) {
+    const plain = path.posix.normalize(rel.replaceAll("\\", "/")).replace(/\/$/, "");
+    if (plain !== rel) return realInside(root, plain);
+  }
   try {
+    if (past && rel !== ".") {
+      const place = path.posix.join(relOf(root, realInside(root, path.posix.dirname(rel))), path.posix.basename(rel));
+      const target = past.linkTo(place) ?? linkNow(root, place);
+      if (target !== null) return followed(root, place, target);
+      if (past.removed(place)) return path.join(realRoot(root), place);
+    }
     const real = fs.realpathSync(path.join(root, rel));
+    if (past && isNew(root, relOf(root, real))) return null;
     const fromBase = path.relative(realRoot(root), real);
     const outside = fromBase === ".." || fromBase.startsWith(`..${path.sep}`) || path.isAbsolute(fromBase);
     return outside ? null : real;
@@ -109,18 +186,29 @@ export function whyMissing(root, rel) {
   return "absent";
 }
 
+/** A text that is not on disk, cut as if it were. */
+function cutText(text) {
+  const bytes = Buffer.from(text);
+  const isCut = bytes.length > MAX_FILE_BYTES;
+  return { text: isCut ? bytes.subarray(0, MAX_FILE_BYTES).toString("utf8") : text, error: null, isCut };
+}
+
 /** { text } of a file, isCut when it is over the limit, { text: null } if absent, or { error } with the reason if it cannot be read. */
 export function readText(root, rel) {
   const real = realInside(root, rel);
   const st = real && stat(root, rel);
   if (!st?.isFile()) return { text: null, error: null };
+  if (past?.removed(relOf(root, real))) return cutText(past.text(relOf(root, real), null, ""));
   try {
     // Open the vetted real path, not the link the repo names.
     const fd = fs.openSync(real, "r");
     try {
       const buf = Buffer.alloc(Math.min(st.size, MAX_FILE_BYTES));
       const n = fs.readSync(fd, buf, 0, buf.length, 0);
-      return { text: buf.subarray(0, n).toString("utf8").replace(/^\uFEFF/, ""), error: null, isCut: st.size > MAX_FILE_BYTES };
+      const text = buf.subarray(0, n).toString("utf8").replace(/^\uFEFF/, "");
+      const isCut = st.size > MAX_FILE_BYTES;
+      if (past?.isChanged(relOf(root, real))) return cutText(past.text(relOf(root, real), buf.subarray(0, n), text));
+      return { text, error: null, isCut };
     } finally {
       fs.closeSync(fd);
     }
@@ -128,6 +216,9 @@ export function readText(root, rel) {
     return { text: null, error: err.code ?? err.message };
   }
 }
+
+/** The longest path that a system takes. */
+export const MAX_PATH = 4096;
 
 /** True when `rel` stays inside the repo once resolved. */
 export function insideRepo(rel) {
@@ -140,11 +231,7 @@ export function namesIn(root, rel) {
   const real = realInside(root, rel);
   if (!real) return [];
   if (!names.has(real)) {
-    try {
-      names.set(real, fs.readdirSync(real).sort());
-    } catch {
-      names.set(real, []);
-    }
+    names.set(real, (namesAt(root, real) ?? []).sort());
   }
   return names.get(real);
 }
@@ -187,19 +274,11 @@ export function filesIn(root, rel, accept = () => true, limit = Infinity, enter 
   const pending = [rel];
   while (pending.length > 0 && found.length < limit) {
     const dir = pending.pop();
-    let entries;
-    try {
-      entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    // The system decides the order; ours must not depend on it.
-    entries.sort((a, b) => (a.name < b.name ? -1 : 1));
-    for (const entry of entries) {
+    for (const entry of entriesOf(root, dir)) {
       const child = dir === "." ? entry.name : `${dir}/${entry.name}`;
-      if (entry.isDirectory()) {
+      if (entry.isFolder) {
         if (entry.name !== "node_modules" && entry.name !== ".git" && enter(child)) pending.push(child);
-      } else if (accept(child) && (entry.isFile() || stat(root, child)?.isFile())) {
+      } else if (accept(child) && (entry.isFile || stat(root, child)?.isFile())) {
         found.push(child);
         if (found.length >= limit) break;
       }
@@ -220,21 +299,14 @@ export function indexNames(root) {
   let seen = 0;
   for (let at = 0; at < pending.length && seen < MAX_INDEXED; at++) {
     const dir = pending[at];
-    let entries;
-    try {
-      entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    entries.sort((a, b) => (a.name < b.name ? -1 : 1));
-    for (const entry of entries) {
+    for (const entry of entriesOf(root, dir)) {
       if (entry.name === "node_modules" || entry.name === ".git") continue;
       const child = dir === "." ? entry.name : `${dir}/${entry.name}`;
       const key = stem(entry.name);
       if (!index.has(key)) index.set(key, []);
       index.get(key).push(child);
       seen++;
-      if (entry.isDirectory()) pending.push(child);
+      if (entry.isFolder) pending.push(child);
     }
   }
   return index;

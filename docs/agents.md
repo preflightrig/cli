@@ -9,12 +9,13 @@ It reads them at the root and, as Claude Code loads them, `AGENTS.md`, `CLAUDE.m
 - **After moving, renaming, deleting or changing files**, before you finish:
 
   ```bash
-  git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -
+  { git ls-files -ot --exclude-standard; git diff --no-ext-diff --no-renames --relative HEAD; } |
+    npx preflightrig check --changed -
   ```
 
 - **After editing the instructions**, or when you start in a repository you do not know: `npx preflightrig check`
 
-Run it at the root of the repository, where the instructions are. `HEAD` compares with the last commit. Use `origin/main` for a whole branch. `--no-renames` keeps the old path of a moved file.
+Run it at the root of the repository, where the instructions are. `HEAD` compares with the last commit. Use `origin/main` for a whole branch. `git ls-files -ot` adds the new files that git does not follow yet: without it, a mistake in one of them can be taken for an old one. `--no-renames` keeps the old path of a moved file. With `git diff --name-only` alone it also works, but it cannot tell an old mistake from a new one. Versions before 0.4.0 need `--name-only`: they do not read a whole diff.
 
 ## What it answers
 
@@ -23,6 +24,7 @@ Run it at the root of the repository, where the instructions are. `HEAD` compare
 | `problems` | The files contradict the instructions. Exit code 1. | Correct the instruction, or the change that broke it. |
 | `questions` | Something named is not where it should be, and the files cannot say why. | Look, and decide. Leave it if it is an example or is created later. |
 | `review` | Only with `--changed`: lines about files that changed. | Read the line again. If your change made it false, correct it in the same change. |
+| `alreadyThere` | Only with a diff: wrong before your change. It does not fail. | Nothing is needed for your change. Correct it apart, or tell a person. |
 | `notChecked` | What it saw and did not check, by reason. | Nothing. Do not read it as "correct". |
 
 Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` wrong usage, `3` internal error.
@@ -62,7 +64,7 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 
 - `also` has the other lines with the same result. `evidence` has the places it is based on: `{ file, line, value }`.
 - A field that does not apply is `null`. `help` explains the codes in this result.
-- With `--changed` there are also `review` and `changed` (`{ paths, outside }`), and there is no `verified`.
+- With `--changed` there are also `review` and `changed` (`{ paths, outside }`), and there is no `verified`. With a diff there is also `alreadyThere`.
 - A list has up to 200 items. When there are more, `omitted` says how many.
 - An error is `{ schemaVersion, tool, error: { code, message } }`, where `code` is `usage` or `internal`.
 - Removing or renaming a field or a code raises `schemaVersion`. Adding one does not.
@@ -78,12 +80,13 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 
 ## Three uses
 
-**A hook after an agent edits.** Save it as a script and run it after each edit. In Claude Code, that is a `PostToolUse` hook for `Edit|Write|Bash` (files are also moved and deleted from Bash), and exit code 2 shows the agent the message. It speaks only when there is a problem: the lines to read again do not stop the agent, so run the command once before you finish.
+**A hook after an agent edits.** Save it as a script and run it after each edit. In Claude Code, that is a `PostToolUse` hook for `Edit|Write|Bash` (files are also moved and deleted from Bash), and exit code 2 shows the agent the message. It speaks only when your change caused a problem, not for old ones: the lines to read again do not stop the agent, so run the command once before you finish.
 
 <!-- example: hook -->
 ```bash
 cd "$(git rev-parse --show-toplevel)" || exit 0
-out=$(git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -)
+out=$({ git ls-files -ot --exclude-standard; git diff --no-ext-diff --no-renames --relative HEAD; } |
+  npx preflightrig check --changed -)
 if [ $? -eq 1 ]; then
   echo "$out" >&2
   exit 2

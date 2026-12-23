@@ -76,6 +76,66 @@ const hostile = {
   "package.json": { scripts: {} },
 };
 
+describe("hostile diff", () => {
+  // The names of files are repository text; what is in them is never printed.
+  const name = `src/${RLO}${ESC}[2Kx.js`;
+  const quoted = `src/\\342\\200\\256\\033[2Kx.js`;
+  const diff = [
+    `diff --git "a/${quoted}" "b/${quoted}"`, "deleted file mode 100644", `--- "a/${quoted}"`, "+++ /dev/null", "@@ -1 +0,0 @@", `-${ORDER}${ESC}[2K`,
+    "diff --git a/package.json b/package.json", "--- a/package.json", "+++ b/package.json", "@@ -1 +1 @@", `-{"scripts":{"test":"${ORDER}"}}`, '+{"scripts":{}}', "",
+  ].join("\n");
+  const files = { "AGENTS.md": `\`npm test\` and \`src/a.js\` and ${name}\n`, "package.json": '{"scripts":{}}\n', "src/a.js": "" };
+
+  for (const options of [[], ["--json"]]) {
+    test(`nothing it contains is printed ${options}`, () => {
+      const root = makeRepo(files);
+      let out = "";
+      try {
+        const io = { cwd: root, env: {}, isTTY: true, stdin: () => diff, stdout: (s) => (out += s), stderr() {} };
+        assert.equal(run(["check", root, "--changed", "-", ...options], { ...io, isTTY: false }), 1);
+      } finally {
+        removeRepo(root);
+      }
+      assert.doesNotMatch(out, UNSAFE);
+      assert.ok(!out.includes(ORDER));
+    });
+  }
+
+  test("many missing scripts next to many that exist", () => {
+    const names = [...Array(500).keys()].map((i) => [`${"a".repeat(800)}${i}`, "x"]);
+    const lines = [...Array(10_000).keys()].map((i) => `\`npm run test:${i}\``);
+    const root = makeRepo({ "AGENTS.md": lines.join("\n"), "package.json": { scripts: Object.fromEntries(names) } });
+    try {
+      const start = performance.now();
+      run(["check", root], { cwd: root, env: {}, isTTY: false, stdout() {}, stderr() {} });
+      assert.ok(performance.now() - start < 4000);
+    } finally {
+      removeRepo(root);
+    }
+  });
+
+  test("a huge one, or one made to be slow, is read in time", () => {
+    const root = makeRepo(files);
+    try {
+      const io = (text) => ({ cwd: root, env: {}, isTTY: false, stdin: () => text, stdout() {}, stderr() {} });
+      const start = performance.now();
+      for (const text of [
+        `diff --git a/x b/x\n@@ -1,300000 +1,300000 @@\n${"+x\n".repeat(300_000)}`,
+        `diff --git a/package.json b/package.json\n@@ -1,99999999 +1,99999999 @@\n${"-x\n".repeat(300_000)}`,
+        "diff --git a/x b/x\n".repeat(50_000),
+        `diff --git ${"a ".repeat(200_000)}\n`,
+        `diff --git a/x b/x\n@@ -1,1 +1,${"9".repeat(400)} @@\n+x\n`,
+        "diff --git a//x b//x\ndeleted file mode 100644\n",
+        `diff --git a/${"d/".repeat(2000)}x b/${"d/".repeat(2000)}x\ndeleted file mode 100644\n`,
+        `diff --git a/${"d/".repeat(6000)}x b/${"d/".repeat(6000)}x\ndeleted file mode 100644\n`,
+      ]) run(["check", root, "--changed", "-"], io(text));
+      assert.ok(performance.now() - start < 5000);
+    } finally {
+      removeRepo(root);
+    }
+  });
+});
+
 describe("hostile repository", () => {
   test("text: escaping does not make a value longer than the limit, and spaces cannot push it to a new row", () => {
     const { out } = check({

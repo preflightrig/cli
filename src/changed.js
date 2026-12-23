@@ -1,38 +1,25 @@
-// What changed, from a list of paths such as `git diff --name-only` prints.
-import { insideRepo } from "./files.js";
+// What changed, from a list of paths such as `git diff --name-only` prints, or
+// from the whole diff, which also says what was there before.
+import { insideRepo, MAX_PATH } from "./files.js";
+import { isDiff, readDiff } from "./diff.js";
+import { unquote } from "./quotes.js";
 
 const MAX_FOLDERS = 50;
 
-/** Undoes the quotes git puts around unusual names: "a\\303\\261o.js". */
-function unquote(line) {
-  if (!/^".*"$/.test(line)) return line;
-  const bytes = [];
-  const body = Buffer.from(line.slice(1, -1), "utf8").toString("latin1");
-  const named = { n: 10, t: 9, r: 13, a: 7, b: 8, f: 12, v: 11 };
-  for (const [, octal, char, plain] of body.matchAll(/\\([0-7]{3})|\\(.)|([^\\])/gs)) {
-    bytes.push(octal ? parseInt(octal, 8) : char ? (named[char] ?? char.charCodeAt(0)) : plain.charCodeAt(0));
-  }
-  return Buffer.from(bytes).toString("utf8");
-}
-
 /**
- * @returns {{files: Set<string>, folders: Set<string>, endings: Map<string, string>, outside: number}}
- *          the changed files, the folders that hold them, and every way to cite one by its end or without its extension
+ * @returns {{files: Set<string>, folders: Set<string>, endings: Map<string, string>, outside: number, diff?: object}}
+ *          the changed paths; the folders that hold them; every way to cite one by its end or without its
+ *          extension; how many were outside; and the diff when there is one
  */
 export function readChanged(text) {
-  const lines = text.includes("\0") ? text.split("\0") : text.split(/\r?\n/).map(unquote);
-  const files = new Set();
+  const diff = isDiff(text) ? readDiff(text) : null;
+  const names = diff ? [...diff.files.keys()] : text.includes("\0") ? text.split("\0") : text.split(/\r?\n/).map(unquote);
+  const paths = names.map((name) => name.replace(/^\.\//, "")).filter(Boolean);
+  const inside = paths.filter((rel) => rel.length <= MAX_PATH && insideRepo(rel));
+  const files = new Set(inside);
   const folders = new Set();
   const endings = new Map();
-  let outside = 0;
-  for (const line of lines) {
-    const rel = line.replace(/^\.\//, "");
-    if (!rel) continue;
-    if (!insideRepo(rel)) {
-      outside++;
-      continue;
-    }
-    files.add(rel);
+  for (const rel of files) {
     const parts = rel.split("/");
     if (parts.length > MAX_FOLDERS) continue;
     for (let i = 1; i < parts.length; i++) folders.add(parts.slice(0, i).join("/"));
@@ -44,5 +31,5 @@ export function readChanged(text) {
       if (plain !== ending && plain.includes("/")) endings.set(plain, rel);
     }
   }
-  return { files, folders, endings, outside };
+  return { files, folders, endings, outside: paths.length - inside.length, ...(diff && { diff }) };
 }
