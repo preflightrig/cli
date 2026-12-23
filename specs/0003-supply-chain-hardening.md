@@ -1,5 +1,5 @@
 ---
-status: ready
+status: done
 owner: "@gala1234"
 date: 2026-12-18
 version: 0.2.1

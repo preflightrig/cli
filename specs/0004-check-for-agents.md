@@ -1,7 +1,8 @@
 ---
-status: draft
+status: active
 owner: "@gala1234"
 date: 2026-12-23
+approved: "@gala1234 2026-12-23"
 version: 0.3.0
 ---
 
@@ -33,10 +34,10 @@ Build in this order. Each part is its own pull request, with failing tests first
 
 ### 1. Repository text is data
 
-- [ ] In the text output, repository text cannot start a new line, move the cursor, change colours or reorder characters: control characters, line breaks and Unicode direction marks are shown as visible escapes. In the JSON they are escaped as `\uXXXX`.
-- [ ] The tool's own sentences never contain a path, command or script taken from the repository. Those go in separate fields.
-- [ ] Each repository value is cut at 300 characters, and the result says so.
-- [ ] `test/guarantees.test.js` covers this with a hostile repository: script text that imitates a result line, terminal escapes, direction marks, very long values and sentences addressed to an agent.
+- [x] In the text output, repository text cannot start a new line, move the cursor, change colours or reorder characters: control characters, line breaks and Unicode direction marks are shown as visible escapes. In the JSON they are escaped as `\uXXXX`. Proof: `test/untrusted.test.js`
+- [x] The tool's advice (`hint`) never contains a path, command or script taken from the repository. Proof: `test/untrusted.test.js`
+- [x] Each repository value is cut at 300 characters, and the result says so. Proof: `test/untrusted.test.js`
+- [x] A hostile repository covers this: script text that imitates a result line, terminal escapes, direction marks, very long values and sentences addressed to an agent. Proof: `test/untrusted.test.js`
 
 ### 2. Three kinds of answer
 
@@ -96,7 +97,7 @@ Specs:
 ### 6. A result an agent can act on
 
 - [ ] `--json` prints `schemaVersion: 1`, `tool`, `root`, `problems[]`, `questions[]`, `notChecked[]` and, with `--changed`, `review[]`.
-- [ ] Every item has `code`, `file`, `line`, `value` and `evidence[]`, where each piece of evidence has its own `file`, `line` and `value`. Fields that do not apply are `null`.
+- [ ] Every item has `code`, `file`, `line`, `value` and `evidence[]`, where each piece of evidence has its own `file`, `line` and `value`, apart from the tool's words. Fields that do not apply are `null`.
 - [ ] Codes come from a fixed, documented list. Removing or renaming a field or code, or changing its meaning, raises `schemaVersion`. Adding one does not.
 - [ ] Each list holds up to 200 items and says how many were left out. One run is enough to fix everything listed.
 - [ ] With `--json`, usage and internal errors are also JSON.
@@ -137,7 +138,7 @@ No text (README, website, videos) says the tool helps agents until a comparison 
 - **It has to be a tool agents want** — @gala1234, 2026-12-23: less work, better work, and something to build on. Everything else waits until it is: `lint-spec`, `risk`, the website page and the videos.
 - **Elastic discovery around a fixed core** — @gala1234, 2026-12-23: agents look for what the rules miss; a confirmed miss becomes a rule and a test, or a question.
 
-Proposed by the agent that drafted this spec. Approving the spec approves them:
+Proposed by the agent that drafted this spec, and approved with it on 2026-12-23:
 
 - **The 0.2 JSON is replaced, not extended.** We know of no one reading it, and keeping both would make an agent pay twice for the same facts. Exit codes also change: a missing linter no longer fails.
 - **The list of changes comes from outside.** Reading `.git` directly would mean reimplementing git, and running it would break the promise of no subprocesses.
