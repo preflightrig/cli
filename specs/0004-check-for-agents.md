@@ -51,26 +51,29 @@ Build in this order. Each part is its own pull request, with failing tests first
 
 ### 3. Right about what it already checks
 
+Measured on 110 public repositories chosen at random: of 40 cited paths reported as problems, about 8 were real mistakes. The rest were files created later, removed on purpose, in another repository or in a submodule. A missing file does not show whether the writer says it exists.
+
 Paths:
 
-- [ ] A cited path that is missing is a problem when its first folder exists, as in 0.2.
-- [ ] When its first folder does not exist, or it is a file at the root, it is a question: `PLAN.md`, `CONTRIBUTING.md`, `.github/workflows/ci.yml`. 0.2 skipped these in silence.
-- [ ] It is not checked, with the reason, when git ignores it, when it is inside a submodule, or when the line marks it as optional or as belonging to another repository.
-- [ ] A line that says the file is absent ("No Copilot instructions found in …") does not produce a problem.
-- [ ] For a missing path, the evidence lists up to three files in the repository with the same name, so a moved file is found without searching.
-- [ ] A link to an absolute path or `file://` URL is a problem: it only works on the author's computer.
+- [x] A Markdown link to a file of the repository that is not there is a problem. So is a link to `file:///home/…` or another folder of one computer. Proof: `test/answers.test.js`
+- [x] A path that is only named, and is not there, is a question when its first folder exists. The evidence lists up to three files with the same name, so a moved file is found without searching. Proof: `test/answers.test.js`
+- [x] A path cited in part (`x11/dri3.rs` for `src/x11/dri3.rs`) is listed as not checked, not asked about. Proof: `test/answers.test.js`
+- [x] It is not checked, with the reason, when git ignores it (patterns and nested `.gitignore` files included), when it is inside a submodule, or when the line says it is optional, absent, created later, an example or in another repository. Proof: `test/answers.test.js`
+- [x] When its first folder is not there and nothing ends like it, it is not checked: most are branches, packages, protocols or other repositories. A document in capitals at the root (`PLAN.md`) is the exception, and is asked about. Proof: `test/answers.test.js`
 
 Commands:
 
-- [ ] All declared test and lint commands are listed and checked. The tool no longer picks one as "the" command.
-- [ ] A tool's name alone (`biome`) is not a command. Comments after a command are not part of it.
-- [ ] Commands run from a dependency folder (`vendor/bin/phpunit`, `node_modules/.bin/…`) are recognised, and so are `go vet`, `gofmt`, `dotnet format` and type checks.
-- [ ] `cargo run --bin <name>` and `pnpm --filter <name>` are a problem when no such binary or package exists in the workspace.
+- [x] All declared test and lint commands are listed and checked. The tool no longer picks one as "the" command. Proof: `test/answers.test.js`
+- [x] A linter's name alone (`biome`) is not a command. Comments after a command are not part of it. Proof: `test/answers.test.js`
+- [x] Commands run from a dependency folder (`vendor/bin/phpunit`, `node_modules/.bin/…`) are recognised, and so are `go vet`, `gofmt`, `dotnet format` and type checks. Proof: `test/answers.test.js`
+
+Results:
+
+- [x] The same fact on several lines is one result, with the other places in `also`. Proof: `test/answers.test.js`
 
 Specs:
 
-- [ ] A location is verified only when its own name says what it is (`decisions/`, `DECISIONS.md`, `docs/adr/`). When only the wording suggests it, it is a question.
-- [ ] Names are shown as written on disk, also on systems that ignore case.
+- [x] A location is verified only when its own name says what it is (`decisions/`, `DECISIONS.md`, `docs/adr/`). When only the wording suggests it, it is shown as a place to look, with no question. Proof: `test/answers.test.js`
 
 ### 4. More facts
 
@@ -146,4 +149,5 @@ Proposed by the agent that drafted this spec, and approved with it on 2026-12-23
 - **No instructions at all is a question.** Nothing is contradicted, so it is not a problem; `--strict` fails, so a CI step can require them. Proposed with part 2, for review in its pull request.
 - **A command that runs a tool directly (`pytest`) is not verified.** The files do not show whether it works, so it is listed as not checked. Proposed with part 2.
 - **The README describes the published version** until 0.3.0 is released. Proposed with part 2.
+- **A named path that is missing is a question; a broken link is a problem.** It was a problem in 0.2 and in the first draft of this spec. The 110 repositories showed that about 4 in 5 of those were wrong. Proposed with part 3.
 - **1 in 20 as the limit for wrong problems.** A tool an agent has to double-check saves it nothing. The number is a starting point, not a measurement.

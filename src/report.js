@@ -9,6 +9,7 @@ function painter(color) {
   return (style, text) => (color ? `\x1b[${ANSI[style]}m${text}\x1b[0m` : text);
 }
 
+const MAX_PLACES = 5;
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const place = ({ file, line }) => [file, line].filter((x) => x !== null).join(":");
 
@@ -21,9 +22,12 @@ function lines(item, mark, p) {
   const { says, advice } = CODES[item.code];
   const head = [place(item), item.value].filter(Boolean).map(shown).join("  ");
   const evidence = item.evidence.map((e) => shown([place(e), e.value].filter(Boolean).join(" ")));
+  const also = item.also.slice(0, MAX_PLACES).map((e) => shown(place(e))).join(", ");
+  const more = item.also.length - MAX_PLACES;
   return [
     `${mark} ${head || says}`,
     `  ${head ? `${says} ` : ""}${advice}`,
+    ...(also ? [`  ${p("dim", `Also at ${also}${more > 0 ? ` and ${more} more` : ""}`)}`] : []),
     ...(evidence.length > 0 ? [`  ${p("dim", `See ${evidence.join(" · ")}`)}`] : []),
   ];
 }

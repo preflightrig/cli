@@ -1,10 +1,11 @@
 // What `preflightrig check` finds (specs/0004-check-for-agents.md). The
 // repository declares where things are in its agent instructions; each check
 // compares some of those declarations with the files. It takes a context built
-// once and returns items: { code, file, line, value, evidence[] }.
+// once and returns items: { code, file, line, value, also[], evidence[] }.
 // src/codes.js says what each code means. Everything here only reads.
 import path from "node:path";
-import { startReading, stat, readText, filesIn, namesIn, whyMissing } from "./files.js";
+import { startReading, stat, readText, filesIn, namesIn, indexNames, whyMissing } from "./files.js";
+import { gitignored, submodules } from "./ignore.js";
 import { clip } from "./untrusted.js";
 import { CODES } from "./codes.js";
 import { readInstructions, extractDeclarations, longLines, INSTRUCTION_FILES } from "./instructions.js";
@@ -61,7 +62,7 @@ const NOT_SPECS = new Set(["readme.md", "index.md", ...INSTRUCTION_FILES.map((f)
 
 const TEST_WORDS =
   /\b(tests?|vitest|jest|mocha|ava|playwright|cypress|pytest|tox|nox|rspec|phpunit|pest|ctest|nextest|e2e)\b|--test\b/i;
-const LINT_WORDS = /\b(lint|eslint|biome|oxlint|xo|ruff|flake8|pylint|golangci-lint|clippy|rubocop|stylelint|ktlint|swiftlint)\b/i;
+const LINT_WORDS = /\b(lint|eslint|biome|oxlint|xo|ruff|flake8|pylint|golangci-lint|clippy|rubocop|stylelint|ktlint|swiftlint|go vet|gofmt|(dotnet|cargo) (format|fmt)|tsc|mypy|pyright)\b/i;
 const OPTIONAL = /\b(if present|if it exists|optional|local[- ]only|not committed|gitignored)\b/i;
 const NOT_A_RUN = new Set(["install", "add", "remove", "show-report", "codegen", "init", "create"]);
 const isRun = (cmd, words) => words.test(cmd) && !cmd.split(/\s+/).some((t) => NOT_A_RUN.has(t));
@@ -93,6 +94,7 @@ const item = (code, { file = null, line = null, value = null }, evidence = []) =
   file,
   line,
   value: value === null ? null : clip(value),
+  also: [],
   evidence,
 });
 const seenIn = (file, value = null) => ({ file, line: null, value: value === null ? null : clip(value) });
@@ -112,21 +114,6 @@ function readPackageJson(root, rel = "package.json") {
   return { pkg: null, invalid: true };
 }
 
-/** Root .gitignore entries, matched simply: exact path, folder prefix or bare name. */
-function gitignored(root) {
-  const entries = (readText(root, ".gitignore").text ?? "")
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith("#") && !l.startsWith("!") && !/[*?[]/.test(l))
-    .map((l) => l.replace(/^\//, "").replace(/\/$/, ""));
-  const all = new Set(entries);
-  // An entry covers the path itself, everything under it and, without a slash, that name anywhere.
-  return (rel) => {
-    const parts = rel.split("/");
-    return parts.some((part, i) => all.has(part) || all.has(parts.slice(0, i + 1).join("/")));
-  };
-}
-
 /** Everything the checks need, read once. `own` leaves out linked documents. */
 function context(root) {
   const instructions = readInstructions(root);
@@ -139,6 +126,7 @@ function context(root) {
     others: own.others,
     all: { paths: [...own.paths, ...linked.paths], commands: [...own.commands, ...linked.commands] },
     ignored: gitignored(root),
+    submodules: submodules(root),
     package: readPackageJson(root),
   };
 }
@@ -174,11 +162,19 @@ function checkReading({ instructions, others, package: { unreadable, invalid, is
 function excuse(ctx, p) {
   if (p.elsewhere) return "other-folder";
   if (p.foreign) return "other-repository";
+  if (ctx.submodules.some((dir) => p.ref === dir || p.ref.startsWith(`${dir}/`))) return "submodule-path";
   if (OPTIONAL.test(p.context)) return "optional-path";
   if (ctx.ignored(p.ref)) return "ignored-by-git";
   if (whyMissing(ctx.root, p.ref) === "unreadable") return "unreadable-path";
   if (p.negated) return "negated-line";
+  if (p.later) return "later-path";
   return null;
+}
+
+/** Everything in the repository, by name, the first time something is not where it should be. */
+function byName(ctx, name) {
+  ctx.index ??= indexNames(ctx.root);
+  return ctx.index.get(name) ?? [];
 }
 
 const hasExtension = (ref) => path.posix.extname(ref) !== "";
@@ -205,9 +201,15 @@ function checkPaths(ctx) {
     if (here) return found("paths", here);
     const reason = excuse(ctx, p);
     if (reason) return item(reason, at);
-    // `src/old.ts` is wrong when src/ exists; `origin/main` or `@scope/pkg` may not be paths at all.
-    if (!stat(ctx.root, p.ref.split("/")[0])) return item("unknown-folder", at);
-    return item(p.isDir || hasExtension(p.ref) ? "missing-path" : "maybe-missing-path", at);
+    if (p.isLink) return item("broken-link", at);
+    const name = path.posix.basename(p.ref);
+    const alike = byName(ctx, name);
+    // `x11/dri3.rs` names src/x11/dri3.rs; people cite the end of a path.
+    if (alike.some((rel) => rel.endsWith(`/${p.ref}`))) return item("partial-path", at);
+    // `src/old.ts` is worth asking about when src/ exists; `origin/main` or `@scope/pkg` may not be paths at all.
+    // A document in capitals at the root (PLAN.md) is one the writer expects to be read.
+    if (!stat(ctx.root, p.ref.split("/")[0]) && !/^[A-Z][A-Z0-9_-]*\.md$/.test(p.ref)) return item("unknown-folder", at);
+    return item("missing-path", at, hasExtension(name) ? alike.slice(0, 3).map((rel) => seenIn(rel)) : []);
   });
 }
 
@@ -244,7 +246,8 @@ function checkSpecs(ctx) {
     else if (!ctx.own.paths.includes(p) || excuse(ctx, p)) continue;
     else if (!stat(root, folder)) {
       // When its first folder exists, checkPaths already reports the path.
-      if (!stat(root, folder.split("/")[0])) items.push(item("missing-spec-folder", at));
+      const isSomewhere = byName(ctx, path.posix.basename(folder)).length > 0;
+      if (!stat(root, folder.split("/")[0]) && !p.isLink && !isSomewhere) items.push(item("missing-spec-folder", at));
     } else if (stat(root, folder).isDirectory() && filesIn(root, folder, (f) => !NOT_SPECS.has(path.posix.basename(f).toLowerCase()), 1).length === 0) {
       items.push(item("empty-spec-folder", at));
     }
@@ -252,7 +255,7 @@ function checkSpecs(ctx) {
   if (items.length > 0) return items;
 
   const byWording = ctx.own.paths.find((p) => SPEC_WORDS.test(p.context) && holdsSpecs(root, p.ref));
-  if (byWording) return [item("specs-by-wording", { file: byWording.file, line: byWording.line, value: byWording.ref })];
+  if (byWording) return [item("specs-not-declared", {}, [seenIn(byWording.ref)])];
   const folders = SPEC_DIRS.filter((d) => stat(root, d)?.isDirectory() && holdsSpecs(root, d));
   return [item("specs-not-declared", {}, folders.map((d) => seenIn(`${d}/`)))];
 }
@@ -343,6 +346,18 @@ function findLinter({ root, package: { pkg } }) {
 
 // ─── All together ───────────────────────────────────────────────────────────
 
+/** One result for each fact: the first place, and the others in `also`. */
+function grouped(items) {
+  const first = new Map();
+  for (const i of items) {
+    const key = `${i.code}\0${i.value ?? `${i.file}:${i.line}`}`;
+    const same = first.get(key);
+    if (!same) first.set(key, i);
+    else if (same.file !== i.file || same.line !== i.line) same.also.push({ file: i.file, line: i.line });
+  }
+  return [...first.values()];
+}
+
 /** @returns {{verified: {paths, scripts, specs}, problems: object[], questions: object[], notChecked: object[]}} */
 export function inspect(root) {
   startReading();
@@ -353,7 +368,7 @@ export function inspect(root) {
   } else {
     items.push(item("no-instructions", {}));
   }
-  const of = (kind) => items.filter((i) => i.code && CODES[i.code].kind === kind);
+  const of = (kind) => grouped(items.filter((i) => i.code && CODES[i.code].kind === kind));
   const count = (what) => new Set(items.filter((i) => i.found === what).map((i) => i.value)).size;
   const questions = of("question");
   // One fact, one result: a spec folder that is asked about is not also "not checked".

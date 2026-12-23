@@ -9,9 +9,13 @@ const question = (says, advice) => ({ kind: "question", says, advice });
 const notChecked = (says) => ({ kind: "not checked", says });
 
 export const CODES = {
-  "missing-path": problem(
-    "The instructions cite a path that does not exist.",
-    "Correct it or remove it: an agent that follows it finds nothing.",
+  "broken-link": problem(
+    "The instructions link to a file that is not there.",
+    "Correct the link or remove it.",
+  ),
+  "local-link": problem(
+    "The instructions link to a folder of one computer.",
+    "Write it relative to this file, so it works for everyone.",
   ),
   "missing-script": problem(
     "The instructions give a command whose script is not in package.json.",
@@ -34,13 +38,9 @@ export const CODES = {
     "The instructions name a folder for specs and it holds none.",
     "Are they somewhere else, or not written yet?",
   ),
-  "specs-by-wording": question(
-    "The wording suggests that specs live here, and the name does not say so.",
-    "If they do, say it plainly; if not, ignore this.",
-  ),
-  "maybe-missing-path": question(
-    "The instructions name something that looks like a path, and it is not there.",
-    "If it is a path, correct it; if it is a branch, a package or an example, ignore this.",
+  "missing-path": question(
+    "The instructions name a path that is not there.",
+    "If it moved or is gone, correct it. If it is an example, a branch or a file created later, leave it.",
   ),
   "script-in-other-package": question(
     "The script in this command is not in the root package.json, and another package has it.",
@@ -51,6 +51,9 @@ export const CODES = {
     "Does it run in another folder? If so, the instructions should say which.",
   ),
 
+  "partial-path": notChecked("paths cited in part, found in another folder"),
+  "submodule-path": notChecked("paths inside a git submodule"),
+  "later-path": notChecked("paths the line describes as examples or created later"),
   "optional-path": notChecked("paths described as optional or not committed"),
   "ignored-by-git": notChecked("paths ignored by git"),
   "other-repository": notChecked("paths in someone else's repository"),

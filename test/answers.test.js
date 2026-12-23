@@ -33,13 +33,25 @@ const good = {
 };
 
 describe("problems: the files contradict the instructions", () => {
-  test("a cited path that does not exist, with its file and line", () => {
-    const r = look({ "AGENTS.md": "# A\nRun `scripts/old-sync.mjs`.\n", "scripts/new.mjs": "" });
-    assert.deepEqual(brief(r.problems), [["missing-path", "AGENTS.md", 2, "scripts/old-sync.mjs"]]);
+  test("a link to a file that does not exist, with its file and line", () => {
+    const r = look({ "AGENTS.md": "# A\nRead [it](docs/old.md) and [that](GONE.md).\n", "docs/new.md": "" });
+    assert.deepEqual(brief(r.problems), [
+      ["broken-link", "AGENTS.md", 2, "docs/old.md"],
+      ["broken-link", "AGENTS.md", 2, "GONE.md"],
+    ]);
   });
 
-  test("every broken path is listed, not only the first five", () => {
-    const cited = [1, 2, 3, 4, 5, 6, 7].map((n) => `\`src/gone${n}.js\``).join("\n");
+  test("a link that only works on one computer", () => {
+    for (const to of ["file:///home/ana/x/a.js", "/Users/ana/x/a.js", "C:/work/a.js"]) {
+      assert.deepEqual(brief(look({ "AGENTS.md": `[a](${to})\n` }).problems), [["local-link", "AGENTS.md", 1, to]]);
+    }
+  });
+
+  test("a link written as an example inside code is not a link", () =>
+    assert.deepEqual(look({ "AGENTS.md": "Write `[title](docs/gone.md)`.\n", "docs/a.md": "" }).problems, []));
+
+  test("every broken link is listed, not only the first five", () => {
+    const cited = [1, 2, 3, 4, 5, 6, 7].map((n) => `[x](src/gone${n}.js)`).join("\n");
     assert.equal(look({ "AGENTS.md": cited, "src/a.js": "" }).problems.length, 7);
   });
 
@@ -86,8 +98,8 @@ describe("questions: signs the files cannot settle", () => {
 
   test("one finding for one fact: a missing spec folder is not also a missing path or not checked", () => {
     const r = look({ "AGENTS.md": "Specs live in `docs/specs/`.\n", "docs/a.md": "" });
-    assert.deepEqual(brief(r.problems), [["missing-path", "AGENTS.md", 1, "docs/specs"]]);
-    assert.deepEqual(r.questions, []);
+    assert.deepEqual(brief(r.questions), [["missing-path", "AGENTS.md", 1, "docs/specs"]]);
+    assert.deepEqual(r.problems, []);
     const s = look({ "AGENTS.md": "Specs live in `specs/`.\n" });
     assert.ok(!s.notChecked.some((i) => i.value === "specs"));
   });
@@ -98,7 +110,9 @@ describe("questions: signs the files cannot settle", () => {
   test("wording alone never verifies specs", () => {
     const r = look({ "AGENTS.md": "## Requirements\n\nRead `docs/setup.md` first.\n", "docs/setup.md": "# Setup\n" });
     assert.equal(r.verified.specs, 0);
-    assert.deepEqual(brief(r.questions), [["specs-by-wording", "AGENTS.md", 3, "docs/setup.md"]]);
+    assert.deepEqual(r.questions, []);
+    const [undeclared] = r.notChecked.filter((i) => i.code === "specs-not-declared");
+    assert.deepEqual(undeclared.evidence, [{ file: "docs/setup.md", line: null, value: null }]);
   });
 
   test("an npm script, and no package.json at the root", () =>
@@ -181,14 +195,14 @@ describe("verified means a named thing was found where the instructions say", ()
 
 test("every item has the same shape and a known code of its kind", () => {
   const r = look({
-    "AGENTS.md": "`src/gone.js` `npm run test:x` `pytest` specs in `specs/` `origin/main`\n",
+    "AGENTS.md": "[x](src/gone.js) `src/gone.js` `npm run test:x` `pytest` specs in `specs/` `origin/main`\n",
     "src/a.js": "",
     "package.json": {},
   });
   for (const [list, kind] of [["problems", "problem"], ["questions", "question"], ["notChecked", "not checked"]]) {
     assert.ok(r[list].length > 0, list);
     for (const item of r[list]) {
-      assert.deepEqual(Object.keys(item), ["code", "file", "line", "value", "evidence"]);
+      assert.deepEqual(Object.keys(item), ["code", "file", "line", "value", "also", "evidence"]);
       assert.equal(CODES[item.code].kind, kind, item.code);
       for (const e of item.evidence) assert.deepEqual(Object.keys(e), ["file", "line", "value"]);
     }
@@ -197,7 +211,7 @@ test("every item has the same shape and a known code of its kind", () => {
 
 describe("exit codes", () => {
   const question = { ...good, "AGENTS.md": `${good["AGENTS.md"]}- Plans: \`plans/\`\n` };
-  const problem = { ...good, "AGENTS.md": `${good["AGENTS.md"]}- \`specs/gone.md\`\n` };
+  const problem = { ...good, "AGENTS.md": `${good["AGENTS.md"]}- [x](specs/gone.md)\n` };
   for (const [name, files, normal, strict] of [
     ["nothing to report", good, 0, 0],
     ["a question", question, 0, 1],
@@ -227,8 +241,8 @@ describe("text output", () => {
   });
 
   test("a problem shows where, what and what to do", () => {
-    const { out } = cli({ "AGENTS.md": "`src/gone.js`\n", "src/a.js": "" });
-    assert.match(out, /✗ AGENTS\.md:1 {2}src\/gone\.js\n.*does not exist/);
+    const { out } = cli({ "AGENTS.md": "[x](src/gone.js)\n", "src/a.js": "" });
+    assert.match(out, /✗ AGENTS\.md:1 {2}src\/gone\.js\n.*not there/);
     assert.match(out, /1 problem\b/);
   });
 
@@ -291,7 +305,7 @@ describe("commands that are not a contradiction", () => {
 
   test("tests run through a shell script count as declared, and the script's path is checked", () => {
     assert.ok(!codesOf("`bash scripts/test.sh`", { "scripts/test.sh": "" }).notChecked.includes("tests-not-declared"));
-    assert.deepEqual(codesOf("`python scripts/gone.py --all`", { "scripts/test.sh": "" }).problems, ["missing-path"]);
+    assert.deepEqual(codesOf("`python scripts/gone.py --all`", { "scripts/test.sh": "" }).questions, ["missing-path"]);
     assert.deepEqual(codesOf("`cd web && python scripts/gone.py`", { "scripts/test.sh": "" }).problems, []);
   });
 });
@@ -306,10 +320,10 @@ describe("paths that are not a contradiction", () => {
   test("an import without its extension", () =>
     assert.equal(look({ "AGENTS.md": "`src/lib/db`\n", "src/lib/db.ts": "" }).verified.paths, 1));
 
-  test("something like a path, without extension or final slash, is a question", () => {
-    const r = look({ "AGENTS.md": "Branch `docs/short-title`, not `docs/gone.md`.\nFolder `docs/old/`.\n", "docs/a.md": "" });
-    assert.deepEqual(brief(r.questions).map(([c]) => c), ["maybe-missing-path"]);
-    assert.ok(brief(r.problems).some(([, , , v]) => v === "docs/old"));
+  test("a path that is only named is a question", () => {
+    const r = look({ "AGENTS.md": "See `docs/short-title` and `docs/gone.md`.\nFolder `docs/old/`.\n", "docs/a.md": "" });
+    assert.deepEqual(brief(r.questions).map(([c, , , v]) => `${c} ${v}`), ["missing-path docs/short-title", "missing-path docs/gone.md", "missing-path docs/old"]);
+    assert.deepEqual(r.problems, []);
   });
 
   test("a link that leaves the repository or a folder without permission is there, unread", { skip: process.platform === "win32" }, () => {
@@ -331,7 +345,7 @@ describe("paths that are not a contradiction", () => {
   });
 
   test("the project's own path is not someone else's", () =>
-    assert.equal(look({ "AGENTS.md": "The project's `src/gone.ts`.\n", "src/a.ts": "" }).problems.length, 1));
+    assert.equal(look({ "AGENTS.md": "The project's `src/gone.ts`.\n", "src/a.ts": "" }).questions.length, 1));
 
   test("DECISIONS.md says what it is", () =>
     assert.equal(look({ "AGENTS.md": "`docs/DECISIONS.md`\n", "docs/DECISIONS.md": "x" }).verified.specs, 1));
@@ -374,4 +388,79 @@ test("many paths and ignore rules stay fast", () => {
   const from = process.hrtime.bigint();
   look({ "AGENTS.md": n.map((i) => `\`src/f${i}.js\``).join("\n"), ".gitignore": n.map((i) => `/x/${i}`).join("\n"), "src/a.js": "" });
   assert.ok(Number(process.hrtime.bigint() - from) / 1e6 < 2500);
+});
+
+// Part 3. Each case comes from a repository of the 2026-12-23 sample.
+describe("a path that is not there, and why", () => {
+  const why = (text, files = {}) => {
+    const r = look({ "AGENTS.md": text, "src/a.ts": "", "docs/a.md": "", ...files });
+    assert.deepEqual(r.problems, []);
+    return [...r.questions, ...r.notChecked].filter((i) => !/-(declared|doc)$/.test(i.code)).map((i) => `${i.code} ${i.value}`);
+  };
+
+  test("cited in part: it is somewhere else in the repository", () =>
+    assert.deepEqual(why("`x11/dri3.rs` `platform.sh` `core/db/`", { "src/x11/dri3.rs": "", "ops/platform.sh": "", "src/core/db/x.ts": "" }), [
+      "partial-path x11/dri3.rs",
+      "partial-path platform.sh",
+      "partial-path core/db",
+    ]));
+
+  test("moved: the question says where a file with that name is", () => {
+    const r = look({ "AGENTS.md": "`docs/setup.md`", "docs/a.md": "", "guides/setup.md": "" });
+    assert.deepEqual(r.questions[0].evidence.map((e) => e.file), ["guides/setup.md"]);
+  });
+
+  test("ignored by git with a pattern, a folder's content or a nested file", () => {
+    const ignore = { ".gitignore": "*.local.md\nprivate/*\n!private/kept.md\n", "private/kept.md": "", "app/.gitignore": "/local.properties\n", "app/x": "" };
+    assert.deepEqual(why("`docs/hosting.local.md` `private/history.md` `app/local.properties`", ignore), [
+      "ignored-by-git docs/hosting.local.md",
+      "ignored-by-git private/history.md",
+      "ignored-by-git app/local.properties",
+    ]);
+  });
+
+  test("a document named in capitals at the root is asked about, a data file is not", () =>
+    assert.deepEqual(why("`PLAN.md` and `daily.json`"), ["missing-path PLAN.md", "unknown-folder daily.json"]));
+
+  test("the same fact on several lines is one result with every place", () => {
+    const r = look({ "AGENTS.md": "`docs/gone.md`\n\n`docs/gone.md`\n", "CLAUDE.md": "`docs/gone.md`\n", "docs/a.md": "" });
+    assert.equal(r.questions.length, 1);
+    assert.deepEqual([r.questions[0].line, r.questions[0].also], [1, [{ file: "AGENTS.md", line: 3 }, { file: "CLAUDE.md", line: 1 }]]);
+  });
+
+  test("inside a submodule", () =>
+    assert.deepEqual(why("`vendor/kit/docker/`", { ".gitmodules": '[submodule "kit"]\n\tpath = vendor/kit\n\turl = x\n', "vendor/kit/": null }), [
+      "submodule-path vendor/kit/docker",
+    ]));
+
+  test("created later, or an example", () => {
+    for (const text of ["Put the page in `docs/week.md`.", "Create `docs/plan.md` when there is one.", "A new tool, for example `src/my_tool.ts`."]) {
+      assert.match(why(text)[0], /^later-path /, text);
+    }
+  });
+
+  test("absent, also when the sentence began on the line before", () => {
+    for (const text of ["closed; do not reintroduce `src/x.md` or\n`docs/WORKFLOW.md` as a fallback.", "`docs/old.md` was **removed**.", "Legacy paths: `docs/old.md`."]) {
+      assert.ok(why(text).every((w) => /^(negated-line|partial-path)/.test(w)), text);
+    }
+  });
+
+  test("in another repository", () => {
+    for (const text of ["The website reads its `src/source.js`.", "See the private repo's `docs/LICENSES.md`."]) {
+      assert.match(why(text)[0], /^other-repository /, text);
+    }
+  });
+});
+
+describe("commands, part 3", () => {
+  const codes = (text) => look({ "AGENTS.md": text }).notChecked.map((i) => i.code);
+  test("a linter's name alone is not a command", () => assert.ok(codes("We use `biome`.").includes("linter-not-declared")));
+  test("tools in a dependency folder, and other linters and type checks", () => {
+    assert.ok(!codes("`vendor/bin/phpunit --testdox`").includes("tests-not-declared"));
+    for (const cmd of ["go vet ./...", "gofmt -l .", "dotnet format", "tsc --noEmit", "node_modules/.bin/eslint ."]) {
+      assert.ok(!codes(`\`${cmd}\``).includes("linter-not-declared"), cmd);
+    }
+  });
+  test("a comment after a command is not part of it", () =>
+    assert.equal(look({ "AGENTS.md": "```\npytest -q   # all tests\n```" }).notChecked.find((i) => i.code === "tool-command").value, "pytest -q"));
 });

@@ -26,7 +26,7 @@ export const RUNNERS = new Set(
     "npm npx pnpm pnpx yarn bun bunx node deno vitest jest mocha ava playwright cypress pytest python python3 " +
     "uv poetry tox nox hatch go cargo make just mvn ./mvnw mvnw gradle ./gradlew gradlew dotnet phpunit " +
     "composer bundle rspec rake ruff eslint biome oxlint xo golangci-lint flake8 pylint mypy mix swift ctest " +
-    "turbo nx tsc stylelint rubocop"
+    "turbo nx tsc stylelint rubocop gofmt pyright"
   ).split(" "),
 );
 const FILE_EXT = /\.(md|mdc|mdx|txt|js|mjs|cjs|jsx|ts|mts|cts|tsx|json|jsonc|ya?ml|toml|py|go|rs|rb|php|sh|sql|css|scss|html|astro|vue|svelte|java|kt|cs|swift)$/i;
@@ -38,6 +38,7 @@ export const longLines = (files) =>
     text.split("\n").flatMap((l, i) => (l.length > MAX_LINE ? [{ file: rel, line: i + 1 }] : [])),
   );
 
+const ONE_COMPUTER = /^(file:\/\/)?(\/(Users|home)\/|\/?[A-Za-z]:[\\/])/;
 const TEMPLATE = /(^|[^A-Za-z])(N{3,}|X{3,}|YYYY)([^A-Za-z]|$)/;
 
 /**
@@ -54,13 +55,14 @@ export function asPath(raw, isLink = false) {
   s = s.replace(/^([^\s:]+\.[A-Za-z][A-Za-z0-9]{0,7}):\S*$/, "$1");
   const isDir = s.endsWith("/");
   s = s.replace(/\/+$/, "");
+  if (isLink && ONE_COMPUTER.test(s)) return { code: "local-link", value: s };
   if (!s || s.includes("://") || s.startsWith("mailto:")) return null;
   if (/^\.\.\/[\w./-]+$/.test(s) || !insideRepo(s)) return s.startsWith("../") ? { code: "outside-path", value: s } : null;
   if (/^[/~@\-.]/.test(s) && !/^\.[\w-]/.test(s)) return null;
   const segments = s.split("/");
   const badChars = BAD_PATH_CHARS.test(isLink ? s.replaceAll(" ", "") : s);
   // "..." and "…" mean "and so on", not a folder.
-  const pattern = /[*?<>{}[\]]/.test(s) || segments.some((seg) => seg === "..." || seg === "…") || TEMPLATE.test(s);
+  const pattern = /[*?<>{}[\]]/.test(s) || segments.some((seg) => seg === "..." || seg === "…") || TEMPLATE.test(s) || /^path\/to\//.test(s);
   if (pattern) return segments.length > 1 && /^[\w.*-][^\s()$"'`=;|!]*$/.test(s) ? { code: "path-pattern", value: s } : null;
   if (badChars || segments.includes("..")) return null;
   if (!isDir && segments.length === 1 && !FILE_EXT.test(s)) return null;
@@ -70,11 +72,17 @@ export function asPath(raw, isLink = false) {
 const SCRIPT_FILE = /^(\.\/)?[\w.-]+(\/[\w.-]+)*\.(sh|bash|py|[cm]?js|[cm]?ts|rb|ps1)$/;
 const INTERPRETERS = new Set("bash sh node python python3 deno bun tsx ts-node ruby".split(" "));
 
+const DEPENDENCY_BIN = /^(\.\/)?(vendor\/bin|node_modules\/\.bin)\/[\w.-]+$/;
+const NEEDS_ARGUMENTS = new Set("ruff eslint biome oxlint flake8 pylint mypy pyright stylelint gofmt".split(" "));
+
 /** The command in a code span or a fenced line, or null if it does not start with a known tool or a script. */
 export function asCommand(raw) {
   let s = raw.trim().replace(/^[$>]\s+/, "").replace(/^\(\s*/, "");
   s = s.replace(/^(\w+=\S*\s+)+/, ""); // CI=1 npm test
+  s = s.replace(/\s+#\s.*$/, "");
   const [first, second] = s.split(/\s+/);
+  if (!second && NEEDS_ARGUMENTS.has(first)) return null; // "we use `biome`"
+  if (DEPENDENCY_BIN.test(first)) return s;
   if (RUNNERS.has(first) || INTERPRETERS.has(first)) return s;
   // "src/a.js  the entry" in a list of files is not a command; "./run.sh npm test" is.
   return second && /^\.\/|\.sh$/.test(first) && SCRIPT_FILE.test(first) ? s : null;
@@ -91,15 +99,36 @@ function scriptFile(cmd) {
 
 const CD = /^\(?\s*(cd|pushd)\s/;
 // "the vault's `_docs/x.md`" is in someone else's tree; "the project's" is not.
-const OWNER = /(\w+)['’]s\s*$/;
+const OWNER = /(\w+\s+)?(\w+)['’]s\s*$/;
 const OURS = /^(project|repo|repository|package|app|library|module|codebase|it|that|here|let|there)$/i;
-const NOT_BEFORE = /\b(no|never|not|without|don['’]t|instead of|rather than)\b[^.;:]*$/i;
+const ANOTHER = /^(private|other|another|upstream|sister|website)\s/i;
+const NOT_BEFORE = /\b(no|never|not|without|don['’]t|instead of|rather than|legacy|removed|deleted|reintroduce)\b/i;
 const NOT_AFTER =
-  /^[^.;]*\b(does not exist|doesn['’]t exist|do not exist|don['’]t exist|is gone|(was|were|been) (removed|deleted|renamed)|no longer|deprecated|not (found|present|used))\b/i;
+  /\b(does not exist|doesn['’]t exist|do not exist|don['’]t exist|is gone|(was|were|been) (removed|deleted|renamed)|no longer|deprecated|not (found|present|used))\b/i;
+const LATER = /\b(creates?|created|writes?|generates?|generated|saves?|puts?|stores?|outputs?|produces?|e\.g\.|for example|such as|example:)(\s|$)/i;
+const NEW_BLOCK = /^[\s>]*([-*+|#]|\d+[.)]|$)/;
+
+/** What the words around a path or command, from `index` for `length` characters, say about it. */
+function flagsAt(lines, i, index, length) {
+  const lineText = lines[i];
+  const plain = (s) => s.replace(/\*\*|__/g, "");
+  // A paragraph goes on from the line before; a list item, table row or heading does not.
+  const previous = NEW_BLOCK.test(lineText) || i === 0 ? "" : lines[i - 1].slice(-200);
+  const before = plain(`${previous} ${lineText.slice(Math.max(0, index - 300), index)}`);
+  const after = plain(lineText.slice(index + length, index + length + 200));
+  const clause = before.split(/(?:[;!?]|(?<!e\.g|i\.e)\.)\s/).pop();
+  const [, word, owner] = `${lines[i - 1]?.slice(-100) ?? ""} ${before.slice(-100)}`.match(OWNER) ?? [];
+  return {
+    foreign: Boolean(owner) && (!OURS.test(owner) || ANOTHER.test(word ?? "")) || /\b(its|their)\s*$/i.test(before),
+    negated: NOT_BEFORE.test(clause) || NOT_AFTER.test(after.split(/[.;]\s/)[0]),
+    later: LATER.test(clause),
+  };
+}
 
 /**
  * What the files declare. Every declaration has its file, line and context;
- * `negated` when the line may say it is not there, `elsewhere` when a command
+ * `negated` when the line may say it is not there, `later` when it may be
+ * created then or be an example, `isLink` for Markdown links, `elsewhere` when a command
  * runs after a change of folder. `others` are the ones seen and not understood.
  */
 export function extractDeclarations(files) {
@@ -144,30 +173,25 @@ export function extractDeclarations(files) {
         return;
       }
       if (fence) {
-        const read = readCommands(lineText, fence, { negated: false });
+        const read = readCommands(lineText, fence, { negated: false, later: false });
         if (!read && lineText.includes("/")) fence.unread = true;
         return;
       }
       const h = lineText.match(/^#{1,6}\s+(.*)/);
       if (h) heading = h[1];
       at.context = `${heading} ${lineText}`;
-      const flagsAt = (index, length) => {
-        const before = lineText.slice(0, index);
-        const owner = `${lines[i - 1] ?? ""} ${before}`.match(OWNER)?.[1];
-        return {
-          foreign: Boolean(owner) && !OURS.test(owner),
-          negated: NOT_BEFORE.test(before) || NOT_AFTER.test(lineText.slice(index + length)),
-        };
-      };
       for (const m of lineText.matchAll(/`([^`\n]+)`/g)) {
-        const flags = flagsAt(m.index, m[0].length);
+        const flags = flagsAt(lines, i, m.index, m[0].length);
         if (!readCommands(m[1], { elsewhere: false }, flags)) readPath(m[1], false, flags);
       }
-      for (const m of lineText.matchAll(/\]\(\s{0,9}<?([^)\s>]{1,1000})>?(?:\s{1,9}"[^"]{0,1000}")?\s{0,9}\)/g)) {
-        readPath(safeDecode(m[1]), true, { foreign: false, negated: false });
+      // A link inside a code span is an example of how to write one.
+      const outside = lineText.replace(/`[^`]*`/g, (span) => " ".repeat(span.length));
+      const link = { foreign: false, negated: false, later: false, isLink: true };
+      for (const m of outside.matchAll(/\]\(\s{0,9}<?([^)\s>]{1,1000})>?(?:\s{1,9}"[^"]{0,1000}")?\s{0,9}\)/g)) {
+        readPath(safeDecode(m[1]), true, link);
       }
-      const definition = lineText.match(/^\s{0,3}\[[^\]]{1,200}\]:\s{0,9}<?([^\s>]{1,1000})/);
-      if (definition) readPath(safeDecode(definition[1]), true, { foreign: false, negated: false });
+      const definition = outside.match(/^\s{0,3}\[[^\]]{1,200}\]:\s{0,9}<?([^\s>]{1,1000})/);
+      if (definition) readPath(safeDecode(definition[1]), true, link);
     });
   }
   return { paths, commands, others };

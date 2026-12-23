@@ -145,3 +145,31 @@ export function filesIn(root, rel, accept = () => true, limit = Infinity) {
   }
   return found;
 }
+
+const MAX_INDEXED = 40_000;
+
+/** Every file and folder of the repo by its name, nearest first. node_modules and .git are left out. */
+export function indexNames(root) {
+  const index = new Map();
+  const pending = ["."];
+  let seen = 0;
+  for (let at = 0; at < pending.length && seen < MAX_INDEXED; at++) {
+    const dir = pending[at];
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(root, dir), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : 1));
+    for (const entry of entries) {
+      if (entry.name === "node_modules" || entry.name === ".git") continue;
+      const child = dir === "." ? entry.name : `${dir}/${entry.name}`;
+      if (!index.has(entry.name)) index.set(entry.name, []);
+      index.get(entry.name).push(child);
+      seen++;
+      if (entry.isDirectory()) pending.push(child);
+    }
+  }
+  return index;
+}

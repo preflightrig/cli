@@ -39,7 +39,7 @@ describe("check: which folder", () => {
     withRepo(fixtures.complete, (root) => assert.equal(cli(["check"], { cwd: root }).code, 0)));
 
   test("a relative path is resolved against cwd", () =>
-    withRepo({ "app/AGENTS.md": "`src/gone.js`", "app/src/a.js": "" }, (root) =>
+    withRepo({ "app/AGENTS.md": "[x](src/gone.js)", "app/src/a.js": "" }, (root) =>
       assert.equal(cli(["check", "app"], { cwd: root }).code, 1)));
 });
 
@@ -118,7 +118,7 @@ describe("bin (end to end)", () => {
     }));
 
   test("exit 1 when there is a problem", () =>
-    withRepo({ "AGENTS.md": "`src/gone.js`", "src/a.js": "" }, (root) => {
+    withRepo({ "AGENTS.md": "[x](src/gone.js)", "src/a.js": "" }, (root) => {
       const r = spawnSync(process.execPath, [BIN, "check", root], { encoding: "utf8" });
       assert.equal(r.status, 1);
     }));
