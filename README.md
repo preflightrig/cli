@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/preflightrig/cli/main/docs/brand/logo.png" width="96" height="96" alt="preflightrig logo: a test tube between code brackets">
+
 # preflightrig
 
 **Is what your `AGENTS.md` says true? Check it with one command.**
@@ -27,6 +29,8 @@ An agent that moves or deletes a file rarely notices that `AGENTS.md` still name
 ```bash
 git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -
 ```
+
+![An AI agent moves a file. Before it finishes, it runs preflightrig check --changed, which marks line 4 of AGENTS.md with a red cross, and the agent corrects that line](https://raw.githubusercontent.com/preflightrig/cli/main/docs/check-changed.gif)
 
 It answers with two things: what the change made false, and the lines about the files that changed, to read again. In 342 real commits, 4 in 10 had something to read again, usually one line.
 
@@ -129,7 +133,7 @@ npm audit signatures
 **`npx preflightrig` downloads from the public registry on each run.** Where that is blocked, mirror the package in your internal registry (Artifactory, Nexus, Verdaccio…) and install an exact version as a dev dependency, so your lockfile pins its integrity hash:
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts preflightrig@0.3.0
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.3.1
 npx --no-install preflightrig check   # never reaches the network
 ```
 

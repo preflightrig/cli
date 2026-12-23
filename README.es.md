@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/preflightrig/cli/main/docs/brand/logo.png" width="96" height="96" alt="Logo de preflightrig: una probeta entre corchetes de código">
+
 # preflightrig
 
 **¿Es verdad lo que dice tu `AGENTS.md`? Compruébalo con un comando.**
@@ -27,6 +29,8 @@ Un agente que mueve o borra un archivo no suele darse cuenta de que `AGENTS.md` 
 ```bash
 git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -
 ```
+
+![Un agente de IA mueve un archivo. Antes de terminar ejecuta preflightrig check --changed, que marca la línea 4 de AGENTS.md con una cruz roja, y el agente corrige esa línea](https://raw.githubusercontent.com/preflightrig/cli/main/docs/check-changed.gif)
 
 Responde con dos cosas: lo que el cambio ha dejado falso, y las líneas que hablan de los archivos cambiados, para releerlas. En 342 commits reales, 4 de cada 10 tenían algo que releer, normalmente una línea.
 
@@ -129,7 +133,7 @@ npm audit signatures
 **`npx preflightrig` descarga del registro público en cada uso.** Donde eso esté bloqueado, replica el paquete en tu registro interno (Artifactory, Nexus, Verdaccio…) e instala una versión exacta como dependencia de desarrollo, para que tu lockfile fije su hash de integridad:
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts preflightrig@0.3.0
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.3.1
 npx --no-install preflightrig check   # nunca sale a la red
 ```
 
