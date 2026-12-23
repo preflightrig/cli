@@ -24,7 +24,7 @@ judge what only a reader can ("business rules live in the core").
 
 Usage:
   npx preflightrig check [dir]      Check dir (default: current directory)
-  git diff --no-renames --relative HEAD | npx preflightrig check --changed -
+  git diff --no-ext-diff --no-renames --relative HEAD | npx preflightrig check --changed -
                                     Only what that change may have made false.
                                     With --name-only it cannot tell old mistakes
                                     from new ones
@@ -115,6 +115,9 @@ function dispatch(args, io) {
     return misused("--changed - needs a diff or a list on standard input. Run: npx preflightrig --help");
   }
   const changed = list === null ? null : readChanged(list);
+  if (changed?.diff?.isUnreadable) {
+    return misused("This diff names files in a way that cannot be read. Use: git diff --no-ext-diff --no-renames --relative HEAD");
+  }
   const report = {
     version: VERSION,
     root,

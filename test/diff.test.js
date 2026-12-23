@@ -5,8 +5,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { run } from "../src/cli.js";
+import { exists, filesIn, indexNames, namesIn, onDisk, readText, startReading, stat } from "../src/files.js";
+import { Past } from "../src/past.js";
 import { readChanged } from "../src/changed.js";
-import { makeRepo, removeRepo } from "./helpers.js";
+import { link, makeRepo, removeRepo } from "./helpers.js";
 
 const pkg = (scripts) => `${JSON.stringify({ name: "x", scripts, dependencies: { a: "1" } }, null, 2)}\n`;
 const NORMAL = ["diff", "--no-renames", "--relative", "HEAD"];
@@ -69,6 +71,12 @@ describe("what was already wrong does not stop the agent", () => {
     assert.deepEqual(brief(r.alreadyThere), ["broken-link AGENTS.md:6 docs/gone.md", "missing-script AGENTS.md:4 npm run lint"]);
   });
 
+  test("instructions that are a link to others, when a line above goes away", { skip: process.platform === "win32" }, () => {
+    const files = { "AGENTS.md": "# A\n\nThe entry is `src/old.js`.\n", "CLAUDE.md": link("AGENTS.md"), "src/a.js": "" };
+    const r = after(files, { "AGENTS.md": "\nThe entry is `src/old.js`.\n" });
+    assert.deepEqual([r.questions, brief(r.alreadyThere)], [[], ["missing-path AGENTS.md:2 src/old.js"]]);
+  });
+
   test("--strict does not fail on an old question", () => {
     const files = { "AGENTS.md": "# A\nThe entry is `src/old.js`.\n", "src/a.js": "" };
     const r = after(files, { "AGENTS.md": "# B\nThe entry is `src/old.js`.\n" }, { options: ["--strict"] });
@@ -119,9 +127,63 @@ describe("what the change broke is a problem", () => {
   });
 
   test("in a package, only its own package.json counts", () => {
-    const files = { "package.json": pkg({}), "a/package.json": pkg({ test: "x" }), "a/AGENTS.md": "`npm test`\n", "b/package.json": pkg({}), "b/AGENTS.md": "`npm test`\n" };
+    const files = { "package.json": pkg({}), "a/package.json": pkg({ test: "x" }), "a/AGENTS.md": "`npm test`\n", "b/package.json": pkg({}), "b/AGENTS.md": "`npm run lint`\n" };
     const r = after(files, { "a/package.json": pkg({}), "b/package.json": pkg({ x: "y" }) });
-    assert.deepEqual([brief(r.problems), brief(r.alreadyThere)], [["missing-script a/AGENTS.md:1 npm test"], ["missing-script b/AGENTS.md:1 npm test"]]);
+    assert.deepEqual([brief(r.problems), brief(r.alreadyThere)], [["missing-script a/AGENTS.md:1 npm test"], ["missing-script b/AGENTS.md:1 npm run lint"]]);
+  });
+});
+
+describe("the line did not change, and what makes it wrong did", () => {
+  const scripts = pkg({ test: "node --test" });
+  const fence = (before) => `${before}\n\n\`\`\`bash\nnpm run lint\n\`\`\`\n`;
+  const cases = {
+    "the sentence above no longer says not to": [fence("Never run:"), fence("Run:")],
+    "the previous line of the paragraph": ["We never had\n`npm run lint`\n", "We run\n`npm run lint`\n"],
+    "it was in a comment": ["<!--\n`npm run lint`\n-->\n", "\n`npm run lint`\n\n"],
+    "a cd to another folder": ["```bash\ncd ../other\nnpm run lint\n```\n", "```bash\nnpm run lint\n```\n"],
+  };
+  for (const [name, [was, is]] of Object.entries(cases)) {
+    test(name, () => {
+      const r = after({ "AGENTS.md": was, "package.json": scripts }, { "AGENTS.md": is });
+      assert.deepEqual([r.code, r.problems.map((i) => i.value), r.alreadyThere], [1, ["npm run lint"], []]);
+    });
+  }
+
+  test("a question that the change turned into a problem", () => {
+    const r = after({ "AGENTS.md": "`npm test`\n", "src/a.js": "" }, { "package.json": pkg({ build: "x" }) });
+    assert.deepEqual([brief(r.problems), r.alreadyThere], [["missing-script AGENTS.md:1 npm test"], []]);
+  });
+
+  test("the script was in another package, and it is gone", () => {
+    const files = { "AGENTS.md": "`npm run lint`\n", "package.json": pkg({}), "web/package.json": pkg({ lint: "x" }) };
+    assert.deepEqual(brief(after(files, { "web/package.json": pkg({}) }).problems), ["missing-script AGENTS.md:1 npm run lint"]);
+  });
+
+  test("a file with an old mistake is imported now", () => {
+    const files = { "AGENTS.md": "# A\n", "docs/b.md": "`npm run lint`\n", "package.json": scripts };
+    assert.deepEqual(brief(after(files, { "AGENTS.md": "# A\n@docs/b.md\n" }).problems), ["missing-script docs/b.md:1 npm run lint"]);
+  });
+
+  test("the rule of .gitignore that excused a path is gone", () => {
+    const files = { "AGENTS.md": "See `src/made.js`.\n", ".gitignore": "src/made.js\n", "src/a.js": "" };
+    assert.deepEqual(brief(after(files, { ".gitignore": "x\n" }).questions), ["missing-path AGENTS.md:1 src/made.js"]);
+  });
+
+  test("a folder that is new holds nothing from before", () => {
+    const files = { "AGENTS.md": "See `lib/a.js`.\n", "src/a.js": "" };
+    const r = after(files, { "lib/b.js": "", "AGENTS.md": "See `lib/a.js`.\n\nMore.\n" });
+    assert.deepEqual([brief(r.questions), r.alreadyThere], [["missing-path AGENTS.md:1 lib/a.js"], []]);
+  });
+
+  test("a file that moved with its mistakes", () => {
+    const files = { "a/AGENTS.md": "`npm run lint`\n", "package.json": scripts };
+    assert.deepEqual(brief(after(files, { "a/AGENTS.md": null, "b/AGENTS.md": "`npm run lint`\n" }).problems), ["missing-script b/AGENTS.md:1 npm run lint"]);
+  });
+
+  test("files that nobody changed keep their old mistakes to themselves", () => {
+    const files = { ...base, "web/AGENTS.md": "`npm run nope`\n" };
+    const r = after(files, { "src/a.js": "changed\n" });
+    assert.deepEqual([r.problems, r.questions, r.alreadyThere], [[], [], []]);
   });
 });
 
@@ -153,6 +215,12 @@ test("a missing script comes with the closest names that exist", () => {
   assert.deepEqual(near({ tset: "x", "deploy:all": "x" }, "npm test"), ["package.json tset"]);
   assert.deepEqual(near({ "unit:test": "x", other: "x" }, "npm run test:unit"), ["package.json unit:test"]);
   assert.deepEqual(near({ build: "x" }, "npm run lint"), ["package.json null"]);
+  assert.deepEqual(near({ "text:integratian": "x", "tixt:integratian": "x" }, "npm run test:integration"), ["package.json text:integratian"]);
+  // The nearest package.json goes first, and the root one may have it.
+  const files = { "package.json": pkg({ "lint:js": "x" }), "a/package.json": pkg({ build: "x" }), "a/AGENTS.md": "`npm run lint`\n" };
+  const both = (own) => after({ ...files, "a/package.json": pkg(own) }, { "a/AGENTS.md": "Now `npm run lint`\n" }).problems[0].evidence.map((e) => `${e.file} ${e.value}`);
+  assert.deepEqual(both({ build: "x" }), ["a/package.json null", "package.json lint:js"]);
+  assert.deepEqual(both({ lints: "x" }), ["a/package.json lints", "package.json lint:js"]);
 });
 
 describe("every way git writes it", () => {
@@ -166,6 +234,7 @@ describe("every way git writes it", () => {
     ["with colour", ["-c", "color.ui=always"]],
     ["without quotes", ["-c", "core.quotePath=false"]],
     ["with no lines around", ["-c", "diff.context=0"]],
+    ["with other prefixes", ["-c", "diff.srcPrefix=old/", "-c", "diff.dstPrefix=after/"]],
   ]) {
     test(name, () => {
       const r = after(files, edits, { config });
@@ -185,12 +254,27 @@ describe("every way git writes it", () => {
     assert.deepEqual([brief(r.problems), r.changed.paths], [["removed-path AGENTS.md:5 src/a.js"], 1]);
   });
 
+  test("a submodule that was removed", () => {
+    const files = { "AGENTS.md": "The parser is in `lib/`.\n", "src/a.js": "" };
+    const id = "1".repeat(40);
+    for (const diff of [
+      `Submodule lib ${id.slice(0, 7)}...0000000 (submodule deleted)\n`,
+      `diff --git a/lib b/lib\ndeleted file mode 160000\nindex 1111111..0000000\n--- a/lib\n+++ /dev/null\n@@ -1 +0,0 @@\n-Subproject commit ${id}\n`,
+    ]) assert.deepEqual(brief(after(files, {}, { git: () => diff }).problems), ["removed-path AGENTS.md:1 lib"]);
+  });
+
   test("a change of mode only", { skip: process.platform === "win32" }, () => {
     const diff = "diff --git a/src/a.js b/src/a.js\nold mode 100644\nnew mode 100755\n";
     assert.deepEqual([...readChanged(diff).files], ["src/a.js"]);
   });
 
   test("nothing changed", () => assert.match(after(base, {}).out, /list was empty/i));
+
+  test("a byte order mark, and a control character in the text", () => {
+    const files = { "AGENTS.md": "Run\u001b[1m `npm run lint`.\n", "package.json": `\ufeff${pkg({ test: "x" })}` };
+    const r = after(files, { "package.json": `\ufeff${pkg({ test: "x", more: "y" })}`, "AGENTS.md": "Run\u001b[1m `npm run lint`.\nMore.\n" });
+    assert.deepEqual([r.problems, r.alreadyThere.length], [[], 1]);
+  });
 
   test("Windows line endings", () => {
     const crlf = (s) => s.replaceAll("\n", "\r\n");
@@ -225,10 +309,145 @@ describe("when the diff cannot say, nobody is told that it was already there", (
     assert.equal(report(lines).problems.length, 2);
   });
 
+  test("a header that cannot be read is an error, not a clean result", () => {
+    const root = makeRepo(base);
+    try {
+      let err = "";
+      const io = { cwd: root, env: {}, isTTY: false, stdin: () => "diff --git a/x y/z/w\nindex 1..2\n", stdout() {}, stderr: (s) => (err += s) };
+      assert.equal(run(["check", root, "--changed", "-"], io), 2);
+      assert.match(err, /diff/);
+    } finally {
+      removeRepo(root);
+    }
+  });
+
+  test("a diff between commits, when the file has other changes too", () => {
+    const files = { "AGENTS.md": "a\nb\nc\nd\ne\nf\ng\nh\n", "package.json": pkg({ test: "x" }) };
+    const r = after(files, { "AGENTS.md": "b\nc\nd\ne\nf\ng\nh\n`npm run lint`\n" }, {
+      git: (git) => {
+        const id = git("rev-parse", "HEAD:AGENTS.md").slice(0, 7);
+        return `diff --git a/AGENTS.md b/AGENTS.md\nindex ${id}..1234567 100644\n--- a/AGENTS.md\n+++ b/AGENTS.md\n@@ -1,4 +1,3 @@\n-a\n b\n c\n d\n`;
+      },
+    });
+    assert.deepEqual([brief(r.problems), r.alreadyThere], [["missing-script AGENTS.md:8 npm run lint"], []]);
+  });
+
   test("the same file twice", () => {
     const one = "diff --git a/AGENTS.md b/AGENTS.md\n--- a/AGENTS.md\n+++ b/AGENTS.md\n@@ -1,1 +1,1 @@\n-x\n+# Rules\n";
     assert.equal(report(one).alreadyThere.length, 2);
     assert.equal(report(one + one).alreadyThere.length, 0);
+  });
+});
+
+describe("less usual changes", () => {
+  const old = "# A\nRun `npm run lint`.\n";
+  const noLint = { "package.json": pkg({ test: "x" }), "src/a.js": "" };
+  const answer = (r) => [r.problems.map((i) => i.value), r.alreadyThere.map((i) => i.value)];
+  const isNew = [["npm run lint"], []];
+  const wasThere = [[], ["npm run lint"]];
+
+  test("no line break at the end, before and after", () => {
+    const r = after({ ...noLint, "AGENTS.md": "# A\nRun `npm run lint`.\nEnd" }, { "AGENTS.md": "# A\nRun `npm run lint`.\nThe end" });
+    assert.match(r.diff, /\\ No newline/);
+    assert.deepEqual(answer(r), wasThere);
+  });
+
+  test("git with no space on empty lines", () => {
+    const text = `# A\n\n${old}`;
+    assert.deepEqual(answer(after({ ...noLint, "AGENTS.md": text }, { "AGENTS.md": `# B\n\n${old}` }, { config: ["-c", "diff.suppressBlankEmpty=true"] })), wasThere);
+  });
+
+  test("git changes the line endings of what is on disk", () => {
+    const crlf = (t) => t.replaceAll("\n", "\r\n");
+    const r = after({ ...noLint, "AGENTS.md": crlf(old) }, { "AGENTS.md": crlf(`${old}More.\n`) }, { config: ["-c", "core.autocrlf=true"] });
+    assert.deepEqual(answer(r), wasThere);
+  });
+
+  test("git does not show what changed in the file", () => {
+    const files = { ...noLint, "AGENTS.md": old, ".gitattributes": "*.md -diff\npackage.json -diff\n" };
+    assert.deepEqual(answer(after(files, { "AGENTS.md": `${old}More.\n` })), isNew);
+    // Nor if a script is another one: its line is to be read again.
+    const r = after({ ...files, "AGENTS.md": "`npm test`\n" }, { "package.json": pkg({ test: "x", more: "y" }) });
+    assert.deepEqual(brief(r.review), ["runs-changed-script AGENTS.md:1 package.json"]);
+  });
+
+  test("a diff that is cut short, or whose numbers do not fit", () => {
+    const head = "diff --git a/AGENTS.md b/AGENTS.md\n--- a/AGENTS.md\n+++ b/AGENTS.md\n";
+    for (const hunk of ["@@ -1,2 +1,2 @@\n-# B\n+# A\n", "@@ -1,1 +1,1 @@\n-# B\n # A\n", "@@ -9,1 +9,1 @@\n-# B\n+# A\n", "@@ -9,1 +8,0 @@\n-# B\n"]) {
+      assert.deepEqual(answer(after({ ...noLint, "AGENTS.md": old }, {}, { git: () => head + hunk })), isNew, hunk);
+    }
+  });
+
+  test("what is on disk is not what the diff left", () => {
+    const gone = "diff --git a/src/a.js b/src/a.js\ndeleted file mode 100644\nindex 1111111..0000000\n";
+    const touched = "diff --git a/AGENTS.md b/AGENTS.md\n--- a/AGENTS.md\n+++ b/AGENTS.md\n@@ -1 +1 @@\n-# B\n+# A\n";
+    assert.deepEqual(answer(after({ ...noLint, "AGENTS.md": old }, {}, { git: () => touched })), wasThere);
+    assert.deepEqual(answer(after({ ...noLint, "AGENTS.md": old }, {}, { git: () => touched + gone })), isNew);
+  });
+
+  test("instructions that git sees as moved", () => {
+    const r = after({ ...noLint, "a/AGENTS.md": old }, { "a/AGENTS.md": null, "b/AGENTS.md": old }, { git: ["diff", "-M", "HEAD"] });
+    assert.match(r.diff, /rename to b/);
+    assert.deepEqual(answer(r), isNew);
+  });
+
+  test("the script that npm runs after", () => {
+    const r = after({ ...noLint, "AGENTS.md": "`npm test`\n" }, { "package.json": pkg({ test: "x", posttest: "y" }) });
+    assert.deepEqual(brief(r.review), ["runs-changed-script AGENTS.md:1 package.json"]);
+  });
+
+  test("nothing to read, before or after, is still said", () => {
+    const r = after({ "src/a.js": "" }, { "src/a.js": "x\n" });
+    assert.deepEqual([r.questions.map((i) => i.code), r.alreadyThere], [["no-instructions"], []]);
+  });
+
+  test("many old mistakes: a few are shown, and all are counted", () => {
+    const many = [...Array(8).keys()].map((i) => `\`npm run test:${i}\``).join("\n");
+    const r = after({ ...noLint, "AGENTS.md": `# A\n${many}\n` }, { "AGENTS.md": `# B\n${many}\n` });
+    assert.equal(r.out.match(/^· /gm).length, 5);
+    assert.match(r.out, /Already there before this change: 8\./);
+  });
+});
+
+test("the repository of before, read through the change, is the real one", () => {
+  const files = {
+    "AGENTS.md": "a\nb\nc\n", "same.md": "x\n", "src/a.js": "1\n", "src/deep/b.js": "2\n", "src/deep/c.js": "3\n",
+    "gone/only.md": "4\n", "gone/sub/x.md": "5\n", "docs/Guide.md": "6\n", "docs/z.md": "7\n",
+  };
+  const edits = {
+    "AGENTS.md": "b\nnew\nc\n", "src/a.js": null, "src/deep/b.js": null, "gone/only.md": null, "gone/sub/x.md": null,
+    "docs/Guide.md": null, "docs/new.md": "8\n", "fresh/one.md": "9\n", "fresh/sub/two.md": "10\n",
+  };
+  const look = (root) => {
+    const seen = {};
+    for (const rel of [...Object.keys(files), ...Object.keys(edits), "src", "src/", "gone", "gone/sub", "./gone/", "docs/../gone/only.md", "fresh", "fresh/", "fresh/sub", "docs", ".", "nope"]) {
+      const st = stat(root, rel);
+      seen[rel] = [st && st.isDirectory(), st && st.isFile(), exists(root, rel), onDisk(root, rel), readText(root, rel).text, namesIn(root, rel).filter((n) => n !== ".git")];
+    }
+    // Some systems find a file by its name in other letters; what is compared is the name.
+    seen.letters = [exists(root, "docs/guide.md"), onDisk(root, "docs/guide.md")];
+    const all = filesIn(root, ".").sort();
+    return { seen, all, gone: filesIn(root, "gone").sort(), index: [...indexNames(root)].map(([k, v]) => [k, v.toSorted()]).sort() };
+  };
+  let then;
+  const old = makeRepo(files);
+  try {
+    startReading();
+    then = look(old);
+  } finally {
+    removeRepo(old);
+  }
+  after(files, edits, {
+    git: (git) => {
+      const diff = git(...NORMAL);
+      const root = git("rev-parse", "--show-toplevel").trim();
+      const past = new Past(readChanged(diff).diff);
+      startReading(past);
+      assert.deepEqual(look(root), then);
+      assert.equal(past.isDoubtful, false);
+      startReading();
+      return diff;
+    },
   });
 });
 

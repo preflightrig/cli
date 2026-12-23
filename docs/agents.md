@@ -9,12 +9,12 @@ It reads them at the root and, as Claude Code loads them, `AGENTS.md`, `CLAUDE.m
 - **After moving, renaming, deleting or changing files**, before you finish:
 
   ```bash
-  git diff --no-renames --relative HEAD | npx preflightrig check --changed -
+  git diff --no-ext-diff --no-renames --relative HEAD | npx preflightrig check --changed -
   ```
 
 - **After editing the instructions**, or when you start in a repository you do not know: `npx preflightrig check`
 
-Run it at the root of the repository, where the instructions are. `HEAD` compares with the last commit. Use `origin/main` for a whole branch. `--no-renames` keeps the old path of a moved file. With `--name-only` it also works, but it cannot tell an old mistake from a new one.
+Run it at the root of the repository, where the instructions are. `HEAD` compares with the last commit. Use `origin/main` for a whole branch. `--no-renames` keeps the old path of a moved file. With `--name-only` it also works, but it cannot tell an old mistake from a new one. Versions before 0.4.0 need `--name-only`: they do not read a whole diff.
 
 ## What it answers
 
@@ -84,7 +84,7 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 <!-- example: hook -->
 ```bash
 cd "$(git rev-parse --show-toplevel)" || exit 0
-out=$(git diff --no-renames --relative HEAD | npx preflightrig check --changed -)
+out=$(git diff --no-ext-diff --no-renames --relative HEAD | npx preflightrig check --changed -)
 if [ $? -eq 1 ]; then
   echo "$out" >&2
   exit 2

@@ -7,11 +7,16 @@ import { unquote } from "./quotes.js";
 const MAX_FOLDERS = 50;
 
 /**
- * @returns {{files: Set<string>, folders: Set<string>, endings: Map<string, string>}} the paths, the folders that
- *          hold them, and every way to cite one by its end or without its extension
+ * @returns {{files: Set<string>, folders: Set<string>, endings: Map<string, string>, outside: number, diff?: object}}
+ *          the changed paths; the folders that hold them; every way to cite one by its end or without its
+ *          extension; how many were outside; and the diff when there is one
  */
-export function indexPaths(paths) {
-  const files = new Set(paths);
+export function readChanged(text) {
+  const diff = isDiff(text) ? readDiff(text) : null;
+  const names = diff ? [...diff.files.keys()] : text.includes("\0") ? text.split("\0") : text.split(/\r?\n/).map(unquote);
+  const paths = names.map((name) => name.replace(/^\.\//, "")).filter(Boolean);
+  const inside = paths.filter(insideRepo);
+  const files = new Set(inside);
   const folders = new Set();
   const endings = new Map();
   for (const rel of files) {
@@ -26,14 +31,5 @@ export function indexPaths(paths) {
       if (plain !== ending && plain.includes("/")) endings.set(plain, rel);
     }
   }
-  return { files, folders, endings };
-}
-
-/** The changed paths as `indexPaths` gives them, how many were outside, and the diff when there is one. */
-export function readChanged(text) {
-  const diff = isDiff(text) ? readDiff(text) : null;
-  const names = diff ? [...diff.keys()] : text.includes("\0") ? text.split("\0") : text.split(/\r?\n/).map(unquote);
-  const paths = names.map((name) => name.replace(/^\.\//, "")).filter(Boolean);
-  const inside = paths.filter(insideRepo);
-  return { ...indexPaths(inside), outside: paths.length - inside.length, ...(diff && { diff }) };
+  return { files, folders, endings, outside: paths.length - inside.length, ...(diff && { diff }) };
 }

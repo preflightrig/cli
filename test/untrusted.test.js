@@ -101,6 +101,19 @@ describe("hostile diff", () => {
     });
   }
 
+  test("many missing scripts next to many that exist", () => {
+    const names = [...Array(500).keys()].map((i) => [`${"a".repeat(800)}${i}`, "x"]);
+    const lines = [...Array(10_000).keys()].map((i) => `\`npm run test:${i}\``);
+    const root = makeRepo({ "AGENTS.md": lines.join("\n"), "package.json": { scripts: Object.fromEntries(names) } });
+    try {
+      const start = performance.now();
+      run(["check", root], { cwd: root, env: {}, isTTY: false, stdout() {}, stderr() {} });
+      assert.ok(performance.now() - start < 4000);
+    } finally {
+      removeRepo(root);
+    }
+  });
+
   test("a huge one, or one made to be slow, is read in time", () => {
     const root = makeRepo(files);
     try {
