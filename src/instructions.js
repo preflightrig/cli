@@ -145,6 +145,13 @@ function scriptFile(cmd) {
   return arg && SCRIPT_FILE.test(arg) ? arg : null;
 }
 
+/** The commands of a line. `CMD="a && b"` is one value. */
+const eachCommand = (code) =>
+  code
+    .replace(/=("[^"]*"|'[^']*')/g, (value) => value.replace(/[&|;]/g, (c) => String.fromCharCode(0xe000 + c.charCodeAt(0))))
+    .split(/&&|\|\||;/)
+    .map((part) => part.replace(/[\ue026\ue03b\ue07c]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xe000)));
+
 const CD = /^\(?\s*(cd|pushd)\s/;
 // "the vault's `_docs/x.md`" is in someone else's tree; "the project's" is not.
 const OWNER = /(\w+\s+)?(\w+)['’]s\s*$/;
@@ -170,16 +177,17 @@ const LATER_ELSEWHERE = new RegExp(
 );
 // "the site repo", but not "this repo" nor "the whole repo".
 const OTHER_REPO = /\b(?:the|our|a|an) ([\w-]+)(?: [\w-]+)? repo(?:sitory)?\b/gi;
-const THIS_REPO = /^(same|whole|entire|current|git|github|gitlab|local|main|root|own|full|public|private|actual|present|target|given|cloned|user|project|source|code)$/i;
+const THIS_REPO = /^(same|whole|entire|current|git|github|gitlab|local|main|root|own|full|public|private|actual|present|target|given|cloned|user|project|source|code|template|npm|pnpm|yarn|bun|node|go|rust|python|typescript|javascript|monorepo|mono)$/i;
 const IN_ANOTHER = /^\s+(?:in|from) (?:the )?`([\w.]+(?:-[\w.]+)+)`/;
 // "A decision gets a record in `docs/decisions/`" says where to put the next one.
 const NEW_ONES_GO = /\b(gets?|goes?|belongs?|place|add|put|record)\s(\S+\s){0,6}(in|into|to|under)\s*$/i;
 const PLANNED = /\b(planned|proposed|intended) (layout|structure|architecture)\b/i;
 // "In a generated app, `npm run dev`": its scripts are not the ones here.
+const PROJECT = "(apps?|applications?|projects?|repos?|repositor(y|ies)|sites?|workspaces?)(?! \\w*(feature|page|file|route))\\b";
 const MADE_FROM_THIS = new RegExp(
-  "\\b(generated|scaffolded|bootstrapped|resulting|created|consuming|consumer|downstream|new|target|host|users?['’]s?|their|customer) " +
-    "(\\w+ )?(apps?|applications?|projects?|repos?|repositor(y|ies)|sites?|workspaces?)\\b|" +
-    "\\b(in|inside|from|for|with|using) (a|an|the|each|every|your|this) (\\w+ )?(template|starter|boilerplate|scaffold)\\b|\\b(template|starter|boilerplate)['’]s\\b",
+  `\\b(generated|scaffolded|bootstrapped|resulting|consuming|consumer|downstream|users?['’]s?|customer) (\\w+ )?${PROJECT}|` +
+    `\\b(in|inside|for) (a|an|the|each|every|your) (new|created|target|host) (\\w+ )?${PROJECT}|\\bnew ${PROJECT} (come|have|get|start|run)|` +
+    "\\b(in|inside|from) (a|an|the|each|every|your) (\\w+ )?(template|starter|boilerplate|scaffold)\\b|\\b(template|starter|boilerplate)['’]s\\b",
   "i",
 );
 const NEW_BLOCK = /^[\s>]*([-*+|#]|\d+[.)]|$)/;
@@ -200,6 +208,7 @@ function flagsAt(lines, i, index, length) {
   return {
     foreign: Boolean(owner) && (!OURS.test(owner) || ANOTHER.test(word ?? "")) || /\b(its|their)\s*$/i.test(before) || /^\s+there\b/.test(after) ||
       [...clause.matchAll(OTHER_REPO)].some(([, which]) => !THIS_REPO.test(which)),
+    owner: owner ?? null,
     within: after.match(IN_ANOTHER)?.[1] ?? null,
     negated: NOT_BEFORE.test(clause) || NOT_AFTER.test(rest) || NOT_ELSEWHERE.test(sentence),
     later: LATER.test(clause) || LATER_ELSEWHERE.test(sentence),
@@ -232,7 +241,7 @@ export function extractDeclarations(files) {
       /** Reads commands from `code`, which starts at `index`. True when there was one. */
       const readCommands = (code, state, flags) => {
         let any = false;
-        for (const part of code.split(/&&|\|\||;/)) {
+        for (const part of eachCommand(code)) {
           if (CD.test(part.trim())) state.elsewhere = true;
           const cmd = asCommand(part);
           if (!cmd) continue;
@@ -255,12 +264,12 @@ export function extractDeclarations(files) {
         // "Never run:" speaks of the block that follows.
         const intro = lines[i - 1]?.trim() ? i - 1 : i - 2;
         const said = lines[intro]?.trimEnd().endsWith(":") ? flagsAt(lines, intro, lines[intro].length, 0) : {};
-        const about = `${heading} ${lines[intro] ?? ""}`;
+        const about = `${heading} ${lines[intro]?.trimEnd().endsWith(":") ? lines[intro] : ""}`;
         fence = {
           line: i + 1,
           elsewhere: false,
           unread: false,
-          flags: { negated: Boolean(said.negated), later: Boolean(said.later), foreign: Boolean(said.foreign), madeFromThis: MADE_FROM_THIS.test(about) },
+          flags: { negated: Boolean(said.negated), later: Boolean(said.later), foreign: Boolean(said.foreign), owner: said.owner ?? null, madeFromThis: MADE_FROM_THIS.test(about) },
         };
       }
       if (part === "in") {
@@ -282,8 +291,9 @@ export function extractDeclarations(files) {
         moved = false;
       }
       at.context = `${heading} ${lineText}`;
+      let isMade = null; // the same for all the line
       for (const m of said.matchAll(/`([^`\n]+)`/g)) {
-        const flags = () => ({ ...flagsAt(lines, i, m.index, m[0].length), madeFromThis: MADE_FROM_THIS.test(at.context) });
+        const flags = () => ({ ...flagsAt(lines, i, m.index, m[0].length), madeFromThis: (isMade ??= MADE_FROM_THIS.test(at.context)) });
         if (!readCommands(m[1], { elsewhere: false }, flags)) readPath(m[1], flags);
       }
       for (const { target, at: index } of linkTargets(live)) {

@@ -40,7 +40,7 @@ describe("package scripts of any name", () => {
   test("in another package it is a question", () =>
     assert.deepEqual(says("`npm run dev`", { "package.json": pkg("test"), "web/package.json": pkg("dev") }), ["script-in-other-package npm run dev"]));
 
-  for (const cmd of ["pnpm generate", "yarn build", "yarn run build", "bun run build", "npm start", "npm run", "npm run build -w web", "npm run <name>", "npm run build --if-present", "cd web && npm run dev"]) {
+  for (const cmd of ["pnpm generate", "yarn build", "yarn run build", "bun run build", "npm start", "npm run", "npm run build -w web", "npm run <name>", "npm run build --if-present", "npm run env", "npm run restart", "npm run start", "npm run script-name", "npm run your-script", "npm run foo", "npm run X", "npm run scripts live in package.json", "cd web && npm run dev"]) {
     test(`${cmd} is not a problem`, () => {
       const r = look({ "AGENTS.md": `\`${cmd}\`\n`, "package.json": pkg("test") });
       assert.deepEqual([r.problems, r.questions], [[], []]);
@@ -49,6 +49,13 @@ describe("package scripts of any name", () => {
 
   test("a name that can only be a script is one, as before", () =>
     assert.deepEqual(says("`pnpm db:push`", { "package.json": pkg("test") }), ["missing-script pnpm db:push"]));
+
+  test("a mark after the name, and a line that goes on", () => {
+    const say = (line) => says(`\`\`\`\n${line}\n\`\`\``, { "package.json": pkg("dev") });
+    assert.deepEqual(say("npm run dev: start the server"), []);
+    assert.deepEqual(say("npm run dev."), []);
+    assert.deepEqual(say("npm run gen \\\n  --prefix web"), ["other-command"]);
+  });
 
   test("many commands and no package.json are one question", () => {
     const r = look({ "AGENTS.md": "`npm run dev`\n\n`npm run build`\n\n`npm test`\n" });
@@ -71,6 +78,26 @@ describe("a project made from this one, or another", () => {
   ]) {
     test(line.replaceAll("\n", " "), () => assert.deepEqual(says(line, { "package.json": pkg("build") }), ["other-repository"]));
   }
+
+  for (const line of [
+    "This is a pnpm repo, so use `npm run gen`.",
+    "After you add a new app to the monorepo, run `npm run gen`.",
+    "When you add a new application feature, run `npm run gen`.",
+    "Set the target project in `.env`, then `npm run gen`.",
+    "In this template, run `npm run gen` before you commit.",
+    "## Using this template\n\n`npm run gen`",
+    "## Adding a new site\n\n`npm run gen`",
+    "The host app listens on 3000.\n```bash\nnpm run gen\n```",
+  ]) {
+    test(`${line.replaceAll("\n", " ")} speaks of this one`, () => assert.deepEqual(says(line, { "package.json": pkg("build"), ".env": "x" }), ["missing-script npm run gen"]));
+  }
+
+  test("a folder that is here is not someone else's", () => {
+    const line = "Run the frontend's `npm run gen`.";
+    assert.deepEqual(says(line, { "package.json": pkg("x"), "frontend/package.json": pkg("y") }), ["missing-script npm run gen"]);
+    assert.deepEqual(says(line, { "package.json": pkg("x"), "frontend/package.json": pkg("gen") }), ["other-folder"]);
+    assert.deepEqual(says(line, { "package.json": pkg("x") }), ["other-repository"]);
+  });
 
   test("nor is npm's placeholder a problem there", () =>
     assert.deepEqual(
@@ -144,6 +171,22 @@ describe("make", () => {
     test(`${why} may make it`, () => assert.deepEqual(make("`make test-one`", text), ["make-rule"]));
   }
 
+  for (const name of ["load-test", "load", "export", "export-data", "else-x", "ifdef-x", "endef-x", "define-x", "include-x"]) {
+    test(`${name} is a name like any other`, () => assert.deepEqual(make(`\`make ${name}\``, `all:\n\tx\n${name}: ## help\n\tx\n`), []));
+  }
+
+  for (const [why, text, files] of [
+    [".DEFAULT", ".DEFAULT:\n\tx\n"],
+    ["a variable used through another", "X := aa\nALL = $(X)\nX := tt\n$(ALL):\n\tx\n"],
+    ["an absolute include", "include /mk/a.mk\n", { "mk/a.mk": "tt:\n\tx\n" }],
+    ["a source file", "all:\n", { "tt.c": "x" }],
+    ["a file with that name", "all:\n", { "tt/a": "x" }],
+  ]) {
+    test(`${why} may make tt`, () => assert.deepEqual(make("`make tt`", text, files), ["make-rule"]));
+  }
+
+  test("./name is the same", () => assert.deepEqual(make("`make tt`", "./tt:\n\tx\n"), []));
+
   test("a pattern for other names does not", () =>
     assert.deepEqual(make("`make test`", "$(BIN)/%.o: %.c\n\tx\nbuild-%:\n\tx\n$(SRC:.c=.o): x\n"), ["missing-target make test"]));
 
@@ -153,6 +196,8 @@ describe("make", () => {
     ["a comment", "# test: x\n"],
     ["a dependency", "all: test\n"],
     ["a definition", "define x\ntest:\nendef\n"],
+    ["a definition in another", "define a\ndefine b\nendef\ntest:\nendef\n"],
+    ["a variable for a target", "test: X=1\n"],
     ["a message", "$(info test: x)\n"],
   ]) {
     test(`${why} is not a target`, () => assert.deepEqual(make("`make test`", text), ["missing-target make test"]));
@@ -175,6 +220,8 @@ describe("make", () => {
     ["make <target>", "command-pattern"],
     ["make TARGET", "command-pattern"],
     ["make sure it works", "other-command"],
+    ["make small commits", "other-command"],
+    ["make tests pass", "other-command"],
     ["make app.o", "make-rule"],
     ["cd api && make test", "other-folder"],
   ]) {
@@ -187,9 +234,20 @@ describe("make", () => {
   });
 
   test("options, variables, comments and pipes are not targets", () => {
-    for (const cmd of ["make -j 4 test", "make test ARGS=\"-k a b\"", "make V=1 test", "make test   runs all", "make test | tee log", "make test 2>&1", "make test - all of them"]) {
+    for (const cmd of ["make -j 4 test", "make test ARGS=\"-k a b\"", "make V=1 test", "make test   runs all", "make test | tee log", "make test 2>&1", "make test - all of them", "make test -- all", "make test\tall of them", "make test C=\"a b"]) {
       assert.deepEqual(targetsOf(cmd), { targets: ["test"], isElsewhere: false }, cmd);
     }
+  });
+
+  test("a quoted value is not cut", () =>
+    assert.deepEqual(make('`make all CMD="cd app && npm run build; x"`', "all:\n\tx\n"), []));
+
+  test("several targets that are not there are asked about", () =>
+    assert.deepEqual(says("`make lint typecheck test`"), ["no-makefile make lint typecheck test"]));
+
+  test("a folder is named as a whole word", () => {
+    assert.deepEqual(says("`make apply`", { Makefile: "all:\n", "app/Makefile": "apply:\n" }), ["missing-target make apply"]);
+    assert.deepEqual(says("`make apply` in `app/`", { Makefile: "all:\n", "app/Makefile": "apply:\n" }), ["other-folder"]);
   });
 
   test("a glob goes through the name once", () => {
@@ -200,7 +258,7 @@ describe("make", () => {
 
   test("a hostile Makefile does not take long", () => {
     const n = 100_000;
-    for (const text of ["$(".repeat(n), `${"$(a".repeat(n)}${")".repeat(n)}:`, `A=${"x".repeat(9000)}\n${"$(A):\n".repeat(n / 2)}`, "%a ".repeat(n) + ":", `a${"\\\n".repeat(n)}:`, `${"a ".repeat(n)}`, "-".repeat(4 * n)]) {
+    for (const text of ["$(".repeat(n), `${"$(a".repeat(n)}${")".repeat(n)}:`, `A=${"x".repeat(9000)}\n${"$(A):\n".repeat(n / 2)}`, "%a ".repeat(n) + ":", `a${"\\\n".repeat(n)}:`, `${"a ".repeat(n)}`, "-".repeat(4 * n), `${"#".repeat(4 * n)}\u2028x\n`, `${"\\#".repeat(2 * n)}\rx`]) {
       const start = Date.now();
       make("`make test`\n\n`make " + "a".repeat(9000) + "`\n\n`make a" + " ".repeat(9000) + "-`", text);
       assert.ok(Date.now() - start < 3000, text.slice(0, 20));

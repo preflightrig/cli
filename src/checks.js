@@ -380,11 +380,14 @@ function checkSpecs(ctx) {
  */
 function scriptOf(cmd) {
   const [tool, ...rest] = cmd.split(/\s+/);
-  const [verb, name] = rest.filter((t) => !t.startsWith("-"));
-  if (WORKSPACE_FLAGS.test(cmd) || !verb) return null;
+  // "npm run dev: starts it"
+  const [verb, name] = rest.filter((t) => !t.startsWith("-")).map((t) => t.replace(/(?<![:.,])[:.,]$/, ""));
+  // What follows a "\" may say which package.
+  if (WORKSPACE_FLAGS.test(cmd) || !verb || cmd.endsWith("\\")) return null;
   if (tool === "npm") {
     if (["test", "t", "tst"].includes(verb)) return { name: "test", sure: true };
-    return ["run", "run-script", "rr"].includes(verb) && name ? { name, sure: true } : null;
+    // npm has these without a script.
+    return ["run", "run-script", "rr"].includes(verb) && name && !["env", "restart", "start"].includes(name) ? { name, sure: true } : null;
   }
   if (!["pnpm", "yarn", "bun"].includes(tool)) return null;
   if (tool === "bun" && verb === "test") return null; // Bun's own test runner
@@ -392,6 +395,8 @@ function scriptOf(cmd) {
   return PKG_MANAGER_BUILTINS.has(verb) ? null : { name: verb, sure: isScriptName(verb) };
 }
 
+// A place for a name, or a sentence: "npm run scripts live in package.json".
+const NOT_A_NAME = /^((the|a|your|my|some|any)?[-_]?(scripts?|commands?|tasks?|names?|something|whatever)([-_]?names?)?|foo|bar|baz|[A-Z]|X+|NAME|(your|my|some)[-_].*|the|a)$/;
 const isScriptName = (name) => name.includes(":") || name === "test" || name === "lint";
 const scriptIn = (pkg, name) => {
   const scripts = pkg?.scripts;
@@ -440,6 +445,9 @@ function closest(files, name) {
   return own.length > 0 ? [...own, ...best.filter((e) => e.file !== nearest)] : [seenIn(nearest), ...best];
 }
 
+/** True when the text names that folder, not as a part of another word. */
+const names = (text, folder) => ` ${text} `.split(folder).some((_, i, parts) => i > 0 && !/[\w-]$/.test(parts[i - 1]) && !/^[\w-]/.test(parts[i]));
+
 /** Other package.json files of the repository that have this script, up to three. */
 function packagesWith(ctx, name) {
   ctx.packages ??= filesIn(ctx.root, ".", (f) => f.endsWith("/package.json"), 300).map((rel) => ({ rel, ...readPackageJson(ctx.root, rel) }));
@@ -456,6 +464,7 @@ function checkCommands(ctx) {
     if (d.elsewhere) return item("other-folder", at);
     if (isMake) return checkMake(ctx, d, at, () => compared++ < MAX_COMPARED);
     if (!run) return item("tool-command", at);
+    if (NOT_A_NAME.test(run.name) && !packagesOf(ctx, d.file).some(({ pkg }) => scriptIn(pkg, run.name) !== null)) return item("command-pattern", at);
     if (run.name.includes("...") || !/^[\w:.@+-]+$/.test(run.name)) return item(run.name.includes("/") ? "tool-command" : "command-pattern", at);
     const packages = packagesOf(ctx, d.file);
     const having = packages.filter(({ pkg }) => scriptIn(pkg, run.name) !== null);
@@ -473,7 +482,7 @@ function checkCommands(ctx) {
     }
     const others = packagesWith(ctx, run.name);
     // "`npm test` in `skills/run/`" already says where.
-    if (others.some((o) => d.text.includes(path.posix.dirname(o.file)))) return item("other-folder", at);
+    if (others.some((o) => names(d.text, path.posix.dirname(o.file)))) return item("other-folder", at);
     if (d.moved) return item("other-folder", at);
     if (packages.length === 0) return item("no-package-json", at, others);
     if (others.length > 0) return item("script-in-other-package", at, others);
@@ -484,7 +493,7 @@ function checkCommands(ctx) {
 
 /** True when the line speaks of the scripts of another project, or of one made from this one. */
 const isOfAnother = (ctx, d) =>
-  d.foreign || d.madeFromThis || Boolean(d.within && !exists(ctx.root, d.within) && byName(ctx, d.within).length === 0);
+  (d.foreign && !(d.owner && exists(ctx.root, d.owner))) || d.madeFromThis || Boolean(d.within && !exists(ctx.root, d.within) && byName(ctx, d.within).length === 0);
 
 /** The Makefiles a line of `file` may speak of, nearest first. */
 function makefilesOf(ctx, file) {
@@ -497,9 +506,19 @@ function makefilesOf(ctx, file) {
   });
 }
 
+const MAX_MAKEFILES = 10_000_000; // characters, with what they include
+
 /** Other Makefiles of the repository that have this target, up to three. */
 function makefilesWith(ctx, name) {
-  ctx.makefiles ??= filesIn(ctx.root, ".", (f) => /\/(GNUm|[Mm])akefile$/.test(f), 100).map((rel) => ({ rel, ...readMakefile(ctx.root, rel) }));
+  if (!ctx.makefiles) {
+    let size = 0;
+    ctx.makefiles = filesIn(ctx.root, ".", (f) => /\/(GNUm|[Mm])akefile$/.test(f), 100).flatMap((rel) => {
+      if (size > MAX_MAKEFILES) return [];
+      const read = { rel, ...readMakefile(ctx.root, rel) };
+      size += read.size;
+      return read;
+    });
+  }
   return ctx.makefiles.filter(({ targets }) => targets.has(name)).slice(0, 3).map(({ rel }) => seenIn(rel, name));
 }
 
@@ -514,9 +533,10 @@ function checkMake(ctx, d, at, isCompared) {
   const reason = () => {
     if (!missing.every((name) => /^[\w.@+-]+$/.test(name) && !/^[A-Z_]+$/.test(name))) return "command-pattern";
     // "make sure that it works" in a block of text.
-    if (missing.length > 2 || NOT_TARGETS.has(targets[0])) return "other-command";
+    const isKnown = there.length > 0 || targets.some((name) => isRun(name, TEST_WORDS) || isRun(name, LINT_WORDS));
+    if (NOT_TARGETS.has(targets[0]) || (missing.length > 1 && !isKnown) || /\b(pass|green|work)\b/.test(d.cmd)) return "other-command";
     if (missing.some((name) => files.some((f) => f.globs.some((g) => mayBe(g, name))))) return "make-rule";
-    if (foldersOf(ctx, d.file).some((folder) => isWritten(ctx.root, folder)) || missing.some((name) => name.includes("."))) return "make-rule";
+    if (foldersOf(ctx, d.file).some((folder) => isWritten(ctx.root, folder)) || missing.some((name) => isMadeAnyway(ctx, d.file, name))) return "make-rule";
     if (d.negated) return "negated-line";
     if (d.later) return "later-path";
     if (isOfAnother(ctx, d)) return "other-repository";
@@ -525,11 +545,15 @@ function checkMake(ctx, d, at, isCompared) {
   const why = reason();
   if (why) return [...there, item(why, at)];
   const others = makefilesWith(ctx, missing[0]);
-  if (others.some((o) => d.text.includes(path.posix.dirname(o.file)))) return [...there, item("other-folder", at)];
+  if (others.some((o) => names(d.text, path.posix.dirname(o.file)))) return [...there, item("other-folder", at)];
   if (files.length === 0) return item("no-makefile", at, others);
   const near = isCompared() ? closest(files.map(({ rel, targets: names }) => ({ rel, names: [...names] })), missing[0]) : [seenIn(files[0].rel)];
   return [...there, item("missing-target", at, others.length > 0 ? others : near)];
 }
+/** `make run` needs no rule when run.c or run.sh is there, or a file with that name. */
+const isMadeAnyway = (ctx, file, name) =>
+  name.includes(".") ||
+  foldersOf(ctx, file).some((folder) => namesIn(ctx.root, folder).some((n) => n === name || (n.startsWith(`${name}.`) && /\.(c|cc|cpp|C|p|f|F|r|s|S|mod|sh|y|l|o)$/.test(n))));
 const NOT_TARGETS = new Set("sure a an the it this that these your any changes edits one two no".split(" "));
 
 function checkDeclared(ctx) {

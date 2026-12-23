@@ -2,7 +2,7 @@
 // What a variable, a function or a pattern decides is kept as a glob, so that
 // a target that may exist is never said to be missing.
 import path from "node:path";
-import { namesIn, readText } from "./files.js";
+import { namesIn, readText, whyMissing } from "./files.js";
 
 const NAMES = ["GNUmakefile", "makefile", "Makefile"]; // in the order make looks for them
 // Something here writes the Makefile.
@@ -53,10 +53,16 @@ function expand(text, variables) {
   return out.length < MAX_VALUE ? out : "*";
 }
 
+function withoutComment(line) {
+  let at = line.indexOf("#");
+  while (at > 0 && line[at - 1] === "\\") at = line.indexOf("#", at + 1);
+  return at < 0 ? line : line.slice(0, at);
+}
+
 /** Lines as make reads them: joined after a backslash, without recipes, comments and `define` blocks. */
 function statements(text) {
   const out = [];
-  let isDefining = false;
+  let defining = 0;
   let joined = "";
   for (const line of text.split(/\r?\n/)) {
     if (line.endsWith("\\")) {
@@ -65,18 +71,18 @@ function statements(text) {
     }
     const whole = joined + line;
     joined = "";
-    if (/^\s*(override\s+)?define\s/.test(whole)) isDefining = true;
-    else if (/^\s*endef\b/.test(whole)) isDefining = false;
-    else if (!isDefining && /^(?!\t)|^\s+-?include\s/.test(whole) && whole.trim()) out.push(whole.replace(/(^|[^\\])#.*$/, "$1").trim());
+    if (/^\s*(override\s+)?define\s/.test(whole)) defining++;
+    else if (defining && /^\s*endef(\s|$)/.test(whole)) defining--;
+    else if (!defining && /^(?!\t)|^\s+-?include\s/.test(whole) && whole.trim()) out.push(withoutComment(whole).trim());
   }
   return out;
 }
 
 const ASSIGNS = /^(?:(?:export|override|private)\s+)*([\w.-]+)\s*(\+=|\?=|!=|:{0,3}=)\s*(.*)$/;
-const DIRECTIVE = /^(ifn?eq|ifn?def|else|endif|export|unexport|override|undefine|vpath|load)\b/;
+const DIRECTIVE = /^(ifn?eq|ifn?def|else|endif|export|unexport|override|undefine|vpath|load)(?=\s|$)(?!\s*:)/;
 
 /**
- * @returns {{files: string[], targets: Set<string>, globs: string[]}} `globs` are targets with a part
+ * @returns {{files: string[], size: number, targets: Set<string>, globs: string[]}} `globs` are targets with a part
  *          that cannot be known; "*" when it may have any target
  */
 export function readMakefile(root, rel) {
@@ -84,8 +90,10 @@ export function readMakefile(root, rel) {
   const targets = new Set();
   const globs = new Set();
   const variables = new Map();
+  const changed = new Set();
   const files = [];
   let expanded = 0;
+  let size = 0;
   const valueOf = (text) => {
     if (expanded > MAX_EXPANDED) return "*";
     const value = expand(text, variables);
@@ -99,14 +107,24 @@ export function readMakefile(root, rel) {
     const { text, isCut, error } = readText(root, file);
     files.push(file);
     // It may be written later, and have rules.
-    if (text === null) return (error || !isOptional || /\.mk$|makefile/i.test(file)) && globs.add("*");
+    if (text === null) return (error || whyMissing(root, file) === "unreadable" || !isOptional || /\.mk$|makefile/i.test(file)) && globs.add("*");
+    size += text.length;
+    const lines = statements(text);
+    // Those with two values are unknown from the start: another one may already have used the first.
+    const given = new Set([...variables.keys()]);
+    for (const line of lines) {
+      const [, name, how] = line.match(ASSIGNS) ?? [];
+      if (!name || how === "+=") continue;
+      if (given.has(name)) changed.add(name);
+      given.add(name);
+    }
     // The rules may be written by the Makefile itself.
     if (isCut || /\$[({]eval\b|^\.RECIPEPREFIX/m.test(text)) globs.add("*");
-    for (const line of statements(text)) {
+    for (const line of lines) {
       const include = line.match(/^(-include|sinclude|include)\s+(.*)$/);
       if (include) {
         for (const name of valueOf(include[2]).split(/\s+/).filter(Boolean)) {
-          if (/[*?[]/.test(name)) globs.add("*");
+          if (/[*?[]/.test(name) || name.startsWith("/")) globs.add("*");
           else read(path.posix.normalize(path.posix.join(folder, name)), include[1] !== "include");
         }
         continue;
@@ -117,7 +135,7 @@ export function readMakefile(root, rel) {
         const now = how === "!=" ? "*" : valueOf(value);
         // Two values: which one it has depends on a condition.
         if (how === "+=") variables.set(name, `${variables.get(name) ?? ""} ${now}`.slice(0, MAX_VALUE));
-        else variables.set(name, variables.has(name) ? "*" : now);
+        else variables.set(name, changed.has(name) ? "*" : now);
         continue;
       }
       if (DIRECTIVE.test(line)) continue;
@@ -126,16 +144,19 @@ export function readMakefile(root, rel) {
         if (!/^\$[({](info|warning|error)\b/.test(line)) globs.add("*");
         continue;
       }
-      const [left] = valueOf(line.replace(/\$[({][^(){}]*[)}]/g, (r) => r.replaceAll(":", ""))).split(/&?:/);
-      if (!line.includes(":") || left.includes("=")) continue;
-      for (const name of left.trim().split(/\s+/)) {
-        if (/[*%]/.test(name)) globs.add(name.replaceAll("%", "*"));
+      const [left, right = ""] = valueOf(line.replace(/\$[({][^(){}]*[)}]/g, (r) => r.replaceAll(":", ""))).split(/&?:/);
+      // "test: ARGS=1" gives a variable to a rule that is somewhere else.
+      if (!line.includes(":") || left.includes("=") || /^\s*[\w.-]+\s*[+?]?=/.test(right)) continue;
+      for (const word of left.trim().split(/\s+/)) {
+        const name = word.replace(/^\.\/(?=.)/, "");
+        if (name === ".DEFAULT") globs.add("*");
+        else if (/[*%]/.test(name)) globs.add(name.replaceAll("%", "*"));
         else if (name && !/^\.[A-Z_]+$/.test(name)) targets.add(name);
       }
     }
   };
   read(rel, false);
-  return { files, targets, globs: globs.size > MAX_GLOBS || expanded > MAX_EXPANDED ? ["*"] : [...globs] };
+  return { files, size, targets, globs: globs.size > MAX_GLOBS || expanded > MAX_EXPANDED ? ["*"] : [...globs] };
 }
 
 /** True when the glob can be this name. Goes through it once, whatever it holds. */
@@ -164,8 +185,8 @@ const ELSEWHERE = /^(-[A-Za-z]*[CfI]|--(directory|file|makefile|include-dir|eval
 export function targetsOf(cmd) {
   // "make test   runs the tests", "make test | tee log", "make test - all of them"
   const line = cmd
-    .replace(/(?<![\w.-])\w[\w.-]*[:+?]?=("[^"]*"|'[^']*'|\S*)/g, "=")
-    .split(/(?<!\s)\s{2,}(?![-=\s])|\s\d?[|&>]|\s(?:-|–|—|→|->)\s/)[0];
+    .replace(/(?<![\w.-])\w[\w.-]*[:+?]?=("[^"]*("|$)|'[^']*('|$)|\S*)/g, "=")
+    .split(/(?<!\s)\s{2,}(?![-=\s])|\t|\s\d?[|&>]|\s(?:--?|–|—|→|->)\s/)[0];
   const words = line.trim().split(/\s+/).slice(1);
   const targets = words.filter((w, i) => !w.startsWith("-") && w !== "=" && !(/^\d+$/.test(w) && /^-[jl]$/.test(words[i - 1])));
   return { targets, isElsewhere: words.some((w) => ELSEWHERE.test(w)) };
