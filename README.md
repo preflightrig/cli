@@ -59,7 +59,7 @@ It reads `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md
 
 ## How far to trust it
 
-**It checks what your files can prove:** links, paths and `npm` scripts. The same files always give the same answer, with the file and line, so you can see for yourself whether it is right.
+**It checks what your files can prove:** links, paths, and the `package.json` scripts that run tests and linters. The same files always give the same answer, with the file and line, so you can see for yourself whether it is right.
 
 **It does not judge what a sentence means.** "Business rules live in the core" needs a reader. So a clean result means that it found nothing wrong in what it can check, not that every line is right.
 

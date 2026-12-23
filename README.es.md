@@ -59,7 +59,7 @@ Lee `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.
 
 ## Hasta dónde fiarse
 
-**Comprueba lo que tus archivos pueden demostrar:** enlaces, rutas y scripts de `npm`. Los mismos archivos dan siempre la misma respuesta, con el archivo y la línea, así que puedes ver por ti si tiene razón.
+**Comprueba lo que tus archivos pueden demostrar:** enlaces, rutas y los scripts de `package.json` que lanzan los tests y el linter. Los mismos archivos dan siempre la misma respuesta, con el archivo y la línea, así que puedes ver por ti si tiene razón.
 
 **No juzga lo que significa una frase.** «La lógica de negocio vive en el núcleo» necesita a alguien que la lea. Por eso, un resultado limpio significa que no ha encontrado nada mal en lo que puede comprobar, no que todas las líneas estén bien.
 
