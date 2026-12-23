@@ -39,7 +39,27 @@ function realInside(root, rel) {
   }
 }
 
-/** { text } of a file, { text: null } if absent, or { error } with the reason if it cannot be read. */
+/**
+ * Why root/rel cannot be found: "absent", or "unreadable" when something on the
+ * way is there and cannot be followed (a link out of the repo, no permission).
+ */
+export function whyMissing(root, rel) {
+  let at = "";
+  for (const part of rel.split("/")) {
+    const parent = at;
+    at = at ? `${at}/${part}` : part;
+    if (realInside(root, at)) continue;
+    try {
+      const here = fs.lstatSync(path.join(realInside(root, parent), part));
+      return here.isSymbolicLink() && !fs.existsSync(path.join(root, at)) ? "absent" : "unreadable";
+    } catch (err) {
+      return ["ENOENT", "ENOTDIR", "ENAMETOOLONG"].includes(err.code) ? "absent" : "unreadable";
+    }
+  }
+  return "absent";
+}
+
+/** { text } of a file, isCut when it is over the limit, { text: null } if absent, or { error } with the reason if it cannot be read. */
 export function readText(root, rel) {
   const real = realInside(root, rel);
   const st = real && stat(root, rel);
@@ -50,7 +70,7 @@ export function readText(root, rel) {
     try {
       const buf = Buffer.alloc(Math.min(st.size, MAX_FILE_BYTES));
       const n = fs.readSync(fd, buf, 0, buf.length, 0);
-      return { text: buf.subarray(0, n).toString("utf8").replace(/^\uFEFF/, ""), error: null };
+      return { text: buf.subarray(0, n).toString("utf8").replace(/^\uFEFF/, ""), error: null, isCut: st.size > MAX_FILE_BYTES };
     } finally {
       fs.closeSync(fd);
     }
@@ -63,6 +83,22 @@ export function readText(root, rel) {
 export function insideRepo(rel) {
   const norm = path.posix.normalize(rel.replaceAll("\\", "/"));
   return norm !== ".." && !norm.startsWith("../") && !path.posix.isAbsolute(norm);
+}
+
+const names = new Map();
+
+/** The names in a folder of the repo, sorted; empty when it cannot be read. */
+export function namesIn(root, rel) {
+  const real = realInside(root, rel);
+  if (!real) return [];
+  if (!names.has(real)) {
+    try {
+      names.set(real, fs.readdirSync(real).sort());
+    } catch {
+      names.set(real, []);
+    }
+  }
+  return names.get(real);
 }
 
 /**

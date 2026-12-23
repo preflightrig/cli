@@ -4,10 +4,10 @@
 // once and returns items: { code, file, line, value, evidence[] }.
 // src/codes.js says what each code means. Everything here only reads.
 import path from "node:path";
-import { stat, readText, filesIn } from "./files.js";
+import { stat, readText, filesIn, namesIn, whyMissing } from "./files.js";
 import { clip } from "./untrusted.js";
 import { CODES } from "./codes.js";
-import { readInstructions, extractDeclarations, longLines, INSTRUCTION_FILES, RUNNERS } from "./instructions.js";
+import { readInstructions, extractDeclarations, longLines, INSTRUCTION_FILES } from "./instructions.js";
 
 const LINTER_FILES = [
   "eslint.config.js",
@@ -63,7 +63,8 @@ const TEST_WORDS =
   /\b(tests?|vitest|jest|mocha|ava|playwright|cypress|pytest|tox|nox|rspec|phpunit|pest|ctest|nextest|e2e)\b|--test\b/i;
 const LINT_WORDS = /\b(lint|eslint|biome|oxlint|xo|ruff|flake8|pylint|golangci-lint|clippy|rubocop|stylelint|ktlint|swiftlint)\b/i;
 const OPTIONAL = /\b(if present|if it exists|optional|local[- ]only|not committed|gitignored)\b/i;
-const NOT_A_RUN = /\b(install|add|remove|show-report|codegen|init|create)\b/i;
+const NOT_A_RUN = new Set(["install", "add", "remove", "show-report", "codegen", "init", "create"]);
+const isRun = (cmd, words) => words.test(cmd) && !cmd.split(/\s+/).some((t) => NOT_A_RUN.has(t));
 
 const TEST_FILES = [
   /\.(test|spec)\.[cm]?[jt]sx?$/,
@@ -98,14 +99,17 @@ const seenIn = (file, value = null) => ({ file, line: null, value: value === nul
 /** Something named in the instructions and found there. Counted, not listed. */
 const found = (what, value) => ({ found: what, value });
 
-function readPackageJson(root) {
-  const { text, error } = readText(root, "package.json");
+function readPackageJson(root, rel = "package.json") {
+  const { text, error, isCut } = readText(root, rel);
   if (text === null) return { pkg: null, unreadable: error, absent: !error };
+  if (isCut) return { pkg: null, isCut };
   try {
-    return { pkg: JSON.parse(text) };
+    const pkg = JSON.parse(text);
+    if (pkg && typeof pkg === "object" && !Array.isArray(pkg)) return { pkg };
   } catch {
-    return { pkg: null, invalid: true };
+    // Reported below.
   }
+  return { pkg: null, invalid: true };
 }
 
 /** Root .gitignore entries, matched simply: exact path, folder prefix or bare name. */
@@ -115,8 +119,12 @@ function gitignored(root) {
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith("#") && !l.startsWith("!") && !/[*?[]/.test(l))
     .map((l) => l.replace(/^\//, "").replace(/\/$/, ""));
-  return (rel) =>
-    entries.some((e) => rel === e || rel.startsWith(`${e}/`) || (!e.includes("/") && rel.split("/").includes(e)));
+  const all = new Set(entries);
+  // An entry covers the path itself, everything under it and, without a slash, that name anywhere.
+  return (rel) => {
+    const parts = rel.split("/");
+    return parts.some((part, i) => all.has(part) || all.has(parts.slice(0, i + 1).join("/")));
+  };
 }
 
 /** Everything the checks need, read once. `own` leaves out linked documents. */
@@ -128,6 +136,7 @@ function context(root) {
     root,
     instructions,
     own,
+    others: own.others,
     all: { paths: [...own.paths, ...linked.paths], commands: [...own.commands, ...linked.commands] },
     ignored: gitignored(root),
     package: readPackageJson(root),
@@ -145,13 +154,17 @@ function unique(declarations, key) {
 
 // ─── Reading ────────────────────────────────────────────────────────────────
 
-/** What could not be read whole. */
-function checkReading({ instructions, package: { unreadable, invalid } }) {
-  const items = instructions.unreadable.map(({ file, reason }) => item("unreadable-file", { file }, [seenIn(file, reason)]));
+/** What was not read, or not understood. */
+function checkReading({ instructions, others, package: { unreadable, invalid, isCut } }) {
+  const { unreadable: noAccess, cut, skipped, files, linked } = instructions;
+  const items = noAccess.map(({ file, reason }) => item("unreadable-file", { file }, [seenIn(file, reason)]));
   if (unreadable) items.push(item("unreadable-file", { file: "package.json" }, [seenIn("package.json", unreadable)]));
   if (invalid) items.push(item("invalid-json", { file: "package.json" }));
-  for (const { file, line } of longLines(instructions.files)) items.push(item("long-line", { file, line }));
-  for (const { rel, from } of instructions.linked) items.push(item("linked-doc", { file: rel }, [from]));
+  for (const file of isCut ? [...cut, "package.json"] : cut) items.push(item("large-file", { file }));
+  if (skipped > 0) items.push(item("too-many-files", { value: String(skipped) }));
+  for (const { file, line } of longLines(files)) items.push(item("long-line", { file, line }));
+  for (const { code, file, line, value } of others) items.push(item(code, { file, line, value }));
+  for (const { rel, from } of linked) items.push(item("linked-doc", { file: rel }, [from]));
   return items;
 }
 
@@ -159,19 +172,42 @@ function checkReading({ instructions, package: { unreadable, invalid } }) {
 
 /** Why a cited path is not expected to be here, as a code, or null. */
 function excuse(ctx, p) {
+  if (p.elsewhere) return "other-folder";
   if (p.foreign) return "other-repository";
   if (OPTIONAL.test(p.context)) return "optional-path";
   if (ctx.ignored(p.ref)) return "ignored-by-git";
+  if (whyMissing(ctx.root, p.ref) === "unreadable") return "unreadable-path";
+  if (p.negated) return "negated-line";
+  return null;
+}
+
+const hasExtension = (ref) => path.posix.extname(ref) !== "";
+
+/** The path as it is in the repository: from the root, from its own file, or without its extension. */
+function locate({ root }, { ref, file }) {
+  const near = path.posix.join(path.posix.dirname(file), ref);
+  for (const rel of new Set([ref, near])) {
+    if (stat(root, rel)) return rel;
+    if (hasExtension(rel)) continue;
+    // `src/lib/db`, as an import writes it, is src/lib/db.ts.
+    const folder = path.posix.dirname(rel);
+    const name = `${path.posix.basename(rel)}.`;
+    const file = namesIn(root, folder).find((n) => n.startsWith(name));
+    if (file) return path.posix.join(folder, file);
+  }
   return null;
 }
 
 function checkPaths(ctx) {
   return unique(ctx.own.paths, "ref").map((p) => {
     const at = { file: p.file, line: p.line, value: p.ref };
-    if (stat(ctx.root, p.ref)) return found("paths", p.ref);
+    const here = p.elsewhere ? null : locate(ctx, p);
+    if (here) return found("paths", here);
+    const reason = excuse(ctx, p);
+    if (reason) return item(reason, at);
     // `src/old.ts` is wrong when src/ exists; `origin/main` or `@scope/pkg` may not be paths at all.
-    const code = excuse(ctx, p) ?? (stat(ctx.root, p.ref.split("/")[0]) ? "missing-path" : "unknown-folder");
-    return item(code, at);
+    if (!stat(ctx.root, p.ref.split("/")[0])) return item("unknown-folder", at);
+    return item(p.isDir || hasExtension(p.ref) ? "missing-path" : "maybe-missing-path", at);
   });
 }
 
@@ -183,10 +219,13 @@ function holdsSpecs(root, rel) {
   return stat(root, rel)?.isFile() ? isSpec(rel) : filesIn(root, rel, isSpec, 1).length > 0;
 }
 
-/** The folder a cited path names as a place for specs, or null. */
+/** The folder or file a cited path names as a place for specs, or null. */
 function specFolder(ref) {
   const parent = path.posix.dirname(ref);
-  if (/\.mdx?$/i.test(ref)) return parent !== "." && SPEC_DIR_NAME.test(path.posix.basename(parent)) ? parent : null;
+  if (/\.mdx?$/i.test(ref)) {
+    if (parent !== "." && SPEC_DIR_NAME.test(path.posix.basename(parent))) return parent;
+    return SPEC_DIR_NAME.test(path.posix.basename(ref).replace(/\.mdx?$/i, "")) ? ref : null; // DECISIONS.md
+  }
   return SPEC_DIR_NAME.test(path.posix.basename(ref)) ? ref : null;
 }
 
@@ -206,11 +245,11 @@ function checkSpecs(ctx) {
     else if (!stat(root, folder)) {
       // When its first folder exists, checkPaths already reports the path.
       if (!stat(root, folder.split("/")[0])) items.push(item("missing-spec-folder", at));
-    } else if (filesIn(root, folder, (f) => !NOT_SPECS.has(path.posix.basename(f).toLowerCase()), 1).length === 0) {
+    } else if (stat(root, folder).isDirectory() && filesIn(root, folder, (f) => !NOT_SPECS.has(path.posix.basename(f).toLowerCase()), 1).length === 0) {
       items.push(item("empty-spec-folder", at));
     }
   }
-  if (named.size > 0) return items;
+  if (items.length > 0) return items;
 
   const byWording = ctx.own.paths.find((p) => SPEC_WORDS.test(p.context) && holdsSpecs(root, p.ref));
   if (byWording) return [item("specs-by-wording", { file: byWording.file, line: byWording.line, value: byWording.ref })];
@@ -220,44 +259,61 @@ function checkSpecs(ctx) {
 
 // ─── Commands ───────────────────────────────────────────────────────────────
 
-/** The package.json script a command runs, or null when it runs something else. */
-function scriptOf(cmd, pkg) {
-  const [tool, verb, name] = cmd.split(/\s+/);
+/**
+ * The package.json script a command runs, or null when it runs something else.
+ * `sure` is false when the name may also be a tool installed by a dependency.
+ */
+function scriptOf(cmd) {
+  const [tool, ...rest] = cmd.split(/\s+/);
+  const [verb, name] = rest.filter((t) => !t.startsWith("-"));
   if (WORKSPACE_FLAGS.test(cmd) || !verb) return null;
   if (tool === "npm") {
-    if (["test", "t", "tst"].includes(verb)) return "test";
-    return ["run", "run-script", "rr"].includes(verb) ? (name ?? null) : null;
+    if (["test", "t", "tst"].includes(verb)) return { name: "test", sure: true };
+    return ["run", "run-script", "rr"].includes(verb) && name ? { name, sure: true } : null;
   }
   if (!["pnpm", "yarn", "bun"].includes(tool)) return null;
   if (tool === "bun" && verb === "test") return null; // Bun's own test runner
-  const script = verb === "run" ? name : !verb.startsWith("-") && !PKG_MANAGER_BUILTINS.has(verb) ? verb : null;
-  if (!script) return null;
-  // Without a script of that name, these also run a tool installed by a dependency.
-  const installed = RUNNERS.has(script) || [pkg?.dependencies, pkg?.devDependencies].some((d) => d && Object.hasOwn(d, script));
-  return installed && !hasScript(pkg, script) ? null : script;
+  if (verb === "run") return name ? { name, sure: tool === "pnpm" || isScriptName(name) } : null;
+  return PKG_MANAGER_BUILTINS.has(verb) ? null : { name: verb, sure: isScriptName(verb) };
 }
 
-const hasScript = (pkg, name) => Object.hasOwn(pkg?.scripts ?? {}, name) && typeof pkg.scripts[name] === "string";
+const isScriptName = (name) => name.includes(":") || name === "test" || name === "lint";
+const scriptIn = (pkg, name) => {
+  const scripts = pkg?.scripts;
+  return scripts && typeof scripts === "object" && Object.hasOwn(scripts, name) && typeof scripts[name] === "string" ? scripts[name] : null;
+};
+const runsNothing = (script) => !script.trim() || NPM_PLACEHOLDER.test(script.trim());
+
+/** Other package.json files of the repository that have this script, up to three. */
+function packagesWith(ctx, name) {
+  ctx.packages ??= filesIn(ctx.root, ".", (f) => f.endsWith("/package.json"), 300).map((rel) => ({ rel, ...readPackageJson(ctx.root, rel) }));
+  return ctx.packages.filter(({ pkg }) => scriptIn(pkg, name) !== null).slice(0, 3).map(({ rel }) => seenIn(rel, name));
+}
 
 function checkCommands(ctx) {
   const { pkg, absent } = ctx.package;
   return unique(ctx.own.commands, "cmd").flatMap((d) => {
     const at = { file: d.file, line: d.line, value: d.cmd };
-    if (NOT_A_RUN.test(d.cmd) || !(TEST_WORDS.test(d.cmd) || LINT_WORDS.test(d.cmd))) return item("other-command", at);
-    const script = scriptOf(d.cmd, pkg);
-    if (!script) return item("tool-command", at);
-    if (absent) return item("no-package-json", at);
-    if (!pkg) return []; // unreadable or not valid JSON: checkReading says so
-    if (!hasScript(pkg, script)) return item("missing-script", at, [seenIn("package.json")]);
-    if (NPM_PLACEHOLDER.test(pkg.scripts[script].trim())) {
-      return item("placeholder-script", at, [seenIn("package.json", pkg.scripts[script])]);
+    if (!isRun(d.cmd, TEST_WORDS) && !isRun(d.cmd, LINT_WORDS)) return item("other-command", at);
+    if (d.elsewhere) return item("other-folder", at);
+    const run = scriptOf(d.cmd);
+    if (!run) return item("tool-command", at);
+    if (!/^[\w:.@+-]+$/.test(run.name)) return item(run.name.includes("/") ? "tool-command" : "command-pattern", at);
+    if (!pkg && !absent) return []; // checkReading says why package.json was not read
+    const script = scriptIn(pkg, run.name);
+    if (script !== null) {
+      return runsNothing(script) ? item("placeholder-script", at, [seenIn("package.json", script)]) : found("scripts", run.name);
     }
-    return found("scripts", script);
+    if (d.negated) return item("negated-line", at);
+    const others = packagesWith(ctx, run.name);
+    if (absent) return item("no-package-json", at, others);
+    if (others.length > 0) return item("script-in-other-package", at, others);
+    return run.sure ? item("missing-script", at, [seenIn("package.json")]) : item("tool-command", at);
   });
 }
 
 function checkDeclared(ctx) {
-  const declares = (words) => ctx.all.commands.some((d) => words.test(d.cmd) && !NOT_A_RUN.test(d.cmd));
+  const declares = (words) => ctx.all.commands.some((d) => isRun(d.cmd, words));
   const items = [];
   if (!declares(TEST_WORDS)) items.push(item("tests-not-declared", {}, findTests(ctx)));
   if (!declares(LINT_WORDS)) items.push(item("linter-not-declared", {}, findLinter(ctx)));
@@ -267,7 +323,7 @@ function checkDeclared(ctx) {
 /** How this repository seems to run its tests, for whoever writes it down. */
 function findTests({ root, package: { pkg } }) {
   const scripts = Object.keys(pkg?.scripts ?? {})
-    .filter((n) => (n === "test" || n.startsWith("test:")) && hasScript(pkg, n) && !NPM_PLACEHOLDER.test(pkg.scripts[n].trim()))
+    .filter((n) => (n === "test" || n.startsWith("test:")) && !runsNothing(scriptIn(pkg, n) ?? ""))
     .map((n) => seenIn("package.json", n));
   const targets = ["Makefile", "justfile"]
     .filter((f) => /^test\s*:/m.test(readText(root, f).text ?? ""))
@@ -277,7 +333,7 @@ function findTests({ root, package: { pkg } }) {
 }
 
 function findLinter({ root, package: { pkg } }) {
-  if (hasScript(pkg, "lint")) return [seenIn("package.json", "lint")];
+  if (scriptIn(pkg, "lint") !== null) return [seenIn("package.json", "lint")];
   const file = LINTER_FILES.find((f) => stat(root, f)?.isFile());
   if (file) return [seenIn(file)];
   if (pkg?.eslintConfig) return [seenIn("package.json", "eslintConfig")];

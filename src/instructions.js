@@ -1,7 +1,7 @@
 // Finds the agent instruction files and the declarations in them: paths and
 // commands written in backticks, fenced code blocks or Markdown links, each
 // with its file, line and nearest heading. Read-only and bounded.
-import path from "node:path";
+import { posix } from "node:path";
 import { stat, readText, filesIn, insideRepo } from "./files.js";
 
 export const INSTRUCTION_FILES = [
@@ -13,7 +13,7 @@ export const INSTRUCTION_FILES = [
   ".windsurfrules",
   ".clinerules",
 ];
-export const INSTRUCTION_DIRS = [".cursor/rules"];
+export const INSTRUCTION_DIRS = [".cursor/rules", ".clinerules"];
 
 const MAX_FILES = 50;
 const MAX_IMPORT_DEPTH = 3;
@@ -38,81 +38,139 @@ export const longLines = (files) =>
     text.split("\n").flatMap((l, i) => (l.length > MAX_LINE ? [{ file: rel, line: i + 1 }] : [])),
   );
 
-/** Normalises a code span or link target into a repo-relative path, or null. */
-export function asPath(raw) {
+const TEMPLATE = /(^|[^A-Za-z])(N{3,}|X{3,}|YYYY)([^A-Za-z]|$)/;
+
+/**
+ * Reads a code span or link target as a path.
+ * @returns {{ref: string, isDir: boolean} | {code: string, value: string} | null}
+ *          null when it is not a path; a code when it is one that cannot be checked
+ */
+export function asPath(raw, isLink = false) {
   let s = raw.trim();
   // "`file.md § Section`" and "`file.md#anchor`" name the file.
-  s = s.replace(/\s[§#].*$/, "").replace(/#.*$/, "").trim();
+  s = isLink ? s.split(/[?#]/)[0] : s.replace(/\s[§#].*$/, "").replace(/#.*$/, "").trim();
   s = s.replace(/^\.\//, "").replace(/:\d+(:\d+)?$/, "");
+  // `a.ts:12-20`, `a.ts:L12`, `a.py::test_x` and `a.py:load()` name the file too.
+  s = s.replace(/^([^\s:]+\.[A-Za-z][A-Za-z0-9]{0,7}):\S*$/, "$1");
   const isDir = s.endsWith("/");
   s = s.replace(/\/+$/, "");
   if (!s || s.includes("://") || s.startsWith("mailto:")) return null;
+  if (/^\.\.\/[\w./-]+$/.test(s) || !insideRepo(s)) return s.startsWith("../") ? { code: "outside-path", value: s } : null;
   if (/^[/~@\-.]/.test(s) && !/^\.[\w-]/.test(s)) return null;
-  // ".." leaves the repo; "..." and "…" mean "and so on", not a folder.
-  if (BAD_PATH_CHARS.test(s) || s.split("/").some((seg) => seg === ".." || seg === "..." || seg === "…")) return null;
-  if (!isDir && !s.includes("/") && !FILE_EXT.test(s)) return null;
-  if (!insideRepo(s)) return null;
-  return s;
+  const segments = s.split("/");
+  const badChars = BAD_PATH_CHARS.test(isLink ? s.replaceAll(" ", "") : s);
+  // "..." and "…" mean "and so on", not a folder.
+  const pattern = /[*?<>{}[\]]/.test(s) || segments.some((seg) => seg === "..." || seg === "…") || TEMPLATE.test(s);
+  if (pattern) return segments.length > 1 && /^[\w.*-][^\s()$"'`=;|!]*$/.test(s) ? { code: "path-pattern", value: s } : null;
+  if (badChars || segments.includes("..")) return null;
+  if (!isDir && segments.length === 1 && !FILE_EXT.test(s)) return null;
+  return { ref: s, isDir };
 }
 
-/** The command in a code span or a fenced line, or null if it does not start with a known tool. */
+const SCRIPT_FILE = /^(\.\/)?[\w.-]+(\/[\w.-]+)*\.(sh|bash|py|[cm]?js|[cm]?ts|rb|ps1)$/;
+const INTERPRETERS = new Set("bash sh node python python3 deno bun tsx ts-node ruby".split(" "));
+
+/** The command in a code span or a fenced line, or null if it does not start with a known tool or a script. */
 export function asCommand(raw) {
-  let s = raw.trim().replace(/^[$>]\s+/, "");
+  let s = raw.trim().replace(/^[$>]\s+/, "").replace(/^\(\s*/, "");
   s = s.replace(/^(\w+=\S*\s+)+/, ""); // CI=1 npm test
-  const first = s.split(/\s+/)[0];
-  return RUNNERS.has(first) ? s : null;
+  const [first, second] = s.split(/\s+/);
+  if (RUNNERS.has(first) || INTERPRETERS.has(first)) return s;
+  // "src/a.js  the entry" in a list of files is not a command; "./run.sh npm test" is.
+  return second && /^\.\/|\.sh$/.test(first) && SCRIPT_FILE.test(first) ? s : null;
 }
+
+/** The script file a command runs, e.g. scripts/x.py in "python scripts/x.py --all", or null. */
+function scriptFile(cmd) {
+  const tokens = cmd.split(/\s+/);
+  if (SCRIPT_FILE.test(tokens[0])) return tokens[0];
+  if (!INTERPRETERS.has(tokens[0])) return null;
+  const arg = tokens.slice(1).find((t) => !t.startsWith("-") && t !== "run");
+  return arg && SCRIPT_FILE.test(arg) ? arg : null;
+}
+
+const CD = /^\(?\s*(cd|pushd)\s/;
+// "the vault's `_docs/x.md`" is in someone else's tree; "the project's" is not.
+const OWNER = /(\w+)['’]s\s*$/;
+const OURS = /^(project|repo|repository|package|app|library|module|codebase|it|that|here|let|there)$/i;
+const NOT_BEFORE = /\b(no|never|not|without|don['’]t|instead of|rather than)\b[^.;:]*$/i;
+const NOT_AFTER =
+  /^[^.;]*\b(does not exist|doesn['’]t exist|do not exist|don['’]t exist|is gone|(was|were|been) (removed|deleted|renamed)|no longer|deprecated|not (found|present|used))\b/i;
 
 /**
- * @param {{rel: string, text: string}[]} files
- * @returns {{paths: {file, line, ref, context}[], commands: {file, line, cmd, context}[]}}
+ * What the files declare. Every declaration has its file, line and context;
+ * `negated` when the line may say it is not there, `elsewhere` when a command
+ * runs after a change of folder. `others` are the ones seen and not understood.
  */
 export function extractDeclarations(files) {
   const paths = [];
   const commands = [];
+  const others = [];
   for (const { rel, text } of files) {
     let heading = "";
-    let fence = false;
+    let fence = null;
     const lines = linesOf(text);
     lines.forEach((lineText, i) => {
-      const line = i + 1;
+      const at = { file: rel, line: i + 1, context: `${heading} ${lineText}` };
+
+      /** Reads commands from `code`, which starts at `index`. True when there was one. */
+      const readCommands = (code, state, flags) => {
+        let any = false;
+        for (const part of code.split(/&&|\|\||;/)) {
+          if (CD.test(part.trim())) state.elsewhere = true;
+          const cmd = asCommand(part);
+          if (!cmd) continue;
+          any = true;
+          commands.push({ ...at, cmd, elsewhere: state.elsewhere, ...flags });
+          const script = scriptFile(cmd);
+          const path = script && asPath(script);
+          if (path?.ref) paths.push({ ...at, ...path, elsewhere: state.elsewhere, foreign: false, ...flags });
+        }
+        return any;
+      };
+      const readPath = (raw, isLink, flags) => {
+        const path = asPath(raw, isLink);
+        const dir = posix.dirname(rel);
+        // A link starts from its own file, so there "../" may stay in the repository.
+        const near = isLink && dir !== "." && asPath(posix.join(dir, raw.split(/[?#]/)[0]), true);
+        if (path?.ref) paths.push({ ...at, ...path, ...flags });
+        else if (near?.ref) paths.push({ ...at, ...near, ...flags });
+        else if (path?.code) others.push({ file: rel, line: i + 1, ...path });
+      };
+
       if (/^\s*(```|~~~)/.test(lineText)) {
-        fence = !fence;
+        if (fence?.unread) others.push({ code: "code-block", file: rel, line: fence.line, value: null });
+        fence = fence ? null : { line: i + 1, elsewhere: false, unread: false };
         return;
       }
       if (fence) {
-        for (const part of lineText.split(/&&|\|\||;/)) {
-          const cmd = asCommand(part);
-          if (cmd) commands.push({ file: rel, line, cmd, context: `${heading} ${lineText}` });
-        }
+        const read = readCommands(lineText, fence, { negated: false });
+        if (!read && lineText.includes("/")) fence.unread = true;
         return;
       }
       const h = lineText.match(/^#{1,6}\s+(.*)/);
       if (h) heading = h[1];
-      const context = `${heading} ${lineText}`;
+      at.context = `${heading} ${lineText}`;
+      const flagsAt = (index, length) => {
+        const before = lineText.slice(0, index);
+        const owner = `${lines[i - 1] ?? ""} ${before}`.match(OWNER)?.[1];
+        return {
+          foreign: Boolean(owner) && !OURS.test(owner),
+          negated: NOT_BEFORE.test(before) || NOT_AFTER.test(lineText.slice(index + length)),
+        };
+      };
       for (const m of lineText.matchAll(/`([^`\n]+)`/g)) {
-        const code = m[1];
-        // "the vault's `_docs/x.md`": a path in someone else's tree, maybe wrapped from the line before.
-        const before = `${lines[i - 1] ?? ""} ${lineText.slice(0, m.index)}`;
-        const foreign = /\w['’]s\s*$/.test(before);
-        let isCommand = false;
-        for (const part of code.split(/&&|\|\||;/)) {
-          const cmd = asCommand(part);
-          if (cmd) {
-            isCommand = true;
-            commands.push({ file: rel, line, cmd, context });
-          }
-        }
-        const ref = isCommand ? null : asPath(code);
-        if (ref) paths.push({ file: rel, line, ref, context, foreign });
+        const flags = flagsAt(m.index, m[0].length);
+        if (!readCommands(m[1], { elsewhere: false }, flags)) readPath(m[1], false, flags);
       }
-      for (const [, target] of lineText.matchAll(/\]\(\s{0,9}<?([^)\s>]{1,1000})>?(?:\s{1,9}"[^"]{0,1000}")?\s{0,9}\)/g)) {
-        const ref = asPath(safeDecode(target));
-        if (ref) paths.push({ file: rel, line, ref, context, foreign: false });
+      for (const m of lineText.matchAll(/\]\(\s{0,9}<?([^)\s>]{1,1000})>?(?:\s{1,9}"[^"]{0,1000}")?\s{0,9}\)/g)) {
+        readPath(safeDecode(m[1]), true, { foreign: false, negated: false });
       }
+      const definition = lineText.match(/^\s{0,3}\[[^\]]{1,200}\]:\s{0,9}<?([^\s>]{1,1000})/);
+      if (definition) readPath(safeDecode(definition[1]), true, { foreign: false, negated: false });
     });
   }
-  return { paths, commands };
+  return { paths, commands, others };
 }
 
 function safeDecode(s) {
@@ -125,12 +183,12 @@ function safeDecode(s) {
 
 /** `@path/to/file.md` imports (Claude's syntax), outside code spans, relative to the importing file. */
 function imports(rel, text) {
-  const dir = path.posix.dirname(rel);
+  const dir = posix.dirname(rel);
   const out = [];
   for (const lineText of linesOf(text)) {
     const plain = lineText.replace(/`[^`]*`/g, "");
     for (const [, target] of plain.matchAll(/(?:^|\s)@([\w./-]+\.mdc?)\b/g)) {
-      const joined = path.posix.normalize(path.posix.join(dir, target.replace(/^\.\//, "")));
+      const joined = posix.normalize(posix.join(dir, target.replace(/^\.\//, "")));
       if (insideRepo(joined)) out.push(joined);
     }
   }
@@ -140,21 +198,29 @@ function imports(rel, text) {
 /**
  * Reads the instruction files, their @imports (up to 3 levels) and, one hop
  * away, the Markdown docs they cite.
- * @returns {{files: {rel, text}[], linked: {rel, text, from: {file, line, value}}[], unreadable: {file, reason}[]}}
+ * @returns {{files: {rel, text}[], linked: {rel, text, from: {file, line, value}}[], unreadable: {file, reason}[],
+ *            cut: string[], skipped: number}}
  */
 export function readInstructions(root) {
   const files = [];
   const linked = [];
   const unreadable = [];
+  const cut = [];
+  let skipped = 0;
   const seen = new Set();
 
-  const ruleFiles = INSTRUCTION_DIRS.flatMap((d) => filesIn(root, d, (f) => /\.mdc?$/i.test(f), 20));
+  const ruleFiles = INSTRUCTION_DIRS.flatMap((d) => filesIn(root, d, (f) => /\.mdc?$/i.test(f), 1000));
   let queue = [...INSTRUCTION_FILES, ...ruleFiles].map((rel) => ({ rel, depth: 0 }));
-  while (queue.length > 0 && files.length < MAX_FILES) {
+  while (queue.length > 0) {
     const { rel, depth } = queue.shift();
     if (seen.has(rel)) continue;
     seen.add(rel);
-    const { text, error } = readText(root, rel);
+    if (files.length >= MAX_FILES) {
+      if (stat(root, rel)?.isFile()) skipped++;
+      continue;
+    }
+    const { text, error, isCut } = readText(root, rel);
+    if (isCut) cut.push(rel);
     if (error) unreadable.push({ file: rel, reason: error });
     if (text === null) continue;
     files.push({ rel, text });
@@ -162,11 +228,14 @@ export function readInstructions(root) {
   }
 
   for (const p of extractDeclarations(files).paths) {
-    if (files.length + linked.length >= MAX_FILES) break;
     if (seen.has(p.ref) || !/\.mdc?$/i.test(p.ref) || !stat(root, p.ref)?.isFile()) continue;
     seen.add(p.ref);
+    if (files.length + linked.length >= MAX_FILES) {
+      skipped++;
+      continue;
+    }
     const { text } = readText(root, p.ref);
     if (text !== null) linked.push({ rel: p.ref, text, from: { file: p.file, line: p.line, value: null } });
   }
-  return { files, linked, unreadable };
+  return { files, linked, unreadable, cut, skipped };
 }
