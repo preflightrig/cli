@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { runChecks } from "./checks.js";
 import { toReport, formatJson, formatText } from "./report.js";
+import { visible } from "./untrusted.js";
 
 export const EXIT = { OK: 0, MISSING: 1, USAGE: 2, INTERNAL: 3 };
 
@@ -37,7 +38,7 @@ export function run(args, io) {
     return dispatch(args, io);
   } catch (err) {
     // Exit 1 means "something is missing"; a crash must not look like that in CI.
-    io.stderr(`preflightrig: internal error: ${err?.message ?? err}\nPlease report it: https://github.com/preflightrig/cli/issues\n`);
+    io.stderr(`preflightrig: internal error: ${visible(err?.message ?? err)}\nPlease report it: https://github.com/preflightrig/cli/issues\n`);
     return EXIT.INTERNAL;
   }
 }
@@ -54,14 +55,14 @@ function dispatch(args, io) {
 
   const [command, ...rest] = args;
   if (command !== "check") {
-    io.stderr(`Unknown command "${command}". Run: npx preflightrig check\n`);
+    io.stderr(`Unknown command "${visible(command)}". Run: npx preflightrig check\n`);
     return EXIT.USAGE;
   }
 
   const options = rest.filter((a) => a.startsWith("-"));
   const unknown = options.find((o) => o !== "--json" && o !== "--strict");
   if (unknown) {
-    io.stderr(`Unknown option "${unknown}". Run: npx preflightrig --help\n`);
+    io.stderr(`Unknown option "${visible(unknown)}". Run: npx preflightrig --help\n`);
     return EXIT.USAGE;
   }
   const dirs = rest.filter((a) => !a.startsWith("-"));
@@ -72,13 +73,13 @@ function dispatch(args, io) {
 
   const root = path.resolve(io.cwd, dirs[0] ?? ".");
   if (!fs.statSync(root, { throwIfNoEntry: false })?.isDirectory()) {
-    io.stderr(`Not a directory: ${root}\n`);
+    io.stderr(`Not a directory: ${visible(root)}\n`);
     return EXIT.USAGE;
   }
   try {
     fs.readdirSync(root);
   } catch (err) {
-    io.stderr(`Cannot read directory: ${root} (${err.code ?? err.message})\n`);
+    io.stderr(`Cannot read directory: ${visible(root)} (${visible(err.code ?? err.message)})\n`);
     return EXIT.USAGE;
   }
 

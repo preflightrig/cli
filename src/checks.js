@@ -6,6 +6,7 @@
 // context(root), or a root path.
 import path from "node:path";
 import { stat, readText, filesIn } from "./files.js";
+import { clip } from "./untrusted.js";
 import { readInstructions, extractDeclarations, INSTRUCTION_FILES } from "./instructions.js";
 
 export const LINTER_FILES = [
@@ -91,9 +92,19 @@ const PKG_MANAGER_BUILTINS = new Set(
 const WORKSPACE_FLAGS = /(^|\s)(-r|--recursive|--filter|-F|-C|--dir|--cwd|-w|--workspace|--workspaces|--prefix|workspace|workspaces)(\s|=|$)/;
 
 // `ok` is false only for "missing": a detected item is there, just not declared.
-const verified = (found, evidence, hint = null) => ({ status: "verified", ok: true, found, evidence, hint });
-const detected = (found, evidence, hint) => ({ status: "detected", ok: true, found, evidence, hint });
-const missing = (hint, evidence = [], found = null) => ({ status: "missing", ok: false, found, evidence, hint });
+// `found` and `evidence` may carry repository text, cut to a safe length here.
+// `hint` is the tool speaking: it must never include a path, command or script
+// taken from the repository, which could be an order aimed at an agent.
+const result = (status, found, evidence, hint) => ({
+  status,
+  ok: status !== "missing",
+  found: found === null ? null : clip(found),
+  evidence: evidence.map(clip),
+  hint,
+});
+const verified = (found, evidence, hint = null) => result("verified", found, evidence, hint);
+const detected = (found, evidence, hint) => result("detected", found, evidence, hint);
+const missing = (hint, evidence = [], found = null) => result("missing", found, evidence, hint);
 
 function readPackageJson(root) {
   const { text, error } = readText(root, "package.json");
@@ -215,7 +226,7 @@ export function checkAgentInstructions(x) {
     return verified(found, evidence);
   }
   if (ctx.instructions.unreadable.length > 0) {
-    return missing(`${ctx.instructions.unreadable[0]} Fix its permissions so an agent can read it.`);
+    return missing("Fix the permissions of this file so an agent can read it.", [ctx.instructions.unreadable[0]]);
   }
   return missing(
     "Add an AGENTS.md at the root: what the project is, where the specs live, and the commands to test and lint.",
@@ -301,7 +312,7 @@ export function checkSpecs(x) {
   if (strong.length > 0) {
     const c = strong[0];
     return missing(
-      `${where(c)} points to ${c.location}/, which has no specs. Add one before coding, or fix the path.`,
+      "The instructions point to a place that has no specs. Add one before coding, or fix the path.",
       [`declared in ${where(c)}`, `${c.location}/: ${specFolderState(root, c.location)}`],
     );
   }
@@ -355,7 +366,7 @@ export function checkTests(x) {
 
   if (broken.length > 0) {
     return missing(
-      `The instructions name a test command that does not exist: \`${broken[0].cmd}\`. Fix the command or add the "${broken[0].script}" script.`,
+      "The instructions name a test command that does not exist. Fix the command or add the script it runs.",
       brokenEvidence(broken),
     );
   }
@@ -398,7 +409,7 @@ export function checkTests(x) {
     return detected(
       shown,
       [`package.json has ${plural(partial.length, "test:* script")} and no "test"`, ...ciEvidence(ctx, partial[0])],
-      `Name the test commands in AGENTS.md, e.g. "Run \`npm run ${partial[0]}\` before every commit", or add a "test" script that runs them.`,
+      'Name the test commands in AGENTS.md, e.g. "Run `npm run test:unit` before every commit", or add a "test" script that runs them.',
     );
   }
   const files = testFilesByConvention(root);
@@ -433,7 +444,7 @@ export function checkLinter(x) {
 
   if (broken.length > 0) {
     return missing(
-      `The instructions name a lint command that does not exist: \`${broken[0].cmd}\`. Fix the command or add the "${broken[0].script}" script.`,
+      "The instructions name a lint command that does not exist. Fix the command or add the script it runs.",
       brokenEvidence(broken),
     );
   }

@@ -32,12 +32,12 @@ describe("F1: an unreadable folder inside specs/ does not crash", () => {
 });
 
 describe("F2: an unreadable instruction file does not crash", () => {
-  test("fails with a hint that names the file", { skip: skipAsRoot }, () =>
+  test("fails, and the evidence names the file", { skip: skipAsRoot }, () =>
     withRepo({ "AGENTS.md": "# Rules\n" }, (root) => {
       fs.chmodSync(path.join(root, "AGENTS.md"), 0o000);
       const r = checkAgentInstructions(root);
       assert.equal(r.ok, false);
-      assert.match(r.hint, /AGENTS\.md cannot be read/);
+      assert.match(r.evidence[0], /AGENTS\.md cannot be read/);
     }));
 
   test("still passes on another readable instruction file", { skip: skipAsRoot }, () =>

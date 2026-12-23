@@ -217,7 +217,7 @@ describe("Tests", () => {
     withRepo({ "AGENTS.md": "Run `npm run test:all`.\n", "package.json": { scripts: { test: "vitest" } } }, (root) => {
       const r = checkTests(root);
       assert.equal(r.status, "missing");
-      assert.match(r.hint, /test:all/);
+      assert.match(r.evidence[0], /AGENTS\.md:1 .*no "test:all" script/);
     }));
 
   test("a linked doc that names a script this repo lacks does not fail the check", () =>
