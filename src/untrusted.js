@@ -6,9 +6,10 @@ export const MAX_VALUE = 300;
 const CUT = "… (cut)";
 
 // Control characters and line breaks; format characters (direction marks,
-// zero-width, invisible tags); lone surrogates; the variation selectors used
-// to hide data.
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\u{e0100}-\u{e01ef}]/gu;
+// zero-width, invisible tags); lone surrogates; and characters drawn as nothing,
+// which can hide data. One emoji selector right after its emoji is ordinary text.
+const UNSAFE =
+  /(?!(?<=\p{Extended_Pictographic})\ufe0f)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Default_Ignorable_Code_Point}\u2800]/gu;
 
 const hex4 = (unit) => `\\u${unit.toString(16).padStart(4, "0")}`;
 
@@ -26,6 +27,9 @@ export function clip(text) {
   if (s.length <= MAX_VALUE) return s;
   return s.slice(0, MAX_VALUE - CUT.length).replace(/[\ud800-\udbff]$/, "") + CUT;
 }
+
+/** `text` for a terminal: visible, within the limit, and without gaps that push it to a new row. */
+export const shown = (text) => clip(visible(text).replace(/\p{Zs}{2,}/gu, " "));
 
 /** The same JSON, with unsafe characters inside strings as \uXXXX escapes. */
 export function escapeJson(json) {

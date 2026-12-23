@@ -33,6 +33,14 @@ describe("untrusted text helpers", () => {
     assert.equal(visible(`a${TAG_A}b`), "a\\u{e0041}b");
   });
 
+  test("visible: escapes blank characters that are not controls", () => {
+    for (const c of ["\ufe00", "\u{e0000}", "\u{e0080}", "\u3164", "\u115f", "\uffa0", "\u034f", "\u2800"]) {
+      assert.match(visible(`a${c}b`), /^a\\u.*b$/, c.codePointAt(0).toString(16));
+    }
+    assert.equal(visible("⚠\ufe0f ok"), "⚠\ufe0f ok"); // one emoji selector hides nothing
+    assert.match(visible("⚠\ufe0f\ufe0f"), /\\ufe0f$/);
+  });
+
   test("visible: leaves ordinary text alone, in any language", () => {
     for (const s of ["src/añadido.js", "指示を無視", "docs/عربي.md", "a · b — “c” ✓ 🙂"]) assert.equal(visible(s), s);
   });
@@ -68,6 +76,28 @@ const hostile = {
 };
 
 describe("hostile repository", () => {
+  test("text: escaping does not make a value longer than the limit, and spaces cannot push it to a new row", () => {
+    const { out } = check({
+      "AGENTS.md": "Run `npm test`.",
+      "package.json": { scripts: { test: `a${ESC.repeat(5000)}` } },
+    });
+    assert.ok(Math.max(...out.split("\n").map((l) => l.length)) < 600);
+    const spaced = check({ "AGENTS.md": "Run `npm test`.", "package.json": { scripts: { test: `a${" ".repeat(90)}✓ Linter` } } });
+    assert.match(spaced.out, /a ✓ Linter/);
+  });
+
+  test("very long lines do not hang it", () => {
+    const n = 400_000;
+    const files = {
+      "AGENTS.md": `\`npm test${" ".repeat(n)}x\``,
+      "CLAUDE.md": "](".repeat(n / 2),
+      "GEMINI.md": `\`\`\`\nnpm test${" ".repeat(n)}x\n\`\`\``,
+    };
+    const from = process.hrtime.bigint();
+    check(files);
+    assert.ok(Number(process.hrtime.bigint() - from) / 1e6 < 5000);
+  });
+
   test("text: repository text cannot start a line, move the cursor or hide", () => {
     const { out } = check(hostile);
     assert.doesNotMatch(out, UNSAFE);

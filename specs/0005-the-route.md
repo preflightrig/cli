@@ -35,7 +35,7 @@ approved: "@gala1234 2026-12-23"
 ### 3. A gate on the result
 
 - [x] `npm run route -- gate <base>` applies when a change touches `src/` or `bin/`. A commit must name an approved spec with a `Spec: NNNN` line. Proof: `test/route.test.js`
-- [x] The tests that changed must fail on the old code and pass on the new code. The gate runs both; it does not trust the order of commits or what the author says. Proof: `test/route.test.js`
+- [x] At least one changed test must fail on the old code, and all must pass on the new code. Deleted tests are named. The gate runs both; it does not trust the order of commits or what the author says. Proof: `test/route.test.js`
 - [x] An exception needs a `No-spec:` or `No-test:` line with a reason in a commit. The gate prints it, so the person who merges sees it. Proof: `test/route.test.js`
 - [x] CI runs `check` on every change and `gate` on every pull request. Proof: `.github/workflows/ci.yml`
 - [x] Nothing of this ships in the npm package. Proof: `test/route.test.js`
@@ -51,6 +51,7 @@ approved: "@gala1234 2026-12-23"
 
 - Publishing the route for other repositories. First it has to work here.
 - Merging without a person, risk levels, and separate agents that review.
+- Seeing that a test was weakened or skipped, or that it fails on the old code only because of an import. That takes a reviewer.
 - Judging whether a spec is good. The script sees that a reason is written, not that it is right.
 - Proving who approved. An agent can write the `approved` line; the pull request, which only @gala1234 merges, is the real approval.
 

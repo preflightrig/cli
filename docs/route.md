@@ -19,9 +19,9 @@ The state is the `status` line at the top of the spec.
 | State | What you do | It ends when | Stop for a person? |
 |---|---|---|---|
 | `pending` | Copy `specs/TEMPLATE.md`, draft it from what the owner asked, and check the claims in it against the code. | `npm run route -- check` passes and the owner says yes. Then set `status: active` and `approved: "@owner date"`. | **Yes.** Never write that line without a real yes. |
-| `active` | Take the first open part. Write a test, see it fail, write the code, see it pass. Tick each criterion and add its proof. | Every criterion is ticked. | Only if the spec is wrong or something in it must change. |
+| `active` | Take the first open part. Write a test, see it fail, write the code, see it pass. Tick each criterion and add its proof. | Every criterion is ticked. In a spec with parts, open a pull request when each part is done, and stop. | Only if the owner has to merge a part, or the spec is wrong or something in it must change. |
 | `review` | Have the diff read by a reviewer that did not write it. Open the pull request. | The owner merges. | **Yes.** Merging is the owner's. |
-| `done` | Nothing. A later change needs its own spec. | | |
+| `done` | Nothing. The first change after the merge sets it; `npm run route` says when. A later change needs its own spec. | | |
 
 A large spec can go through several pull requests, one per part. It stays `active` until the last one.
 
@@ -40,6 +40,8 @@ npm run route -- gate origin/main
 ```
 
 It takes the tests you changed and runs them on the old code, where at least one must fail, and on the new code, where all must pass. When that makes no sense (a comment, a rename), say why in a commit: `No-test: reason` or `No-spec: reason`. The person who merges will see it.
+
+The gate has limits: a test that only imports something new also fails on the old code, and it cannot see a test that was weakened or skipped. It names deleted tests. Look at the test changes yourself.
 
 If the gate fails, fix the change. Do not weaken the test or add an exception to get past it.
 

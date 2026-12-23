@@ -17,6 +17,9 @@ export const INSTRUCTION_DIRS = [".cursor/rules"];
 
 const MAX_FILES = 50;
 const MAX_IMPORT_DEPTH = 3;
+// Longer lines are not written by people; without a limit they could make matching very slow.
+const MAX_LINE = 10_000;
+const linesOf = (text) => text.split("\n").map((l) => l.slice(0, MAX_LINE));
 
 const RUNNERS = new Set(
   (
@@ -33,7 +36,7 @@ const BAD_PATH_CHARS = /[\s*?<>{}[\]|$()'",;=`!]/;
 export function asPath(raw) {
   let s = raw.trim();
   // "`file.md § Section`" and "`file.md#anchor`" name the file.
-  s = s.replace(/\s+[§#].*$/, "").replace(/#.*$/, "");
+  s = s.replace(/\s[§#].*$/, "").replace(/#.*$/, "").trim();
   s = s.replace(/^\.\//, "").replace(/:\d+(:\d+)?$/, "");
   const isDir = s.endsWith("/");
   s = s.replace(/\/+$/, "");
@@ -64,7 +67,7 @@ export function extractDeclarations(files) {
   for (const { rel, text } of files) {
     let heading = "";
     let fence = false;
-    const lines = text.split("\n");
+    const lines = linesOf(text);
     lines.forEach((lineText, i) => {
       const line = i + 1;
       if (/^\s*(```|~~~)/.test(lineText)) {
@@ -72,7 +75,7 @@ export function extractDeclarations(files) {
         return;
       }
       if (fence) {
-        for (const part of lineText.split(/\s*(?:&&|\|\||;)\s*/)) {
+        for (const part of lineText.split(/&&|\|\||;/)) {
           const cmd = asCommand(part);
           if (cmd) commands.push({ file: rel, line, cmd, context: `${heading} ${lineText}` });
         }
@@ -87,7 +90,7 @@ export function extractDeclarations(files) {
         const before = `${lines[i - 1] ?? ""} ${lineText.slice(0, m.index)}`;
         const foreign = /\w['’]s\s*$/.test(before);
         let isCommand = false;
-        for (const part of code.split(/\s*(?:&&|\|\||;)\s*/)) {
+        for (const part of code.split(/&&|\|\||;/)) {
           const cmd = asCommand(part);
           if (cmd) {
             isCommand = true;
@@ -97,7 +100,7 @@ export function extractDeclarations(files) {
         const ref = isCommand ? null : asPath(code);
         if (ref) paths.push({ file: rel, line, ref, context, foreign });
       }
-      for (const [, target] of lineText.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
+      for (const [, target] of lineText.matchAll(/\]\(\s{0,9}<?([^)\s>]{1,1000})>?(?:\s{1,9}"[^"]{0,1000}")?\s{0,9}\)/g)) {
         const ref = asPath(safeDecode(target));
         if (ref) paths.push({ file: rel, line, ref, context, foreign: false });
       }
@@ -118,7 +121,7 @@ function safeDecode(s) {
 function imports(rel, text) {
   const dir = path.posix.dirname(rel);
   const out = [];
-  for (const lineText of text.split("\n")) {
+  for (const lineText of linesOf(text)) {
     const plain = lineText.replace(/`[^`]*`/g, "");
     for (const [, target] of plain.matchAll(/(?:^|\s)@([\w./-]+\.mdc?)\b/g)) {
       const joined = path.posix.normalize(path.posix.join(dir, target.replace(/^\.\//, "")));

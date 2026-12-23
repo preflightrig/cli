@@ -70,6 +70,15 @@ describe("route check", () => {
     assert.equal(problems(withProof("\n  More detail. Proof: `test/a.test.js`")), "");
   });
 
+  test("a checkbox written another way is reported, not ignored", () => {
+    for (const line of ["* [ ] B.", "- [X] B.", "  - [ ] B.", "- [] B."]) {
+      assert.match(problems({ "specs/0004-a.md": spec({ criteria: `- [ ] A.\n${line}` }) }), /checkbox/, line);
+    }
+  });
+
+  test("a folder is not a proof", () =>
+    assert.match(problems({ "specs/0004-a.md": spec({ criteria: "- [x] A. Proof: `.`" }) }), /not exist/));
+
   test("only one active spec", () => {
     const s = spec({ status: "active", approved: OK });
     assert.match(problems({ "specs/0004-a.md": s, "specs/0005-b.md": s }), /one active/);
@@ -103,6 +112,25 @@ describe("route next", () => {
   });
 });
 
+test("route next: a merged spec in review is to be marked done, and the next one goes on", () =>
+  withRepo(
+    {
+      "specs/0004-a.md": spec({ status: "review", approved: OK, criteria: "- [x] A. Proof: @ana 2026-01-02" }),
+      "specs/0005-b.md": spec(),
+    },
+    (root) => {
+      const git = gitIn(root);
+      git("init", "-q", "-b", "work");
+      git("add", ".");
+      git("commit", "-qm", "base");
+      assert.match(nextStep(root), /0004-a\.md is review/);
+      git("update-ref", "refs/remotes/origin/main", "HEAD");
+      const out = nextStep(root);
+      assert.match(out, /0004-a\.md is merged.*done/);
+      assert.match(out, /0005-b\.md is pending/);
+    },
+  ));
+
 /** Runs git in `cwd` without depending on this computer's settings. */
 const gitIn = (cwd) => (...args) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", ...args], { cwd, encoding: "utf8", stdio: "pipe" }).trim();
@@ -133,6 +161,8 @@ describe("route start and tidy", () => {
       assert.equal(git("status", "--porcelain"), "");
       assert.match(r.lines.join("\n"), /\.worktrees\/feat-x/);
       assert.equal(start(root, "feat-x").ok, false);
+      git("update-ref", "refs/remotes/origin/remote-only", "HEAD");
+      assert.equal(start(root, "remote-only").ok, false);
     }));
 
   test("start: refuses names that could leave the folder or be read as options", () =>
@@ -147,7 +177,7 @@ describe("route start and tidy", () => {
       fs.writeFileSync(path.join(dir("dirty"), "b.txt"), "b");
       gitIn(dir("ahead"))("commit", "-q", "--allow-empty", "-m", "work");
       const out = tidy(root).lines.join("\n");
-      assert.match(out, /git worktree remove .*merged/);
+      assert.match(out, /git worktree remove .*merged.*git branch -D/);
       assert.doesNotMatch(out, /remove .*(dirty|ahead)/);
       assert.ok(fs.existsSync(dir("merged")));
     }));
@@ -168,6 +198,8 @@ describe("route gate", () => {
     "test/f.test.js": TEST_FOR(1),
     "specs/0004-a.md": spec({ status: "active", approved: OK }),
     "specs/0006-b.md": spec(),
+    "specs/0007-c.md": spec({ status: "done", approved: OK, criteria: "- [x] A. Proof: @ana 2026-01-02" }),
+    "test/old.test.js": "",
   };
 
   /** A repo with `base` committed, then `change` committed with `message`. */
@@ -179,10 +211,14 @@ describe("route gate", () => {
       git("commit", "-qm", "base");
       const from = git("rev-parse", "HEAD");
       for (const [rel, text] of Object.entries(change)) {
+        if (text === null) {
+          fs.rmSync(path.join(root, rel));
+          continue;
+        }
         fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
         fs.writeFileSync(path.join(root, rel), text);
       }
-      git("add", ".");
+      git("add", "-A");
       git("commit", "-qm", message);
       const before = git("status", "--porcelain");
       const result = gate(root, from);
@@ -206,6 +242,19 @@ describe("route gate", () => {
     const r = gated(change, "f\n\nSpec: 0006");
     assert.equal(r.ok, false);
     assert.match(r.text, /pending/);
+  });
+
+  test("fails with a spec that was already done", () => {
+    const r = gated({ "src/f.js": F2, "test/f.test.js": TEST_FOR(2) }, "f\n\nSpec: 0007");
+    assert.equal(r.ok, false);
+    assert.match(r.text, /already done/);
+  });
+
+  test("names deleted tests, and does not count tests that npm test never runs", () => {
+    const r = gated({ "src/f.js": F2, "test/f.test.js": TEST_FOR(2), "test/old.test.js": null }, "f\n\nSpec: 0004");
+    assert.equal(r.ok, true, r.text);
+    assert.match(r.text, /Deleted.*test\/old\.test\.js/);
+    assert.equal(gated({ "src/f.js": F2, "test/sub/f.test.js": TEST_FOR(2).replace("../src", "../../src") }, "f\n\nSpec: 0004").ok, false);
   });
 
   test("fails when no test changed", () => {

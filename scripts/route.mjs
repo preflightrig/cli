@@ -13,7 +13,7 @@ const FIRST_ON_ROUTE = 4; // specs 0001 to 0003 came before it
 const APPROVAL = /^@[\w-]+ \d{4}-\d{2}-\d{2}$/;
 const DO = {
   pending: "Finish the draft, show it to the owner and stop. Write no code until the owner approves it.",
-  active: "Build this part: failing test first, then the code. Tick each criterion with its proof.",
+  active: "Build this part: failing test first, then the code. Tick each criterion with its proof. When the part is done, open its pull request and stop.",
   review: "Open the pull request and stop. The owner reviews and merges it.",
 };
 
@@ -59,7 +59,7 @@ function proofProblem(root, text) {
   if (proof[2]) return null;
   const full = path.resolve(root, proof[1]);
   if (path.relative(root, full).startsWith("..")) return `has a proof outside the repository: ${proof[1]}`;
-  return fs.existsSync(full) ? null : `has a proof that does not exist: ${proof[1]}`;
+  return fs.statSync(full, { throwIfNoEntry: false })?.isFile() ? null : `has a proof that does not exist: ${proof[1]}`;
 }
 
 function specProblems(root, spec) {
@@ -73,6 +73,11 @@ function specProblems(root, spec) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(meta.date ?? "")) out.push("date must be YYYY-MM-DD");
   for (const s of SECTIONS) if (!sections[s]) out.push(`section "${s}" is missing or empty`);
   if (sections["Success criteria"] && criteria.length === 0) out.push("there are no criteria (- [ ] …)");
+  for (const line of (sections["Success criteria"] ?? "").split("\n")) {
+    if (/^\s*(?:[-*+]|\d+[.)])\s+\[.?\]/.test(line) && !/^- \[[ x]\] /.test(line)) {
+      out.push(`write each checkbox as "- [ ] " or "- [x] " at the start of the line: ${line.trim().slice(0, 60)}`);
+    }
+  }
   const prose = body.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
   const placeholder = prose.match(/\b(TODO|TBD|FIXME)\b|\?\?\?|YYYY-MM-DD/);
   if (placeholder) out.push(`placeholder text: ${placeholder[0]}`);
@@ -104,6 +109,9 @@ const tryGit = (root, ...args) => {
   return r.status === 0 ? r.stdout.trim() : null;
 };
 
+/** The status a spec had in another commit, or undefined. */
+const statusAt = (root, ref, file) => tryGit(root, "show", `${ref}:${file}`)?.match(/^status:\s*(.*?)\s*$/m)?.[1];
+
 function placeWarning(root) {
   const inGit = tryGit(root, "rev-parse", "--show-toplevel");
   // A folder inside someone else's repository is not this one.
@@ -117,7 +125,9 @@ function placeWarning(root) {
 export function nextStep(root) {
   const specs = readSpecs(root);
   const lines = placeWarning(root);
-  const spec = ["active", "review", "pending"].map((st) => specs.find((s) => s.meta.status === st)).find(Boolean);
+  const merged = specs.filter((s) => s.meta.status === "review" && statusAt(root, "origin/main", s.file) === "review");
+  for (const s of merged) lines.push(`${s.file} is merged: set its status to done in your next commit.`, "");
+  const spec = ["active", "review", "pending"].map((st) => specs.find((s) => s.meta.status === st && !merged.includes(s))).find(Boolean);
   if (!spec) return [...lines, "No spec in progress. Copy specs/TEMPLATE.md to the next number and draft it with the owner."].join("\n");
 
   const { status, approved } = spec.meta;
@@ -144,7 +154,8 @@ export function start(root, name) {
   const fail = (line) => ({ ok: false, lines: [line] });
   if (!/^[a-z0-9][a-z0-9.-]*$/i.test(name ?? "") || name === "main") return fail("Give a name with letters, numbers, dots or dashes, e.g. fix-paths.");
   const dir = path.join(mainCheckout(root), WORKTREES, name);
-  if (fs.existsSync(dir) || tryGit(root, "rev-parse", "--verify", "-q", `refs/heads/${name}`)) return fail(`"${name}" is already taken.`);
+  const taken = ["heads", "remotes/origin"].some((r) => tryGit(root, "rev-parse", "--verify", "-q", `refs/${r}/${name}`));
+  if (fs.existsSync(dir) || taken) return fail(`"${name}" is already taken.`);
   const r = spawnSync("git", ["worktree", "add", "-q", "--no-track", "-b", name, dir, "origin/main"], { cwd: root, encoding: "utf8" });
   if (r.status !== 0) return fail(r.stderr.trim());
   return { ok: true, lines: [`Branch ${name}, from origin/main.`, `Work in ${WORKTREES}/${name}, and only there:`, `  cd "${dir}"`, "  npm ci"] };
@@ -158,7 +169,8 @@ export function tidy(root) {
     const branch = block.match(/^branch refs\/heads\/(.*)$/m)?.[1];
     if (!dir || !branch || !fs.existsSync(dir)) continue;
     const merged = tryGit(root, "merge-base", "--is-ancestor", branch, "origin/main") !== null;
-    if (merged && tryGit(dir, "status", "--porcelain") === "") lines.push(`git worktree remove "${dir}" && git branch -d "${branch}"`);
+    // -D, because -d compares with the local main, which may be behind.
+    if (merged && tryGit(dir, "status", "--porcelain") === "") lines.push(`git worktree remove "${dir}" && git branch -D "${branch}"`);
   }
   return { ok: true, lines: lines.length > 0 ? ["Merged or empty, with nothing uncommitted. Check nobody is using them, then run:", ...lines] : ["Nothing to tidy."] };
 }
@@ -180,7 +192,7 @@ export function gate(root, base) {
   const from = git("merge-base", base, "HEAD");
   const changed = (...args) => git("diff", "--name-only", "--no-renames", "-z", ...args, from, "HEAD").split("\0").filter(Boolean);
 
-  if (!changed().some((f) => /^(src|bin)\//.test(f))) return done(true, "Nothing that ships changed.");
+  if (!changed().some((f) => /^(src|bin)\//.test(f))) return done(true, "Nothing in src/ or bin/ changed.");
   const messages = git("log", "--format=%B", `${from}..HEAD`);
   const exception = (key) => messages.match(new RegExp(`^${key}:[ \\t]*(\\S.*)$`, "m"))?.[1];
 
@@ -194,12 +206,16 @@ export function gate(root, base) {
       if (!["active", "review", "done"].includes(spec.meta.status) || !APPROVAL.test(spec.meta.approved ?? "")) {
         return done(false, `${spec.file} is ${spec.meta.status}: it needs approval before code.`);
       }
+      if (statusAt(root, from, spec.file) === "done") return done(false, `${spec.file} was already done: a new change needs its own spec.`);
       lines.push(`Spec: ${spec.file}`);
     }
   } else if (noSpec) lines.push(`Exception, no spec: ${noSpec}`);
   else return done(false, 'Code changed and no commit names its spec. Add a line "Spec: NNNN", or "No-spec: reason".');
 
-  const tests = changed("--diff-filter=d").filter((f) => /^test\/.*\.test\.js$/.test(f));
+  const TEST = /^test\/[^/]+\.test\.js$/; // the ones npm test runs
+  const tests = changed("--diff-filter=d").filter((f) => TEST.test(f));
+  const deleted = changed("--diff-filter=D").filter((f) => TEST.test(f));
+  if (deleted.length > 0) lines.push(`Deleted tests, for whoever merges to look at: ${deleted.join(", ")}`);
   const noTest = exception("No-test");
   if (noTest) return done(true, `Exception, no failing test: ${noTest}`);
   if (tests.length === 0) return done(false, 'Code changed and no test did. Add a test that fails on the old code, or a line "No-test: reason".');

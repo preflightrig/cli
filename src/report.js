@@ -1,6 +1,6 @@
 // Turns check results into text (for people) or JSON (for machines).
 // `found` and `evidence` carry repository text: they are escaped here, in one place.
-import { visible, escapeJson } from "./untrusted.js";
+import { visible, shown, escapeJson } from "./untrusted.js";
 
 export const SITE = "https://galacalero.com";
 export const CONTRACT_URL = "https://github.com/preflightrig/cli#the-contract";
@@ -35,9 +35,9 @@ export function formatText(report, { color = false } = {}) {
 
   for (const c of report.checks) {
     const [style, mark] = MARK[c.status];
-    const found = visible(c.found ?? "missing");
+    const found = shown(c.found ?? "missing");
     lines.push(`  ${p(style, mark)} ${c.title.padEnd(width)}  ${c.status === "missing" ? p("red", found) : found}`);
-    if (c.evidence.length > 0) lines.push(`      ${p("dim", c.evidence.map(visible).join(" · "))}`);
+    if (c.evidence.length > 0) lines.push(`      ${p("dim", c.evidence.map(shown).join(" · "))}`);
     if (c.hint) lines.push(`    ${p("cyan", "→")} ${visible(c.hint)}`);
   }
 
