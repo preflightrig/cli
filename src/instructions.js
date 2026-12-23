@@ -42,7 +42,7 @@ export const longLines = (files) =>
 // "/home/start" may be a page of a site; after file://, or with a drive, there is no doubt.
 const ONE_COMPUTER = /^(file:\/\/\/?(Users|home|[A-Za-z]:)\/|\/Users\/[^/]+\/[^/]+|[A-Za-z]:[\\/])/;
 const MAX_FOLDERS = 50;
-const TEMPLATE = /(^|[^A-Za-z])(N{3,}|X{3,}|YYYY)([^A-Za-z]|$)/;
+const TEMPLATE = /(^|[^A-Za-z])(N{3,}|X{3,}|YYYY)([^A-Za-z]|$)|(^|[/_.-])(my|your)[_-]/;
 
 /** A model of a path. "..." and "…" mean "and so on", not a folder. */
 const isPattern = (s) =>
@@ -139,10 +139,31 @@ const CD = /^\(?\s*(cd|pushd)\s/;
 const OWNER = /(\w+\s+)?(\w+)['’]s\s*$/;
 const OURS = /^(project|repo|repository|package|app|library|module|codebase|it|that|here|let|there)$/i;
 const ANOTHER = /^(private|other|another|upstream|sister|website)\s/i;
-const NOT_BEFORE = /\b(no|never|not|without|don['’]t|instead of|rather than|legacy|formerly|previously|used to|(renamed|moved) from|removed|deleted|reintroduce)\b/i;
+const NOT_BEFORE = /\b(no|none|never|not|without|don['’]t|instead of|rather than|legacy|formerly|previously|used to|(renamed|moved) from|removed|deleted|reintroduce)\b/i;
 const NOT_AFTER =
-  /^\s*(→|->|=>)|\b((moved|renamed|merged|split) (in)?to|replaced (by|with)|does not exist|doesn['’]t exist|do not exist|don['’]t exist|is gone|removed (under|in|by|from)|(was|were|been) (removed|deleted|renamed)|no longer|deprecated|not (found|present|used))\b/i;
+  /^\s*(→|->|=>)|\b((moved|renamed|merged|split) (in)?to|replaced (by|with)|does not exist|doesn['’]t exist|do not exist|don['’]t exist|is gone|removed (under|in|by|from)|(was|were|been) (removed|deleted|renamed)|no longer|deprecated|(do not|don['’]t|never|must not) (add|create|recreate|restore)|not (found|present|used))\b/i;
 const LATER = /\b(creates?|created|writes?|generates?|generated|saves?|puts?|stores?|outputs?|produces?|e\.g\.|for example|such as|example:)(\s|$)/i;
+// The same, in the languages most instructions are written in besides English.
+// They are single words, so they are looked for in the sentence of the path only.
+const NOT_ELSEWHERE = new RegExp(
+  "不要|不得|不再|禁止|[请切]?勿|删除|移除|しない|削除|않|금지|삭제|" +
+    "(^|[^\\p{L}])(nicht|keine?[nmrs]?|gelöscht|entfernt|nunca|jamás|no (crees?|crear|añad\\p{L}+|uses?|usar|existe)|" +
+    "eliminad[oa]s?|n['’]existe|ne \\p{L}+ pas|supprimée?s?|não|removid[oa]s?)(?!\\p{L})",
+  "iu",
+);
+const LATER_ELSEWHERE = new RegExp(
+  "生成|创建|新建|写入|保存|输出|产出|作成|出力|생성|저장|" +
+    "(^|[^\\p{L}])(speicher\\p{L}*|erstell\\p{L}*|erzeug\\p{L}*|crea[nr]?|genera[nr]?|guarda[nr]?|escribe[n]?|" +
+    "crée[nrz]?t?|génère|enregistre[rz]?|cria[mr]?|gera[mr]?|salva[mr]?)(?!\\p{L})",
+  "iu",
+);
+// "the site repo", but not "this repo" nor "the whole repo".
+const OTHER_REPO = /\b(?:the|our|a|an) ([\w-]+)(?: [\w-]+)? repo(?:sitory)?\b/gi;
+const THIS_REPO = /^(same|whole|entire|current|git|github|gitlab|local|main|root|own|full|public|private|actual|present|target|given|cloned|user|project|source|code)$/i;
+const IN_ANOTHER = /^\s+(?:in|from) (?:the )?`([\w.]+(?:-[\w.]+)+)`/;
+// "A decision gets a record in `docs/decisions/`" says where to put the next one.
+const NEW_ONES_GO = /\b(gets?|goes?|belongs?|place|add|put|record)\s(\S+\s){0,6}(in|into|to|under)\s*$/i;
+const PLANNED = /\b(planned|proposed|intended) (layout|structure|architecture)\b/i;
 const NEW_BLOCK = /^[\s>]*([-*+|#]|\d+[.)]|$)/;
 
 /** What the words around a path or command, from `index` for `length` characters, say about it. */
@@ -154,12 +175,19 @@ function flagsAt(lines, i, index, length) {
   const before = plain(`${previous} ${lineText.slice(Math.max(0, index - 300), index)}`);
   const next = NEW_BLOCK.test(lines[i + 1] ?? "") ? "" : lines[i + 1].slice(0, 200);
   const after = plain(`${lineText.slice(index + length, index + length + 200)} ${next}`);
-  const clause = before.split(/(?:[;!?]|(?<!e\.g|i\.e)\.)\s/).pop();
+  const clause = before.split(/(?:[;!?]|(?<!e\.g|i\.e)\.)\s|[。！？；]/).pop();
+  const rest = after.split(/[.;!?]\s|[。！？；]/)[0];
+  const sentence = `${clause} ${rest}`;
   const [, word, owner] = `${lines[i - 1]?.slice(-100) ?? ""} ${before.slice(-100)}`.match(OWNER) ?? [];
   return {
-    foreign: Boolean(owner) && (!OURS.test(owner) || ANOTHER.test(word ?? "")) || /\b(its|their)\s*$/i.test(before),
-    negated: NOT_BEFORE.test(clause) || NOT_AFTER.test(after.split(/[.;]\s/)[0]),
-    later: LATER.test(clause),
+    foreign: Boolean(owner) && (!OURS.test(owner) || ANOTHER.test(word ?? "")) || /\b(its|their)\s*$/i.test(before) || /^\s+there\b/.test(after) ||
+      [...clause.matchAll(OTHER_REPO)].some(([, which]) => !THIS_REPO.test(which)),
+    within: after.match(IN_ANOTHER)?.[1] ?? null,
+    negated: NOT_BEFORE.test(clause) || NOT_AFTER.test(rest) || NOT_ELSEWHERE.test(sentence),
+    later: LATER.test(clause) || LATER_ELSEWHERE.test(sentence),
+    newOnesGo: NEW_ONES_GO.test(clause),
+    // One of several places, or only when there is one.
+    optional: /^\s+or\b|^\s*或/.test(after) || /`\s+or\s+$|或\s*$/.test(before) || /^[^`]{0,80},\s+if (an?|any|one|there|it|you)\b/i.test(rest),
   };
 }
 
@@ -167,7 +195,7 @@ function flagsAt(lines, i, index, length) {
  * What the files declare. Every declaration has its file, line and context;
  * `negated` when the line may say it is not there, `later` when it may be
  * created then or be an example, `isLink` for Markdown links, `elsewhere` when a command
- * runs after a change of folder. `others` are the ones seen and not understood.
+ * runs after a change of folder, `moved` when an earlier block of the section changed it. `others` are the ones seen and not understood.
  */
 export function extractDeclarations(files) {
   const paths = [];
@@ -176,10 +204,12 @@ export function extractDeclarations(files) {
   for (const { rel, text } of files) {
     let heading = "";
     let fence = null;
+    let moved = false;
+    const planned = PLANNED.test(text);
     const lines = linesOf(text);
     const kinds = readLines(lines);
     lines.forEach((lineText, i) => {
-      const at = { file: rel, line: i + 1, context: `${heading} ${lineText}`, text: lineText.trim() };
+      const at = { file: rel, line: i + 1, context: `${heading} ${lineText}`, text: lineText.trim(), moved, planned };
 
       /** Reads commands from `code`, which starts at `index`. True when there was one. */
       const readCommands = (code, state, flags) => {
@@ -213,6 +243,9 @@ export function extractDeclarations(files) {
         const read = readCommands(lineText, fence, () => fence.flags);
         if (!read && lineText.includes("/")) fence.unread = true;
       }
+      // After `git clone` and `cd`, one is at the root.
+      if (/\bgit clone\b/.test(lineText)) fence && (fence.clones = true);
+      if (part === "close" && fence.elsewhere && !fence.clones) moved = true;
       if (part === "close" && fence.unread) others.push({ code: "code-block", file: rel, line: fence.line, value: null });
       if (part) return;
       if (isHidden) {
@@ -220,7 +253,10 @@ export function extractDeclarations(files) {
         if (!said.trim()) return;
       }
       const h = lineText.match(/^#{1,6}\s+(.*)/);
-      if (h) heading = h[1];
+      if (h) {
+        heading = h[1];
+        moved = false;
+      }
       at.context = `${heading} ${lineText}`;
       for (const m of said.matchAll(/`([^`\n]+)`/g)) {
         const flags = () => flagsAt(lines, i, m.index, m[0].length);

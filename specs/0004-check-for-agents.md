@@ -60,6 +60,7 @@ Paths:
 - [x] A path cited in part (`x11/dri3.rs` for `src/x11/dri3.rs`) is listed as not checked, not asked about. Proof: `test/answers.test.js`
 - [x] It is not checked, with the reason, when git ignores it (patterns and nested `.gitignore` files included, as git itself reads them), when it is inside a submodule, or when the line says it is optional, absent, created later, an example or in another repository. Proof: `test/answers.test.js`
 - [x] When its first folder is not there and nothing ends like it, it is not checked: most are branches, packages, protocols or other repositories. A document in capitals at the root (`PLAN.md`) is the exception, and is asked about. Proof: `test/answers.test.js`
+- [x] It is also not checked when the sentence says that the file is in another repository, is one of several places, must not be created or comes later, in English and with the usual words in Chinese, Japanese, Korean, German, Spanish, French and Portuguese; and when git ignores everything inside the folder. Added after the first exam. Proof: `test/wording.test.js`
 
 Commands:
 
@@ -88,6 +89,7 @@ Specs:
   - problems and questions on lines that cite a changed path, or a folder that contains it;
   - under `review`, every other instruction line that cites a changed file, with its text, so the agent can judge whether it is still true. It never fails, not even with `--strict`.
 - [x] Something the change removed and the instructions still name is a problem (`removed-path`), with where a file of that name is now. Proof: `test/changed.test.js`
+- [x] When the words of the line would excuse it ("or", "creates", "the site repo"), it is a line to read again instead of a problem, never silence. Proof: `test/wording.test.js`
 - [x] When `package.json`, a Makefile or a justfile changes, the lines that run its commands are one result. The list does not say which script changed. Proof: `test/changed.test.js`
 - [x] Changelogs and the instruction files themselves are not something to read again. Proof: `test/changed.test.js`
 - [x] The tool does not run git. Proof: `test/guarantees.test.js`

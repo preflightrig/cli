@@ -443,7 +443,7 @@ describe("a path that is not there, and why", () => {
     ]));
 
   test("created later, or an example", () => {
-    for (const text of ["Put the page in `docs/week.md`.", "Create `docs/plan.md` when there is one.", "A new tool, for example `src/my_tool.ts`."]) {
+    for (const text of ["Put the page in `docs/week.md`.", "Create `docs/plan.md` when there is one.", "A new tool, for example `src/tool.ts`."]) {
       assert.match(why(text)[0], /^later-path /, text);
     }
   });

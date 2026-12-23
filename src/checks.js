@@ -158,16 +158,31 @@ function checkReading({ instructions, others, package: { unreadable, invalid, is
 
 // ─── Paths ──────────────────────────────────────────────────────────────────
 
+// A name that no rule of a .gitignore is written for.
+const ANY_NAME = "preflightrig any name";
+const MOUNT = /\(bind\)|\bbind[- ]mount|\b(docker|named) volume/i;
+// Documents that many folders have, cited as a kind of file.
+const KINDS = new Set(["SKILL.md"]);
+
+// Reasons that come from the wording of the line, not from the files.
+const WORDS_ONLY = new Set(["optional-path", "later-path", "other-repository", "other-folder"]);
+
 /** Why a cited path is not expected to be here, as a code, or null. */
 function excuse(ctx, p) {
   if (p.elsewhere) return "other-folder";
   if (p.foreign) return "other-repository";
   if (ctx.inSubmodule(p.ref)) return "submodule-path";
+  // "in `other-repo`", when nothing here has that name.
+  if (p.within && !exists(ctx.root, p.within) && byName(ctx, p.within).length === 0) return "other-repository";
   if (OPTIONAL.test(p.context)) return "optional-path";
-  if (ctx.ignored(p.ref, p.isDir || !hasExtension(p.ref))) return "ignored-by-git";
+  const isFolder = p.isDir || !hasExtension(p.ref);
+  // `data/*` ignores all that is in data/, so git cannot have the folder.
+  if (ctx.ignored(p.ref, isFolder) || (isFolder && ctx.ignored(`${p.ref}/${ANY_NAME}`))) return "ignored-by-git";
   if (whyMissing(ctx.root, p.ref) === "unreadable") return "unreadable-path";
   if (p.negated) return "negated-line";
-  if (p.later) return "later-path";
+  if (p.optional) return "optional-path";
+  if (p.later || p.planned || (isFolder && (p.newOnesGo || MOUNT.test(p.context)))) return "later-path";
+  if (p.moved) return "other-folder";
   return null;
 }
 
@@ -212,21 +227,34 @@ function checkPaths(ctx) {
     const here = p.elsewhere ? null : locate(ctx, p);
     if (here) return found("paths", here);
     const reason = excuse(ctx, p);
+    const isGone = ctx.changed?.files.has(p.ref) || ctx.changed?.folders.has(p.ref);
+    // It was here until this change, so the words around it do not excuse it: a reader has to look.
+    if (isGone && WORDS_ONLY.has(reason)) return item("names-removed-file", at, [{ ...at, value: clip(p.text) }]);
     if (reason) return item(reason, at);
     if (p.isLink) return missingLink(ctx, p, at);
     const removed = () => item("removed-path", at, nearest(ctx, p.ref));
-    if (ctx.changed?.files.has(p.ref) || ctx.changed?.folders.has(p.ref)) return removed();
+    if (isGone) return removed();
     // `x11/dri3.rs` names src/x11/dri3.rs; people cite the end of a path.
-    const partial = byName(ctx, path.posix.basename(p.ref)).find((rel) => rel.endsWith(`/${p.ref}`));
+    const partial = byName(ctx, path.posix.basename(p.ref)).find((rel) => rel.endsWith(`/${p.ref}`)) ?? numbered(ctx, p.ref);
     if (partial) return item("partial-path", at, [seenIn(partial)]);
     // Only the end of a removed path is cited: `config.json` may be another one.
     const cited = ctx.changed?.endings.get(p.ref);
     if (cited && !exists(ctx.root, cited)) return item("missing-path", at, [seenIn(cited)]);
     // `src/old.ts` is worth asking about when src/ exists; `origin/main` or `@scope/pkg` may not be paths at all.
     // A document in capitals at the root (PLAN.md) is one the writer expects to be read.
+    if (KINDS.has(p.ref)) return item("unknown-folder", at);
     if (!stat(ctx.root, p.ref.split("/")[0]) && !/^[A-Z][A-Z0-9_-]*\.md$/.test(p.ref)) return item("unknown-folder", at);
     return item("missing-path", at, evidenceFor(ctx, p.ref));
   });
+}
+
+/** `docs/02` is docs/02-use-cases.md, when there is only one. */
+function numbered({ root }, ref) {
+  const name = path.posix.basename(ref);
+  if (!/^\d+$/.test(name)) return undefined;
+  const folder = path.posix.dirname(ref);
+  const alike = namesIn(root, folder).filter((n) => n.startsWith(`${name}-`) || n.startsWith(`${name}_`));
+  return alike.length === 1 ? path.posix.join(folder, alike[0]) : undefined;
 }
 
 /** The same path in another case, or what is alike elsewhere. */
@@ -344,6 +372,7 @@ function checkCommands(ctx) {
     const others = packagesWith(ctx, run.name);
     // "`npm test` in `skills/run/`" already says where.
     if (others.some((o) => d.text.includes(path.posix.dirname(o.file)))) return item("other-folder", at);
+    if (d.moved) return item("other-folder", at);
     if (absent) return item("no-package-json", at, others);
     if (others.length > 0) return item("script-in-other-package", at, others);
     return run.sure ? item("missing-script", at, [seenIn("package.json")]) : item("tool-command", at);
