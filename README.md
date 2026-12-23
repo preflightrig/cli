@@ -59,9 +59,11 @@ It reads `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md
 
 ## How far to trust it
 
-We tried it on 40 public repositories it had never seen, with two AI models from different companies as judges. It asked 16 questions; one judge found 9 real mistakes in them and the other 8. An earlier version failed the same test.
+**It checks what your files can prove:** links, paths and `npm` scripts. The same files always give the same answer, with the file and line, so you can see for yourself whether it is right.
 
-**A clean result does not mean your instructions are right.** It misses more than it finds: of 65 false lines that both judges were sure of, it pointed at 12. It checks what files can settle, and a sentence such as "business rules live in the core" needs a reader. The method, the totals and the limits are in [`docs/exam.md`](https://github.com/preflightrig/cli/blob/main/docs/exam.md).
+**It does not judge what a sentence means.** "Business rules live in the core" needs a reader. So a clean result means that it found nothing wrong in what it can check, not that every line is right.
+
+We tried it on 40 public repositories it had never seen, with two AI models from different companies as judges. About half of its questions pointed at a real mistake, and it missed most of the false lines. The figures, what it misses and the method are in [`docs/exam.md`](https://github.com/preflightrig/cli/blob/main/docs/exam.md).
 
 ## What it does not do
 
@@ -133,7 +135,7 @@ npm audit signatures
 **`npx preflightrig` downloads from the public registry on each run.** Where that is blocked, mirror the package in your internal registry (Artifactory, Nexus, Verdaccio…) and install an exact version as a dev dependency, so your lockfile pins its integrity hash:
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts preflightrig@0.3.1
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.3.2
 npx --no-install preflightrig check   # never reaches the network
 ```
 

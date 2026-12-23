@@ -60,4 +60,4 @@ Proposed by the agent that drafted this spec, and shown to the owner before the 
 
 - **It delays a person by up to 1.6 seconds.** The check itself takes about 0.1; the animation tells its result step by step. That is the price of seeing it.
 - **It goes to standard error**, so that a person who saves the output to a file gets clean text.
-- **It ships in 0.3.1**, with the new videos and GIF in the README.
+- **It ships in 0.3.1**, with the new videos and GIF in the README. The proportions change in 0.3.2.
