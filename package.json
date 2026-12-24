@@ -1,6 +1,6 @@
 {
   "name": "preflightrig",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Checks what your AGENTS.md or CLAUDE.md says against your files, and tells an agent which lines to update after a change.",
   "type": "module",
   "bin": {

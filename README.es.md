@@ -27,19 +27,20 @@ Cuando todo va bien, escribe una sola línea. La salida del comando está en ing
 Un agente que mueve o borra un archivo no suele darse cuenta de que `AGENTS.md` lo sigue nombrando. `--changed` se lo dice antes de que termine:
 
 ```bash
-git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -
+{ git ls-files -ot --exclude-standard; git diff --no-ext-diff --no-renames --relative HEAD; } |
+  npx preflightrig check --changed -
 ```
 
 ![Un agente de IA mueve un archivo. Antes de terminar ejecuta preflightrig check --changed, que marca la línea 4 de AGENTS.md con una cruz roja, y el agente corrige esa línea](https://raw.githubusercontent.com/preflightrig/cli/main/docs/check-changed.gif)
 
-Responde con dos cosas: lo que el cambio ha dejado falso, y las líneas que hablan de los archivos cambiados, para releerlas. En 342 commits reales, 4 de cada 10 tenían algo que releer, normalmente una línea.
+La primera línea le da el cambio entero, con los archivos nuevos. Responde con lo que el cambio ha dejado falso, que hace fallar el comando, y con las líneas que hablan de los archivos cambiados, para releerlas. Lo que ya estaba mal no hace fallar. En 280 commits reales, 3 de cada 10 tenían algo que releer: tres líneas de mediana.
 
 Para que tu agente lo ejecute, añade esto a tu `AGENTS.md`:
 
 ```markdown
-- After moving, renaming, deleting or changing files, run
-  `git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -`
-  and correct the instructions that your change made false.
+- After moving, renaming, deleting or changing files, run this, and correct the
+  instructions that your change made false:
+  `{ git ls-files -ot --exclude-standard; git diff --no-ext-diff --no-renames --relative HEAD; } | npx preflightrig check --changed -`
 ```
 
 [`docs/agents.md`](https://github.com/preflightrig/cli/blob/main/docs/agents.md) explica el formato JSON, todos los códigos y un hook para Claude Code. Está escrito para agentes, en inglés, y va dentro del paquete.
@@ -51,6 +52,7 @@ Para que tu agente lo ejecute, añade esto a tu `AGENTS.md`:
 | **✗ Problema** | Los archivos contradicen las instrucciones | Un enlace a un archivo que no está; `npm run lint` sin ese script; un archivo que este cambio ha borrado |
 | **? Pregunta** | Algo no está donde se nombra, y los archivos no dicen por qué | Una ruta que no está: puede haberse movido, o ser un ejemplo |
 | **Releer** (`Read again`) | Solo con `--changed`: una línea habla de un archivo que ha cambiado | Solo quien la lea sabe si sigue siendo verdad |
+| **Ya estaba** (`Already there`) | Solo con un diff entero: ya estaba mal antes de este cambio | No hace fallar el comando |
 | **No comprobado** (`Not checked`) | Ha visto algo y no lo ha comprobado | Contado por motivo en `--json` |
 
 Solo los problemas hacen fallar el comando. No hay nota: un repositorio sin specs o sin linter no está mal, así que solo sale una línea diciendo que no se declara ninguno.
@@ -59,11 +61,11 @@ Lee `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.
 
 ## Hasta dónde fiarse
 
-**Comprueba lo que tus archivos pueden demostrar:** enlaces, rutas y los scripts de `package.json` que lanzan los tests y el linter. Los mismos archivos dan siempre la misma respuesta, con el archivo y la línea, así que puedes ver por ti si tiene razón.
+**Comprueba lo que tus archivos pueden demostrar:** enlaces, rutas, scripts de `package.json` y objetivos de `make`, también después de un `cd`. Nunca los ejecuta. Los mismos archivos dan siempre la misma respuesta, con el archivo y la línea, así que puedes ver por ti si tiene razón.
 
 **No juzga lo que significa una frase.** «La lógica de negocio vive en el núcleo» necesita a alguien que la lea. Por eso, un resultado limpio significa que no ha encontrado nada mal en lo que puede comprobar, no que todas las líneas estén bien.
 
-Lo probamos con 40 repositorios públicos que no había visto nunca, con dos modelos de IA de empresas distintas como jueces. Más o menos la mitad de sus preguntas señalaban un error real, y se le escapó la mayoría de las líneas falsas. Las cifras, lo que se le escapa y el método están en [`docs/exam.md`](https://github.com/preflightrig/cli/blob/main/docs/exam.md), en inglés.
+Lo probamos con 40 repositorios públicos que no había visto nunca, con dos modelos de IA de empresas distintas como jueces. De sus 33 preguntas, un juez vio 13 que señalaban un error real y el otro 16. Se le escapó la mayoría de las líneas falsas, porque casi todas hablan de cómo funciona el proyecto y no de una ruta o un comando. Las cifras, un primer examen que suspendió y otras dos herramientas parecidas con los mismos repositorios están en [`docs/exam.md`](https://github.com/preflightrig/cli/blob/main/docs/exam.md), en inglés.
 
 ## Qué no hace
 
@@ -76,7 +78,7 @@ Lo probamos con 40 repositorios públicos que no había visto nunca, con dos mod
 ```bash
 npx preflightrig check              # carpeta actual
 npx preflightrig check ../otro      # otra carpeta
-npx preflightrig check --changed -  # solo lo que afecta a una lista de archivos cambiados
+npx preflightrig check --changed -  # solo lo que afecta a un cambio
 npx preflightrig check --json       # para programas y agentes
 npx preflightrig check --strict     # falla también si hay preguntas
 npx preflightrig check --no-animation
@@ -117,7 +119,7 @@ jobs:
         with:
           node-version: 22
       # Fails the job if there is a problem. Add --strict to fail on questions too.
-      - run: npx --yes preflightrig@0.3 check
+      - run: npx --yes preflightrig@0.4 check
 ```
 
 No necesita token ni secretos: preflightrig solo lee los archivos descargados. Para informar sin romper la build, termina la línea con `|| true`.
@@ -135,7 +137,7 @@ npm audit signatures
 **`npx preflightrig` descarga del registro público en cada uso.** Donde eso esté bloqueado, replica el paquete en tu registro interno (Artifactory, Nexus, Verdaccio…) e instala una versión exacta como dependencia de desarrollo, para que tu lockfile fije su hash de integridad:
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts preflightrig@0.3.2
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.4.0
 npx --no-install preflightrig check   # nunca sale a la red
 ```
 
@@ -155,6 +157,12 @@ enséñame el diff.
 
 El objetivo son instrucciones que digan la verdad, no un resultado limpio.
 
+## Si vienes de la 0.3
+
+- Lee más: `AGENTS.md`, `CLAUDE.md` y `.claude/rules/` en todas las carpetas. Comprueba scripts con cualquier nombre, objetivos de `make` y comandos después de un `cd`. Así que puede encontrar un problema donde la 0.3 no veía ninguno, y hacer fallar una integración continua que pasaba.
+- `--changed -` acepta también un diff entero, y entonces no falla por lo que ya estaba mal. Una lista de nombres funciona como antes.
+- `--json` tiene códigos nuevos y `alreadyThere`. No se ha quitado nada.
+
 ## Si vienes de la 0.2
 
 - Las cinco comprobaciones y sus estados (verified, detected, missing) desaparecen. Ahora hay problemas y preguntas.
@@ -164,7 +172,7 @@ El objetivo son instrucciones que digan la verdad, no un resultado limpio.
 
 ## Qué viene después
 
-Que se le escape menos: comandos `make` sin Makefile, archivos nombrados sin su carpeta, números de línea, versiones. Después, comparar agentes que trabajan con la herramienta y sin ella: todavía no hemos medido si les ayuda. El plan está en el [roadmap](https://github.com/preflightrig/cli/blob/main/ROADMAP.md).
+Un instalador cuyas instrucciones se puedan comprobar todas desde el primer día. Después, comparar agentes que trabajan con la herramienta y sin ella: todavía no hemos medido si les ayuda. El plan está en el [roadmap](https://github.com/preflightrig/cli/blob/main/ROADMAP.md).
 
 ¿Aún no tienes `AGENTS.md`? [`npm create preflightrig`](https://www.npmjs.com/package/create-preflightrig) te propone uno corto, con comandos que existen en tu repo, y pregunta antes de escribirlo.
 

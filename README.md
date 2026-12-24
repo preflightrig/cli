@@ -27,19 +27,20 @@ When all is well it prints one line.
 An agent that moves or deletes a file rarely notices that `AGENTS.md` still names it. `--changed` tells it, before it finishes:
 
 ```bash
-git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -
+{ git ls-files -ot --exclude-standard; git diff --no-ext-diff --no-renames --relative HEAD; } |
+  npx preflightrig check --changed -
 ```
 
 ![An AI agent moves a file. Before it finishes, it runs preflightrig check --changed, which marks line 4 of AGENTS.md with a red cross, and the agent corrects that line](https://raw.githubusercontent.com/preflightrig/cli/main/docs/check-changed.gif)
 
-It answers with two things: what the change made false, and the lines about the files that changed, to read again. In 342 real commits, 4 in 10 had something to read again, usually one line.
+The first line gives it the whole change, new files included. It answers with what the change made false, which fails the command, and with the lines about the files that changed, to read again. What was already wrong does not fail. In 280 real commits, 3 in 10 had something to read again: three lines, as a median.
 
 To have your agent run it, add this to your `AGENTS.md`:
 
 ```markdown
-- After moving, renaming, deleting or changing files, run
-  `git diff --name-only --no-renames --relative HEAD | npx preflightrig check --changed -`
-  and correct the instructions that your change made false.
+- After moving, renaming, deleting or changing files, run this, and correct the
+  instructions that your change made false:
+  `{ git ls-files -ot --exclude-standard; git diff --no-ext-diff --no-renames --relative HEAD; } | npx preflightrig check --changed -`
 ```
 
 [`docs/agents.md`](https://github.com/preflightrig/cli/blob/main/docs/agents.md) has the JSON format, every code, and a hook for Claude Code. It is written for agents and is included in the package.
@@ -51,6 +52,7 @@ To have your agent run it, add this to your `AGENTS.md`:
 | **✗ Problem** | The files contradict the instructions | A link to a file that is not there; `npm run lint` with no such script; a file this change removed |
 | **? Question** | Something is not where it is named, and the files cannot say why | A path that is not there: it may have moved, or be an example |
 | **Read again** | Only with `--changed`: a line is about a file that changed | Only a reader can tell if it is still true |
+| **Already there** | Only with a whole diff: it was wrong before this change | It does not fail the command |
 | **Not checked** | It saw something and did not check it | Counted by reason in `--json` |
 
 Only problems fail the command. There is no score: a repo without specs or a linter is not wrong, so it gets one line saying that none is declared.
@@ -59,11 +61,11 @@ It reads `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md
 
 ## How far to trust it
 
-**It checks what your files can prove:** links, paths, and the `package.json` scripts that run tests and linters. The same files always give the same answer, with the file and line, so you can see for yourself whether it is right.
+**It checks what your files can prove:** links, paths, `package.json` scripts and `make` targets, also after a `cd`. It never runs them. The same files always give the same answer, with the file and line, so you can see for yourself whether it is right.
 
 **It does not judge what a sentence means.** "Business rules live in the core" needs a reader. So a clean result means that it found nothing wrong in what it can check, not that every line is right.
 
-We tried it on 40 public repositories it had never seen, with two AI models from different companies as judges. About half of its questions pointed at a real mistake, and it missed most of the false lines. The figures, what it misses and the method are in [`docs/exam.md`](https://github.com/preflightrig/cli/blob/main/docs/exam.md).
+We tried it on 40 public repositories it had never seen, with two AI models from different companies as judges. Of its 33 questions, one judge found 13 that pointed at a real mistake and the other 16. It missed most of the false lines, because most are about how the project works, not about a path or a command. The figures, a first exam that it failed, and two other linters on the same repositories are in [`docs/exam.md`](https://github.com/preflightrig/cli/blob/main/docs/exam.md).
 
 ## What it does not do
 
@@ -76,7 +78,7 @@ We tried it on 40 public repositories it had never seen, with two AI models from
 ```bash
 npx preflightrig check              # current directory
 npx preflightrig check ../other     # another directory
-npx preflightrig check --changed -  # only what a list of changed files concerns
+npx preflightrig check --changed -  # only what a change concerns
 npx preflightrig check --json       # for programs and agents
 npx preflightrig check --strict     # fail on questions too
 npx preflightrig check --no-animation
@@ -117,7 +119,7 @@ jobs:
         with:
           node-version: 22
       # Fails the job if there is a problem. Add --strict to fail on questions too.
-      - run: npx --yes preflightrig@0.3 check
+      - run: npx --yes preflightrig@0.4 check
 ```
 
 It needs no token and no secrets: preflightrig only reads the checked-out files. To report without failing the build, end the line with `|| true`.
@@ -135,7 +137,7 @@ npm audit signatures
 **`npx preflightrig` downloads from the public registry on each run.** Where that is blocked, mirror the package in your internal registry (Artifactory, Nexus, Verdaccio…) and install an exact version as a dev dependency, so your lockfile pins its integrity hash:
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts preflightrig@0.3.2
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.4.0
 npx --no-install preflightrig check   # never reaches the network
 ```
 
@@ -155,6 +157,12 @@ Then show me the diff.
 
 The goal is instructions that are true, not a clean result.
 
+## Coming from 0.3
+
+- It reads more: `AGENTS.md`, `CLAUDE.md` and `.claude/rules/` in every folder. It checks scripts of any name, `make` targets, and commands after a `cd`. So it can find a problem where 0.3 found none, and fail a CI that passed.
+- `--changed -` also takes a whole diff, and then does not fail for what was already wrong. A list of names works as before.
+- `--json` has new codes and `alreadyThere`. Nothing was removed.
+
 ## Coming from 0.2
 
 - The five checks and their statuses (verified, detected, missing) are gone. There are problems and questions instead.
@@ -164,7 +172,7 @@ The goal is instructions that are true, not a clean result.
 
 ## What comes next
 
-Missing less: `make` commands with no Makefile, files named without their folder, line numbers, versions. Then, a comparison of agents working with and without it: we have not measured yet whether it helps them. The plan is in the [roadmap](https://github.com/preflightrig/cli/blob/main/ROADMAP.md).
+An installer whose instructions can all be checked from the first day. Then, a comparison of agents working with and without it: we have not measured yet whether it helps them. The plan is in the [roadmap](https://github.com/preflightrig/cli/blob/main/ROADMAP.md).
 
 No `AGENTS.md` yet? [`npm create preflightrig`](https://www.npmjs.com/package/create-preflightrig) offers a short one with commands that exist in your repo, and asks before writing it.
 

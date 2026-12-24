@@ -67,9 +67,9 @@ Built in `create-preflightrig`, after the rest is on npm, with its own spec ther
 
 ### 6. What we may say
 
-- [ ] `--strict` is recommended only for repositories that start with us. For others the README keeps plain `check`.
-- [ ] The READMEs show the command with a whole diff in the release of 0.4.0, not before: 0.3 reads a diff as a list of names and misses what the change removed. Their figure for real commits is measured again.
-- [ ] No text says that agents work better with it, or that nothing else does this.
+- [x] `--strict` is recommended only for repositories that start with us. For others the README keeps plain `check`. Proof: `README.md`
+- [x] The READMEs show the command with a whole diff in the release of 0.4.0, not before: 0.3 reads a diff as a list of names and misses what the change removed. Their figure for real commits is measured again. Proof: `README.md`
+- [x] No text says that agents work better with it, or that nothing else does this. Proof: `README.md`
 
 ## Out of scope
 
