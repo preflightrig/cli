@@ -562,9 +562,12 @@ function checkCommand(ctx, d, isCompared) {
   // "`npm test` in `skills/run/`" already says where.
   if (saysWhere(d, others)) return item("other-folder", at);
   if (d.moved) return item("other-folder", at);
-  if (others.length > 0 && isUnderstood(ctx, d)) return item("runs-elsewhere", at, others);
-  if (packages.length === 0) return item("no-package-json", at, others);
-  if (others.length > 0) return item("script-in-other-package", at, others);
+  if (others.length > 0) {
+    const asked = item(packages.length === 0 ? "no-package-json" : "script-in-other-package", at, others);
+    if (!isUnderstood(d)) return asked;
+    return ctx.isAboutScripts ? onlyIfChanged(asked) : item("runs-elsewhere", at, others);
+  }
+  if (packages.length === 0) return item("no-package-json", at);
   if ([d.file, ...(d.folders ?? []).map((f) => `${f}/`)].some((f) => EXAMPLE.test(f)) && packages[0].rel === "package.json") return item("no-package-json", at, [seenIn("package.json")]);
   return run.sure ? item("missing-script", at, isCompared() ? closest(packages.map(scriptsIn), run.name) : [seenIn(packages[0].rel)]) : item("tool-command", at);
 }
@@ -574,7 +577,14 @@ function checkCommand(ctx, d, isCompared) {
  * text around says which. It is one after a `cd` to the wrong place, and it may
  * be one when the change is about scripts, or in the instructions of one folder.
  */
-const isUnderstood = (ctx, d) => !d.file.includes("/") && !d.folders && !ctx.isAboutScripts;
+const isUnderstood = (d) => !d.file.includes("/") && !d.folders;
+
+/** Those that are asked only because the change is about scripts: less than a question. */
+const askedForChange = new WeakSet();
+function onlyIfChanged(i) {
+  askedForChange.add(i);
+  return i;
+}
 
 /** npm runs these without a script: `start` when there is a server.js, and `restart` when it can start. */
 function isInNpm(ctx, d, name, packages) {
@@ -640,7 +650,9 @@ function checkMake(ctx, d, at, isCompared) {
   if (why) return [...there, item(why, at)];
   const others = makefilesWith(ctx, d, missing[0]);
   if (saysWhere(d, others)) return [...there, item("other-folder", at)];
-  if (others.length > 0 && isUnderstood(ctx, d)) return [...there, item("runs-elsewhere", at, others)];
+  if (others.length > 0 && isUnderstood(d)) {
+    return [...there, ctx.isAboutScripts ? onlyIfChanged(item(files.length === 0 ? "no-makefile" : "missing-target", at, others)) : item("runs-elsewhere", at, others)];
+  }
   if (files.length === 0) return item("no-makefile", at, others);
   const near = isCompared() ? closest(files.map(({ rel, targets: names }) => ({ rel, names: [...names] })), missing[0]) : [seenIn(files[0].rel)];
   return [...there, item("missing-target", at, others.length > 0 ? others : near)];
@@ -781,7 +793,7 @@ function isOtherScript(ctx, rel, name) {
 }
 
 const RANK = { problem: 2, question: 1 };
-const rankOf = (i) => RANK[CODES[i.code]?.kind] ?? 0;
+const rankOf = (i) => (askedForChange.has(i) ? 0.5 : (RANK[CODES[i.code]?.kind] ?? 0));
 
 /**
  * Tells which results were there before the change: the same checks are run on
