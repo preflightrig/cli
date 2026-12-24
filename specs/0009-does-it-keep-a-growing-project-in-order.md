@@ -55,6 +55,16 @@ It may also be the wrong tool for it. A file in the wrong folder, a second copy 
 - Hidden tests are counted too: order without a product that works is worth nothing.
 - One chain can stop the work. It cannot prove that the kit helps.
 
+**What the first five sessions showed** (2026-12-24, 2.15 dollars by the count of Claude Code, about 9 minutes):
+
+- All the hidden tests passed after every task, and every build too.
+- **2 real cases of new disorder, so by the rule above the kit is not needed at this size.** The same lines for the error and the button, which two forms already shared, ended in seven. A list of hives was written twice.
+- Two more alarms are doubtful: a page uses the list of another route. The first version already did that, and the agent followed it. If they counted there would be 4, and the answer would be "we do not know".
+- Nothing else: one door to the database, no new folders, no secrets out of place, no cycles, no `any`, no dead code except exported types. The rest of the alarms came from names, or from rules that are too strict.
+- **Copies are the only thing that grew after every task**: 1, 3, 4, 5, 6 and 8. In the files with components, from 3 % of the lines to 9 %.
+- The agent that ran the sessions read the alarms and knew the kit, so the reading is not blind.
+- One chain, one model, a small and careful start. It says nothing yet about a project with fifty tasks.
+
 ### 5. The rule, written before the full run
 
 - [ ] A chain is one sample, not a task: what one task leaves changes the next.
