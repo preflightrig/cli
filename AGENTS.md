@@ -31,6 +31,7 @@ Published to npm as `preflightrig`. Language of code, docs and output: English.
 - `src/changed.js` — reads the list of changed paths for `--changed`
 - `src/codes.js` — every result it can give, with its text
 - `src/instructions.js` — finds instruction files and the paths and commands they declare
+- `src/shell.js` — follows the folder through the commands of a block, without running them
 - `src/files.js` — read-only file helpers
 - `src/ignore.js` — what git leaves out: ignored paths and submodules
 - `src/changed.js`, `src/diff.js` — what changed, from a list of names or a diff

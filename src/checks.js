@@ -128,18 +128,26 @@ function context(root) {
   const own = extractDeclarations(instructions.files);
   const ignored = gitignored(root);
   const isInSubmodule = inSubmodule(root);
+  const real = new Map();
+  const inside = new Map();
+  /** False when the folder has nothing with the first name of the path. It saves most of the work. */
+  const mayHave = (folder, to) => {
+    if (!inside.has(folder)) inside.set(folder, new Set(namesIn(root, folder).map((name) => name.normalize("NFC"))));
+    const first = to.split("/", 1)[0];
+    return first.startsWith(".") || inside.get(folder).has(first);
+  };
+  /** The folder with its real name, or null when it is not one of the repository. */
+  const realFolder = (folder, to) => {
+    if (!mayHave(folder, to)) return null;
+    const rel = path.posix.join(folder, to);
+    if (!real.has(rel)) {
+      const isFolder = insideRepo(rel) && exists(root, rel) && Boolean(stat(root, rel)?.isDirectory()) && !ignored(rel, true) && !isInSubmodule(rel);
+      real.set(rel, rel === "." ? rel : isFolder ? realPlace(root, rel) : null);
+    }
+    return real.get(rel);
+  };
   for (const d of [...own.paths, ...own.commands, ...linked.paths, ...linked.commands]) {
-    if (d.cd) settleFolder(d);
-  }
-
-  /** Gives a line after a `cd` the folders it runs in, or `elsewhere` when they are not known. */
-  function settleFolder(d) {
-    const { folders } = instructions.from(d.file);
-    const isThere = (rel) => insideRepo(rel) && Boolean(stat(root, rel)?.isDirectory()) && !ignored(rel, true) && !isInSubmodule(rel);
-    const to = [...new Set((d.cd.to ?? []).flatMap((rel) => folders.map((folder) => path.posix.join(folder, rel))))].filter((rel) => rel === "." || isThere(rel));
-    if (to.length === 0) d.elsewhere = true;
-    // A line further down may start again from where the block does.
-    else d.folders = d.cd.isHere ? to : [...new Set([...to, ...folders])];
+    if (d.cd) settleFolder(d, instructions.from(d.file).folders, realFolder);
   }
 
   return {
@@ -157,11 +165,21 @@ function context(root) {
   };
 }
 
+/** Gives a line after a `cd` the folders it may run in, or `elsewhere` when they are not known. */
+function settleFolder(d, folders, realFolder) {
+  const ways = (d.cd.to ?? []).flatMap((to) => folders.map((folder) => realFolder(folder, to)));
+  const to = [...new Set(ways)].filter((rel) => rel !== null);
+  if (to.length === 0) d.elsewhere = true;
+  else d.folders = d.cd.mayRestart ? [...new Set([...to, ...folders])] : to;
+}
+
 /** Where a path of a line can be, and the folders whose package.json it may mean. */
 const placesFor = (ctx, p) =>
   p.folders ? p.folders.map((folder) => path.posix.join(folder, p.ref)) : placesOf(p, ctx.instructions.from(p.file));
 const foldersOf = (ctx, d) => d.folders ?? ctx.instructions.from(d.file).folders;
 
+/** A folder and those above it, up to the root. */
+const andAbove = (folder) => (folder === "." ? ["."] : [folder, ...andAbove(path.posix.dirname(folder))]);
 const packageIn = (folder) => path.posix.join(folder, "package.json");
 
 /** The package.json files a declaration may speak of, nearest first: { rel, pkg, unreadable, invalid, isCut }. */
@@ -175,16 +193,17 @@ function packagesOf(ctx, d) {
   if (!d.folders) return foldersOf(ctx, d).flatMap(readIn);
   // After a `cd`, npm takes the first one from there up.
   const first = d.folders.flatMap((folder) => {
-    for (let at = folder; ; at = path.posix.dirname(at)) {
-      const read = readIn(at);
-      if (read.length > 0 || at === ".") return read;
+    for (const above of andAbove(folder)) {
+      const read = readIn(above);
+      if (read.length > 0) return read;
     }
+    return [];
   });
   return [...new Set(first)];
 }
 
-/** What to call a command in a result: with the `cd` before it. */
-const commandOf = (d) => (d.folders ? `cd ${d.cd.said} && ${d.cmd}` : d.cmd);
+/** What to call a command in a result: with its folder, from the root. */
+const commandOf = (d) => (d.folders && d.folders[0] !== "." ? `cd ${d.folders[0]} && ${d.cmd}` : d.cmd);
 
 /** Keeps where each result comes from, to know later which files it is about. */
 const keepPlace = (ctx, d, results) => {
@@ -192,11 +211,11 @@ const keepPlace = (ctx, d, results) => {
   return results;
 };
 
-/** Without repeats of the same `key` on the same line. */
-function unique(declarations, key) {
+/** Without repeats on the same line. `nameOf` says what to compare. */
+function unique(declarations, nameOf) {
   const seen = new Set();
   return declarations.filter((d) => {
-    const id = `${d.file}:${d.line}:${d[key]}`;
+    const id = `${d.file}:${d.line}:${nameOf(d)}`;
     return !seen.has(id) && seen.add(id);
   });
 }
@@ -249,7 +268,7 @@ function excuse(ctx, p) {
   if (p.negated) return "negated-line";
   if (p.optional) return "optional-path";
   if (p.later || p.planned || (isFolder && (p.newOnesGo || MOUNT.test(p.context)))) return "later-path";
-  if (p.moved && !p.folders) return "other-folder";
+  if (p.moved) return "other-folder";
   return null;
 }
 
@@ -301,7 +320,7 @@ function startsHere(ctx, p) {
 }
 
 function checkPaths(ctx) {
-  return unique(ctx.own.paths, "ref").map((p) => keepPlace(ctx, p, checkPath(ctx, p)));
+  return unique(ctx.own.paths, (p) => p.ref).map((p) => keepPlace(ctx, p, checkPath(ctx, p)));
 }
 
 function checkPath(ctx, p) {
@@ -482,8 +501,15 @@ function closest(files, name) {
   return own.length > 0 ? [...own, ...best.filter((e) => e.file !== nearest)] : [seenIn(nearest), ...best];
 }
 
-/** The line of a declaration, without the folder of its own `cd`. */
-const textOf = (d) => (d.folders ? d.text.replaceAll(d.cd.said, "") : d.text);
+/** True when the line, or what is around it, may mean the folder of one of `others`. */
+const saysWhere = (d, others) => {
+  const text = d.folders ? d.text.split(/\b(?:cd|pushd)\s+\S+/).join(" ") : d.text;
+  return others.some(({ file }) => {
+    const folder = path.posix.dirname(file);
+    // `cd e2e`, when the one that has it is web/e2e.
+    return names(text, folder) || d.cd?.to?.some((to) => folder.endsWith(`/${to}`));
+  });
+};
 
 /** True when the text names that folder, not as a part of another word. */
 const names = (text, folder) => ` ${text} `.split(folder).some((_, i, parts) => i > 0 && !/[\w-]$/.test(parts[i - 1]) && !/^[\w-]/.test(parts[i]));
@@ -501,10 +527,10 @@ function checkCommands(ctx) {
   return uniqueCommands(ctx).flatMap((d) => keepPlace(ctx, d, checkCommand(ctx, d, () => compared.count++ < MAX_COMPARED)));
 }
 
-const uniqueCommands = (ctx) => unique(ctx.own.commands.map((d) => Object.assign(d, { called: commandOf(d) })), "called");
+const uniqueCommands = (ctx) => unique(ctx.own.commands, commandOf);
 
 function checkCommand(ctx, d, isCompared) {
-  const at = { file: d.file, line: d.line, value: d.called };
+  const at = { file: d.file, line: d.line, value: commandOf(d) };
   const run = scriptOf(d.cmd);
   const isMake = /^make\s/.test(d.cmd);
   if (!run?.sure && !isMake && !isRun(d.cmd, TEST_WORDS) && !isRun(d.cmd, LINT_WORDS)) return item("other-command", at);
@@ -530,8 +556,8 @@ function checkCommand(ctx, d, isCompared) {
   }
   const others = packagesWith(ctx, d, run.name);
   // "`npm test` in `skills/run/`" already says where.
-  if (others.some((o) => names(textOf(d), path.posix.dirname(o.file)))) return item("other-folder", at);
-  if (d.moved && !d.folders) return item("other-folder", at);
+  if (saysWhere(d, others)) return item("other-folder", at);
+  if (d.moved) return item("other-folder", at);
   if (packages.length === 0) return item("no-package-json", at, others);
   if (others.length > 0) return item("script-in-other-package", at, others);
   if ([d.file, ...(d.folders ?? []).map((f) => `${f}/`)].some((f) => EXAMPLE.test(f)) && packages[0].rel === "package.json") return item("no-package-json", at, [seenIn("package.json")]);
@@ -541,7 +567,7 @@ function checkCommand(ctx, d, isCompared) {
 /** npm runs these without a script: `start` when there is a server.js, and `restart` when it can start. */
 function isInNpm(ctx, d, name, packages) {
   if (!d.cmd.startsWith("npm ")) return false;
-  const canStart = () => foldersOf(ctx, d).some((folder) => exists(ctx.root, path.posix.join(folder, "server.js")));
+  const canStart = () => [...foldersOf(ctx, d), ...packages.map(({ rel }) => path.posix.dirname(rel))].some((folder) => exists(ctx.root, path.posix.join(folder, "server.js")));
   if (name === "restart") return canStart() || packages.some(({ pkg }) => scriptIn(pkg, "start") !== null);
   return name === "env" || (name === "start" && canStart());
 }
@@ -596,12 +622,12 @@ function checkMake(ctx, d, at, isCompared) {
     if (d.negated) return "negated-line";
     if (d.later) return "later-path";
     if (isOfAnother(ctx, d)) return "other-repository";
-    return d.moved && !d.folders ? "other-folder" : null;
+    return d.moved ? "other-folder" : null;
   };
   const why = reason();
   if (why) return [...there, item(why, at)];
   const others = makefilesWith(ctx, d, missing[0]);
-  if (others.some((o) => names(textOf(d), path.posix.dirname(o.file)))) return [...there, item("other-folder", at)];
+  if (saysWhere(d, others)) return [...there, item("other-folder", at)];
   if (files.length === 0) return item("no-makefile", at, others);
   const near = isCompared() ? closest(files.map(({ rel, targets: names }) => ({ rel, names: [...names] })), missing[0]) : [seenIn(files[0].rel)];
   return [...there, item("missing-target", at, others.length > 0 ? others : near)];
@@ -659,7 +685,7 @@ function checkChanged(ctx) {
     item(code, { file: d.file, line: d.line, value }, [{ file: d.file, line: d.line, value: clip(d.text) }]);
   const isNews = (rel) => changed.files.has(rel) && !LOGS.test(rel) && !ctx.instructions.files.some((f) => f.rel === rel);
 
-  const paths = unique(own.paths, "ref").filter((p) => {
+  const paths = unique(own.paths, (p) => p.ref).filter((p) => {
     if (p.elsewhere || p.foreign) return false;
     const here = locate(ctx, p);
     if (here) return isNews(here);
@@ -710,7 +736,15 @@ function concerns(ctx, i) {
   if (files.has(i.file) || i.code === "no-instructions") return true;
   if (!i.file) return false;
   const said = ctx.saidIn.get(i) ?? { file: i.file };
-  if (FROM_PACKAGE.has(i.code)) return foldersOf(ctx, said).some((folder) => files.has(packageIn(folder))) || packagesOf(ctx, said).some(({ rel }) => files.has(rel));
+  if (FROM_PACKAGE.has(i.code)) {
+    return foldersOf(ctx, said).some((folder) => {
+      if (!said.folders) return files.has(packageIn(folder));
+      // npm takes the first one from there up, so those before it are gone.
+      const above = andAbove(folder).map(packageIn);
+      const first = above.findIndex((rel) => exists(ctx.root, rel));
+      return above.slice(0, first < 0 ? undefined : first + 1).some((rel) => files.has(rel));
+    });
+  }
   if (i.code === "missing-target" || i.code === "no-makefile") {
     const names = foldersOf(ctx, said).flatMap((folder) => TASK_FILES.make.map((name) => path.posix.join(folder, name)));
     return [...names, ...makefilesOf(ctx, said).flatMap((f) => f.files)].some((rel) => files.has(rel));

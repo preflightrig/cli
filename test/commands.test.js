@@ -1,6 +1,7 @@
 // specs/0007-the-agent-can-trust-the-answer.md, part 3: commands it can settle.
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { symlinkSync } from "node:fs";
 import { inspect } from "../src/checks.js";
 import { readChanged } from "../src/changed.js";
 import { mayBe, targetsOf } from "../src/make.js";
@@ -262,8 +263,7 @@ describe("make", () => {
     ["make small commits", "other-command"],
     ["make tests pass", "other-command"],
     ["make app.o", "make-rule"],
-    ["cd gone && make test", "other-folder"],
-  ]) {
+      ]) {
     test(`${cmd}: ${reason}`, () => assert.deepEqual(make(`\`${cmd}\``, "all:\n\tx\n"), [reason]));
   }
 
@@ -433,9 +433,69 @@ describe("after a change of folder", () => {
     assert.deepEqual(look({ ...files, "AGENTS.md": "`cd web && npm run dev`\n" }, "web/package.json\n").review.map((i) => i.code), ["runs-changed-script"]);
   });
 
+  // Found by the independent review of part 4.
+  const site = { "package.json": pkg("build"), "web/package.json": pkg("dev"), "Makefile": "up:\n\tx\n" };
+  const silent = (name, line, files = site) => test(`nothing to say: ${name}`, () => none(line, files));
+
+  silent("a folder of another project, and one in it", "`cd ../backend && npm i && cd web && npm run x`");
+  silent("the same in lines", block("cd ../other", "npm run a1", "cd web", "npm run x"));
+  silent("a folder made above", block("cd ..", "npx create-thing web", "cd web", "npm run x"));
+  silent("a prompt before a cd out", block("$ cd ../other", "$ npm run x"));
+  silent("a prompt before each line", block("$ cd web", "$ npm run dev"));
+  silent("a loop", "`for d in web api; do cd $d; npm run x; done`");
+  silent("a condition", "`if true; then cd ../other; npm run x; fi`");
+  silent("cd alone goes home", block("cd", "npm run x"));
+  silent("a command left running", "`cd web && npm run dev & cd ../other && npm run x`");
+  silent("a shell in a container", block("docker compose exec app bash", "cd web", "npm run x"));
+  silent("a shell in another machine", block("ssh host", "npm run x"));
+  silent("a comment with a semicolon", block("cd web  # then: npm i; npm run x"));
+  silent("a folder just made", block("mkdir -p web && cd web", "npm init -y", "npm run x"));
+  silent("popd", "`pushd web && npm run dev && popd && npm run build && make up`");
+  silent("a parenthesis with something after", "`(cd web && npm run dev) > log && npm run build`");
+  silent("a parenthesis left running", "`(cd web && npm run dev) & npm run build && make up`");
+  silent("a parenthesis in several lines", block("(", "cd web", "npm run dev", ")", "npm run build"));
+  silent("a value with a cd in it", '`docker exec app sh -c "cd web && npm run x"`');
+  silent("a server.js next to the package.json", "`cd web/src && npm run start`", { ...site, "web/server.js": "", "web/src/a": "" });
+  silent("the words say where it starts", "In `web/`:\n\n" + block("cd e2e && npm run smoke"), { ...site, "e2e/a": "", "web/e2e/package.json": pkg("smoke") });
+  silent("a block before says where it starts", block("cd web") + "\n\nThen:\n\n" + block("cd e2e && npm run smoke"), { ...site, "e2e/a": "", "web/e2e/package.json": pkg("smoke") });
+  silent("a folder below the last one", block("cd web && npm run dev", "cd api", "cd sub && npm run gen"), { ...site, "sub/a": "", "api/sub/package.json": pkg("gen") });
+  silent("from one folder to the next", block("cd web", "npm run dev", "cd api", "make test"), { ...site, "api/Makefile": "test:\n\tx\n" });
+  silent("the root again, after an empty line", block("cd web", "npm run dev", "", "npm run build"));
+
+  test("true mistakes after a prompt, a parenthesis or a cd alone", () => {
+    assert.deepEqual(says(block("$ cd web && npm run x"), site), ["missing-script cd web && npm run x"]);
+    assert.deepEqual(says("`(cd web && npm run x)  # front`", site), ["missing-script cd web && npm run x"]);
+    assert.deepEqual(says(block("cd web", "npm run build"), site), ["script-in-other-package cd web && npm run build"]);
+    assert.deepEqual(says("`cd a && cd sub && npm run gen; cd ../../b && cd sub && npm run gen`", { "a/sub/package.json": pkg("gen"), "b/sub/package.json": pkg("z") }), ["script-in-other-package cd b/sub && npm run gen"]);
+  });
+
+  test("a folder in another case is not there", () => assert.deepEqual(says("`cd Web && npm run x`", site), ["missing-path Web"]));
+
+  test("a link to a folder: npm looks above where it leads", { skip: process.platform === "win32" }, () => {
+    const root = makeRepo({ "AGENTS.md": "`cd src && npm run dev`\n", ...site, "web/src/a": "" });
+    symlinkSync("web/src", `${root}/src`);
+    const r = inspect(root);
+    removeRepo(root);
+    assert.deepEqual([r.problems, r.questions, r.stated.scripts], [[], [], 1]);
+  });
+
+  test("a change that removes the folder is told", () => {
+    const now = { "AGENTS.md": "`cd web && npm run dev`\n", "package.json": pkg("build"), "frontend/package.json": pkg("dev") };
+    assert.deepEqual(brief(look(now, "web/package.json\nfrontend/package.json\n").problems), ["removed-path web"]);
+    assert.deepEqual(brief(look({ ...now, "AGENTS.md": `${block("cd web", "npm run dev")}\n` }, "web/package.json\n").problems), ["removed-path web"]);
+  });
+
+  test("a folder that is not there is asked about, as any path", () =>
+    assert.deepEqual(says("`cd packages/gone && npm run dev`", { "packages/a/package.json": pkg("dev") }), ["missing-path packages/gone"]));
+
+  test("a package.json removed above the folder", () =>
+    assert.deepEqual(brief(look({ "AGENTS.md": "`cd web/src && npm run dev`\n", "package.json": pkg("a"), "web/src/a": "" }, "web/package.json\n").problems), ["missing-script cd web/src && npm run dev"]));
+
   test("many changes of folder take no time", () => {
     const start = Date.now();
-    none(block(...Array(20_000).fill("cd web/a")));
-    assert.ok(Date.now() - start < 3000);
+    none(block(...Array(20_000).fill("cd web")));
+    none(block(...Array(50).fill(`cd x${" ".repeat(9_900)}y`)));
+    none(block(...Array(50).fill(`(${"$(".repeat(4_900)}) )`)));
+    assert.ok(Date.now() - start < 4000);
   });
 });

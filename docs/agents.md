@@ -63,6 +63,7 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 ```
 
 - `also` has the other lines with the same result. `evidence` has the places it is based on: `{ file, line, value }`.
+- A command after a change of folder has that folder in its `value`, from the root: `cd web && npm run dev`. Look for it by `line`, not by that text.
 - A field that does not apply is `null`. `help` explains the codes in this result.
 - With `--changed` there are also `review` and `changed` (`{ paths, outside }`), and there is no `verified`. With a diff there is also `alreadyThere`.
 - A list has up to 200 items. When there are more, `omitted` says how many.
