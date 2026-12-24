@@ -5,7 +5,7 @@ owner: "@gala1234"
 date: 2026-12-24
 ---
 
-# A new repository starts with its guards against disorder in place, and a change that touches a guard waits for a person
+# A new repository starts with the good practices already in place, applied by programs where that is possible
 
 "Maybe our engine is precisely that it is very clear which tools to use. If they are used, maintained and free, reuse them. But until someone asks an agent, none of this is applied. This way the repository would already have these rules, applied deterministically."
 
@@ -21,6 +21,22 @@ date: 2026-12-24
 We are not the first here. alint checks the structure of a repository with rules as data. ai-guardrails installs linters and hooks for agents, and looks for changes in its own configuration. What we would add: rules about the architecture (who may import whom, single entry points), with the standard configuration of tools that are already in wide use, so that nothing depends on us to keep working.
 
 ## Success criteria
+
+### 0. What always has to be there (this part wins over the others)
+
+"I wanted a kit that would let us create the repository with the certainty that we would at least follow the good practices that always have to be followed" — @gala1234, 2026-12-24, after the measurement of [spec 0009](0009-does-it-keep-a-growing-project-in-order.md). The kit no longer has to prove that disorder grows. It has to leave these practices in place. They come from [Best practices for Claude Code](https://code.claude.com/docs/en/best-practices), read on 2026-12-24, which separates what the model decides from what the program always applies.
+
+- [ ] **A check to run, with tests from the first day.** `npm run guard` includes the tests, and `npm test` works in a new project. The tests may be none at first; when a pull request changes code and no test, CI says so without blocking.
+- [ ] **The agent does not finish with the check failing**: a `Stop` hook for Claude Code. It has limits, and the plan says so: Claude Code ends the turn after eight blocks in a row, and a hook runs only after the person trusts the folder.
+- [ ] **The same check in CI**, with the build. `create` cannot protect the main branch: it prints the steps.
+- [ ] **Files with secrets are not read** by the agent: deny rules for `.env*`, except the example. A script that opens the file is not stopped, and we say it.
+- [ ] **Pushing asks first.** A push written in an unusual way is not matched; the protected branch is the real barrier.
+- [ ] **Somebody who did not write the code reviews it**: an agent that can only read. It looks for what the tools cannot see, first of all a rule of the business that is decided in more than one place, which is what grew in spec 0009. A model decides here, so it is not certain.
+- [ ] **What is wanted is written before it is built**: a template for specs.
+- [ ] **Work in separate copies**: a `.worktreeinclude`, so that a new worktree has the local settings.
+- [ ] **Short and true instructions**: a few lines in `AGENTS.md` with the exact commands, checked by `preflightrig`.
+- [ ] **Few rules without exceptions.** A rule stays if the guide of the framework or a tool's own purpose supports it, and it does not depend on our names for folders. Out: declared folders, pages that share pieces, `lib/` as the bottom, `server/` that does not draw, and exported types that nobody uses. The two readers of spec 0009 rejected the second one as disorder.
+- [ ] The output says what is certain (these checks run, in CI, on every pull request once the branch is protected) and what is not (a good design, permissions, validated data).
 
 ### 1. The kit, chosen with a trial
 
