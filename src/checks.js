@@ -507,7 +507,7 @@ const saysWhere = (d, others) => {
   return others.some(({ file }) => {
     const folder = path.posix.dirname(file);
     // `cd e2e`, when the one that has it is web/e2e.
-    return names(text, folder) || d.cd?.to?.some((to) => folder.endsWith(`/${to}`));
+    return (folder !== "." && names(text, folder)) || d.cd?.to?.some((to) => folder.endsWith(`/${to}`));
   });
 };
 
@@ -618,7 +618,7 @@ function checkMake(ctx, d, at, isCompared) {
     const isKnown = targets.some((name) => isRun(name, TEST_WORDS) || isRun(name, LINT_WORDS));
     if (NOT_TARGETS.has(targets[0]) || targets.slice(1).some((name) => IN_A_SENTENCE.has(name)) || (missing.length > 2 && !isKnown)) return "other-command";
     if (missing.some((name) => files.some((f) => f.globs.some((g) => mayBe(g, name))))) return "make-rule";
-    if (foldersOf(ctx, d).some((folder) => isWritten(ctx.root, folder)) || missing.every((name) => isMadeAnyway(ctx, d, name))) return "make-rule";
+    if (foldersOf(ctx, d).flatMap(andAbove).some((folder) => isWritten(ctx.root, folder)) || missing.every((name) => isMadeAnyway(ctx, d, name))) return "make-rule";
     if (d.negated) return "negated-line";
     if (d.later) return "later-path";
     if (isOfAnother(ctx, d)) return "other-repository";

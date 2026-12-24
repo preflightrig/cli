@@ -175,6 +175,8 @@ const THIS_REPO = /^(same|whole|entire|current|git|github|gitlab|local|main|root
 const IN_ANOTHER = /^\s+(?:in|from) (?:the )?`([\w.]+(?:-[\w.]+)+)`/;
 // "A decision gets a record in `docs/decisions/`" says where to put the next one.
 const NEW_ONES_GO = /\b(gets?|goes?|belongs?|place|add|put|record)\s(\S+\s){0,6}(in|into|to|under)\s*$/i;
+// The name of the folder that `git clone` makes.
+const CLONED = /\bclone [^\n`]{0,200}\/([\w.-]+)/g;
 const PLANNED = /\b(planned|proposed|intended) (layout|structure|architecture)\b/i;
 // "In a generated app, `npm run dev`": its scripts are not the ones here.
 const PROJECT = "(apps?|applications?|projects?|repos?|repositor(y|ies)|sites?|workspaces?)(?! \\w*(feature|page|file|route))\\b";
@@ -227,6 +229,7 @@ export function extractDeclarations(files) {
     let fence = null;
     let moved = false;
     const planned = PLANNED.test(text);
+    const cloned = [...text.matchAll(CLONED)].slice(0, 20).map(([, name]) => name.replace(/\.git$/, ""));
     const lines = linesOf(text);
     const kinds = readLines(lines);
     lines.forEach((lineText, i) => {
@@ -237,9 +240,8 @@ export function extractDeclarations(files) {
         let any = false;
         for (const { text, folder, cd } of shell.read(code)) {
           // `cd web` says that web/ is there.
-          const place = folder === null ? null : asPath(`${folder}/`);
-          const from = cd && { ...cd, mayRestart: true }; // blocks go from one folder to the next without a `cd ..`
-          if (place?.ref && !isPattern(folder)) paths.push({ ...at, ...place, cd: from, foreign: false, ...flags() });
+          const place = folder && asPath(`${folder.ref}/`);
+          if (place?.ref) paths.push({ ...at, ...place, cd: folder.cd, foreign: false, ...flags() });
           const cmd = asCommand(text);
           if (cmd || place?.ref) any = true;
           if (!cmd) continue;
@@ -265,7 +267,7 @@ export function extractDeclarations(files) {
         const about = `${heading} ${isIntro ? lines[intro] : ""}`;
         fence = {
           line: i + 1,
-          shell: new Shell(),
+          shell: new Shell(cloned),
           unread: false,
           flags: { negated: Boolean(said.negated), later: Boolean(said.later), foreign: Boolean(said.foreign), owner: said.owner ?? null, madeFromThis: MADE_FROM_THIS.test(about) },
         };
@@ -291,7 +293,7 @@ export function extractDeclarations(files) {
       let isMade = null; // the same for all the line
       for (const m of said.matchAll(/`([^`\n]+)`/g)) {
         const flags = (isCommand) => ({ ...flagsAt(lines, i, m.index, m[0].length, isCommand), madeFromThis: (isMade ??= MADE_FROM_THIS.test(at.context)) });
-        if (!readCommands(m[1], new Shell(), flags)) readPath(m[1], flags);
+        if (!readCommands(m[1], new Shell(cloned), flags)) readPath(m[1], flags);
       }
       for (const { target, at: index } of linkTargets(live)) {
         const link = asLink(target, rel);

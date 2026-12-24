@@ -491,6 +491,39 @@ describe("after a change of folder", () => {
   test("a package.json removed above the folder", () =>
     assert.deepEqual(brief(look({ "AGENTS.md": "`cd web/src && npm run dev`\n", "package.json": pkg("a"), "web/src/a": "" }, "web/package.json\n").problems), ["missing-script cd web/src && npm run dev"]));
 
+  // Found by the second review of part 4.
+  test("what comes after || is read", () => {
+    for (const line of ["`npm run build || npm run x`", "`npx tsc --noEmit || npm run x`", "`[[ -f x ]] || npm run x`"]) {
+      assert.deepEqual(says(line, site), ["missing-script npm run x"], line);
+    }
+    assert.deepEqual(says("`cd web || exit 1; npm run x`", site), ["missing-script cd web && npm run x"]);
+  });
+  silent("a folder cloned when it is not there", "`[ -d web ] || git clone https://a.b/web; cd web && npm run x`");
+  silent("one folder or another", "`cd web || cd api; npm run x`");
+  silent("a list left running starts where it was", "`cd web && npm run dev & npm run build`");
+  test("and what is not there is told", () =>
+    assert.deepEqual(says("`cd web && npm run dev & npm run dev`", site), ["other-folder"]));
+
+  test("a full stop after the command changes nothing", () => {
+    assert.deepEqual(says("Run `cd web && npm run build`.", site), ["script-in-other-package cd web && npm run build"]);
+    assert.deepEqual(says("Run `cd web && make up`.", site), ["no-makefile cd web && make up"]);
+  });
+
+  test("a change that removes a folder reached with ..", () => {
+    const now = { "AGENTS.md": "`cd web && npm run dev && cd ../api && npm run gen`\n", ...site };
+    assert.deepEqual(brief(look(now, "api/package.json\n").problems), ["removed-path api"]);
+  });
+
+  for (const shell of ["ssh -i ~/.ssh/k -p 22 u@h", "docker run -it --rm app", "vagrant ssh", "fly ssh console", "docker compose exec app sh -c '"]) silent(shell, block(shell, "cd web", "npm run x"));
+  silent("what a file is written with", block("cat > run.sh <<'EOF'", "cd web", "npm run x", "EOF", "cd web && npm run dev"));
+  silent("a repository cloned before, with a folder of its name", "1. `git clone https://github.com/a/foo`\n2. `cd foo && make test`", { Makefile: "test:\n\tx\n", "foo/__init__.py": "" });
+  silent("a build folder", block("cd build", "cmake ..", "make test"), { "CMakeLists.txt": "", "build/README": "" });
+  for (const line of ["cp -r templates/p packages/mine && cd packages/mine", "rsync -a templates/p/ packages/mine/ && cd packages/mine", "npm run build && cd packages/a/dist", "mkdir -p packages/{x,y} && cd packages/x", "cd packages/NAME", "cd packages/foo"]) {
+    silent(line, `\`${line}\``, { "package.json": pkg("build"), "packages/a/package.json": pkg("x"), "templates/p/a": "" });
+  }
+  silent("a bracket that nothing closes", "`echo :( && npm run dev`", { "package.json": pkg("dev") });
+  silent("a cd with a redirection or a note", block("cd web 2>/dev/null", "npm run dev", "cd ../api // tests", "make test"), { ...site, "api/Makefile": "test:\n\tx\n" });
+
   test("many changes of folder take no time", () => {
     const start = Date.now();
     none(block(...Array(20_000).fill("cd web")));
