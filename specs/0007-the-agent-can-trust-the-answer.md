@@ -53,9 +53,9 @@ A target that a pattern, a variable, a function or a generated Makefile may make
 
 ### 4. It is right often enough
 
-- [ ] Tuned on the repositories we know, then frozen, then a new exam on 40 repositories nobody has looked at, with the bar of [spec 0004](0004-check-for-agents.md) and two judges. At least 15 of the 40 have instructions in subfolders or `.claude/`.
-- [ ] Real commits of the known repositories: no old mistake is blamed on the commit.
-- [ ] The two linters above run on the same 40, isolated from the network and from this computer's files, and `docs/exam.md` gives the totals for the three. If they do better, it says so.
+- [x] Tuned on the repositories we know, then frozen, then a new exam on 40 repositories nobody has looked at, with the bar of [spec 0004](0004-check-for-agents.md) and two judges. At least 15 of the 40 have instructions in subfolders or `.claude/`. The first try failed; the second, on 40 new ones, passed. Proof: `docs/exam.md`
+- [x] Real commits of the known repositories: no old mistake is blamed on the commit. Proof: `docs/exam.md`
+- [x] The two linters above run on the same 40, isolated from the network and from this computer's files, and `docs/exam.md` gives the totals for the three. If they do better, it says so. Proof: `docs/exam.md`
 
 ### 5. A repository that starts right
 
