@@ -1,0 +1,70 @@
+---
+status: pending
+owner: "@gala1234"
+date: 2026-12-24
+---
+
+# We know what loses its order first when agents make a small project grow, and whether `check --changed` helps
+
+"Something starts small, then grows little by little, and at some point it is no longer tidy. I want this to help keep the order." An experiment. Nothing in it ships.
+
+## Why
+
+0.4.0 finds instructions that a change made false. Nobody has measured whether an agent that uses it leaves a better project. In 280 real commits it found no mistake that the commit had caused, only lines to read again. A single task cannot show the problem that the owner describes: it appears after many changes, each one fine by itself.
+
+It may also be the wrong tool for it. A file in the wrong folder, a second copy of a helper, or a folder that nobody decided on are disorder too, and `check` sees none of them.
+
+## Success criteria
+
+### 1. The project and its tasks
+
+- [ ] A small project with an `AGENTS.md` that a careful person would write: what goes in each folder, the commands, and a few rules. Every statement in it is true at the start.
+- [ ] Fifteen tasks in a fixed order, as an owner would ask for them. Among them a move, a rename, a script that is replaced, a feature that is removed, and some that need a helper that already exists. No task mentions the instructions, the order, or our tool.
+- [ ] An agent that knows neither this spec nor preflightrig writes the project and the tasks, so that they do not favour us.
+- [ ] Hidden tests for each task, which the agent under test never sees.
+
+### 2. Three arms
+
+- [ ] A: the project as it is.
+- [ ] B: one more sentence in `AGENTS.md`: "Before you finish, read this file again and correct what your change made false."
+- [ ] C: the snippet of our README, with preflightrig 0.4.0 from npm already installed.
+- [ ] Same model, version, prompt and tools. Every task is a new session that starts from what the one before left. No arm knows that it is compared.
+- [ ] The sessions work in a temporary copy, and cannot write out of it.
+
+### 3. What is measured after every task
+
+- [ ] False statements in the instructions, by a list of facts with a script each, written before the run and without using `check`. Lines that an agent adds go to a reader who does not know the arm.
+- [ ] Files out of the folder that the instructions give them, and folders that they do not name.
+- [ ] Helpers written again when one was there.
+- [ ] Hidden tests that pass, now and for all earlier tasks.
+- [ ] Length of the instructions, tokens, time, and whether C ran the command at all.
+
+### 4. A small run first
+
+- [ ] One chain of the first five tasks in each arm: 15 sessions. It looks for broken tasks and measures cost and noise. It proves nothing about the tool, and no figure of it is published as a result.
+- [ ] Each session has a spending limit of 1 dollar, so the small run cannot go over 15.
+- [ ] The number of chains for the full run is fixed from it, and the owner approves the cost first.
+
+### 5. The rule, written before the full run
+
+- [ ] A chain is one sample, not a task: what one task leaves changes the next.
+- [ ] "It helps" means that C ends with fewer false statements than B, not only than A, and solves no fewer tasks. If B does as well, we recommend the sentence.
+- [ ] If the difference is within the noise, the answer is "we do not know", and the texts keep saying that it has not been measured.
+- [ ] What loses its order first in A decides what is built next, also when `check` has nothing to do with it.
+- [ ] The figures of the three arms are published, whatever they say.
+
+## Out of scope
+
+- Building a check of the structure. If files out of place come first, it gets its own spec.
+- Whether a rule should name its proof ([spec 0008](0008-does-naming-the-check-help.md)).
+- Any claim about models, sizes of project or languages other than those tested.
+
+## Decisions
+
+- **Measure on a project that grows, not on separate tasks** — @gala1234, 2026-12-24.
+
+Proposed by the agent that drafted this, and not approved yet:
+
+- **The rival is a plain sentence, not only nothing.** It is free, and it needs no installation.
+- **The small run before the full one**, with a limit for each session.
+- **This goes before spec 0008 and before more kinds of checks.**
