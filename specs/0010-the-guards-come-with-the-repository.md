@@ -31,6 +31,21 @@ We are not the first here. alint checks the structure of a repository with rules
 - [ ] What no tool covers is written down as not covered.
 - [ ] False alarms are counted on repositories that we have not seen.
 
+**What the first trial showed** (2026-12-24, Next.js 16.5.3, dependency-cruiser 18.9.1, knip 6.58.0, ESLint 10):
+
+| 29 ways to break the order | |
+|---|---|
+| Stopped by the three tools | 27 |
+| Stopped only by `next build` (server code that reaches the browser) | 1 |
+| Seen by nobody (a function copied under another name) | 1 |
+
+- None of the 6 changes that are fine gave an alarm, after correcting the rules. The rules were corrected with these same cases, so this does not measure how often they are right.
+- Each tool caught something that the others did not. The three take less than 3 seconds on this small application.
+- **An order that does not build is no order.** The first version of the example passed the three tools and did not build. `npm run guard` has to include the build, or CI has to.
+- An ESLint comment can turn a rule off. The kit turns those comments off, and exceptions are written in the configuration.
+- dependency-cruiser and ESLint, not knip, ran on 25 public projects (5,785 files), to see where our rules fight with how people work. They changed four rules: the data layer is `src/server/`, because `data/` often holds fixed content; the limit of complexity is the default of ESLint, 20, because most projects had dozens of functions over 12; `drizzle-orm` is allowed in all of `src/server/`, because each query needs it; and `NEXT_RUNTIME` is not a secret.
+- Those projects do not follow our rules, so their alarms are not false: they are a reason to start with new projects. Some folders were common and are not declared yet: `i18n`, `config`, `features`.
+
 ### 2. What `create-preflightrig` leaves, in a new project
 
 - [ ] It recognises the framework from `package.json` and proposes the rules for its folders. The first version knows Next.js with `app/`, which 81 % of the sample uses, with or without `src/`. For another one, or none, it says so and leaves only the rules that need no framework.
