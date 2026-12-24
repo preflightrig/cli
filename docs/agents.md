@@ -63,6 +63,7 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 ```
 
 - `also` has the other lines with the same result. `evidence` has the places it is based on: `{ file, line, value }`.
+- A command after a change of folder has that folder in its `value`, from the root: `cd web && npm run dev`. Look for it by `line`, not by that text.
 - A field that does not apply is `null`. `help` explains the codes in this result.
 - With `--changed` there are also `review` and `changed` (`{ paths, outside }`), and there is no `verified`. With a diff there is also `alreadyThere`.
 - A list has up to 200 items. When there are more, `omitted` says how many.
@@ -76,7 +77,7 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 | `broken-link`, `local-link`, `removed-path`, `missing-script`, `placeholder-script` | `problems` |
 | `missing-path`, `missing-spec-folder`, `empty-spec-folder`, `script-in-other-package`, `no-package-json`, `missing-target`, `no-makefile`, `no-instructions` | `questions` |
 | `cites-changed-file`, `names-removed-file`, `runs-changed-script` | `review` |
-| `unclear-link`, `hidden-text`, `partial-path`, `submodule-path`, `later-path`, `optional-path`, `ignored-by-git`, `other-repository`, `unreadable-path`, `outside-path`, `path-pattern`, `negated-line`, `unknown-folder`, `other-folder`, `command-pattern`, `code-block`, `make-rule`, `tool-command`, `other-command`, `linked-doc`, `long-line`, `large-file`, `unread-instructions`, `too-many-files`, `unreadable-file`, `invalid-json`, `specs-not-declared`, `tests-not-declared`, `linter-not-declared` | `notChecked` |
+| `unclear-link`, `hidden-text`, `partial-path`, `submodule-path`, `later-path`, `optional-path`, `ignored-by-git`, `other-repository`, `unreadable-path`, `outside-path`, `path-pattern`, `negated-line`, `unknown-folder`, `other-folder`, `runs-elsewhere`, `command-pattern`, `code-block`, `make-rule`, `tool-command`, `other-command`, `linked-doc`, `long-line`, `large-file`, `unread-instructions`, `too-many-files`, `unreadable-file`, `invalid-json`, `specs-not-declared`, `tests-not-declared`, `linter-not-declared` | `notChecked` |
 
 ## Three uses
 

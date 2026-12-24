@@ -1,6 +1,8 @@
 // specs/0007-the-agent-can-trust-the-answer.md, part 3: commands it can settle.
+import fs from "node:fs";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { symlinkSync } from "node:fs";
 import { inspect } from "../src/checks.js";
 import { readChanged } from "../src/changed.js";
 import { mayBe, targetsOf } from "../src/make.js";
@@ -37,8 +39,8 @@ describe("package scripts of any name", () => {
     assert.deepEqual([r.problems, r.questions], [[], []]);
   });
 
-  test("in another package it is a question", () =>
-    assert.deepEqual(says("`npm run dev`", { "package.json": pkg("test"), "web/package.json": pkg("dev") }), ["script-in-other-package npm run dev"]));
+  test("in another package, the text should say which", () =>
+    assert.deepEqual(says("`npm run dev`", { "package.json": pkg("test"), "web/package.json": pkg("dev") }), ["runs-elsewhere"]));
 
   for (const cmd of ["pnpm generate", "yarn build", "yarn run build", "bun run build", "npm start", "npm run", "npm run build -w web", "npm run <name>", "npm run build --if-present", "npm run env", "npm run script-name", "npm run your-script", "npm run foo", "npm run X", "npm run scripts live in package.json", "cd web && npm run dev"]) {
     test(`${cmd} is not a problem`, () => {
@@ -157,7 +159,7 @@ describe("make", () => {
   });
 
   test("another folder that has it is the evidence", () =>
-    assert.deepEqual(seen(look({ "AGENTS.md": "`make gen`\n", "api/Makefile": "gen:\n\tx\n" }).questions[0]), ["api/Makefile:gen"]));
+    assert.deepEqual(seen(look({ "AGENTS.md": "`make gen`\n", "api/Makefile": "gen:\n\tx\n" }).notChecked.find((i) => i.code === "runs-elsewhere")), ["api/Makefile:gen"]));
 
   for (const name of ["GNUmakefile", "makefile", "Makefile"]) {
     test(`${name} is read`, () => assert.deepEqual(says("`make test`", { [name]: "test:\n\tx\n" }), []));
@@ -262,8 +264,7 @@ describe("make", () => {
     ["make small commits", "other-command"],
     ["make tests pass", "other-command"],
     ["make app.o", "make-rule"],
-    ["cd api && make test", "other-folder"],
-  ]) {
+      ]) {
     test(`${cmd}: ${reason}`, () => assert.deepEqual(make(`\`${cmd}\``, "all:\n\tx\n"), [reason]));
   }
 
@@ -295,7 +296,7 @@ describe("make", () => {
   });
 
   test("a folder is named as a whole word", () => {
-    assert.deepEqual(says("`make apply`", { Makefile: "all:\n", "app/Makefile": "apply:\n" }), ["missing-target make apply"]);
+    assert.deepEqual(says("`make apply`", { Makefile: "all:\n", "app/Makefile": "apply:\n" }), ["runs-elsewhere"]);
     assert.deepEqual(says("`make apply` in `app/`", { Makefile: "all:\n", "app/Makefile": "apply:\n" }), ["other-folder"]);
   });
 
@@ -345,5 +346,203 @@ describe("make, with --changed", () => {
   test("an included file changed", () => {
     const r = look({ "AGENTS.md": "`make old`\n", Makefile: "include a.mk\n", "a.mk": "new:\n" }, "diff --git a/a.mk b/a.mk\n--- a/a.mk\n+++ b/a.mk\n@@ -1 +1 @@\n-old:\n+new:\n");
     assert.deepEqual(brief(r.questions), ["missing-target make old"]);
+  });
+});
+
+// Part 4: most commands that were not checked came after a `cd`.
+describe("after a change of folder", () => {
+  const web = { "package.json": pkg("build"), "web/package.json": pkg("dev"), "api/Makefile": "test:\n\tx\n" };
+  const block = (...lines) => ["```bash", ...lines, "```"].join("\n");
+  const none = (line, files = web) => {
+    const r = look({ "AGENTS.md": `${line}\n`, ...files });
+    assert.deepEqual([r.problems, r.questions], [[], []], line);
+    return r;
+  };
+
+  test("a script and a target that are there are counted", () => {
+    for (const line of ["`cd web && npm run dev`", "`(cd web && npm run dev)`", "`cd ./web/; npm run dev`", '`cd "web" && npm run dev`', "`pushd web && npm run dev`", "`cd api && make test`", block("cd web", "npm run dev"), block("cd web  # the site", "npm install", "npm run dev")]) {
+      const r = none(line);
+      assert.equal(r.stated.scripts, 1, line);
+      assert.ok(!r.notChecked.some((i) => i.code === "other-folder"), line);
+    }
+  });
+
+  test("a script that the folder does not have is a problem, and says which command and file", () => {
+    const r = look({ "AGENTS.md": "`cd web && npm run gen`\n", ...web });
+    assert.deepEqual(brief(r.problems), ["missing-script cd web && npm run gen"]);
+    assert.equal(r.problems[0].evidence[0].file, "web/package.json");
+    assert.deepEqual(says("`cd api && make gone`", web), ["missing-target cd api && make gone"]);
+    assert.deepEqual(says(block("cd web", "npm run gen"), web), ["missing-script cd web && npm run gen"]);
+  });
+
+  test("the same command in two folders is two results", () => {
+    const r = look({ "AGENTS.md": "`npm run gen` and `cd web && npm run gen`\n", ...web });
+    assert.deepEqual(brief(r.problems), ["missing-script npm run gen", "missing-script cd web && npm run gen"]);
+  });
+
+  test("a script that is at the root, or in another folder, is a question", () => {
+    assert.deepEqual(says("`cd web && npm run build`", web), ["script-in-other-package cd web && npm run build"]);
+    assert.deepEqual(says("`cd web && make all`", { Makefile: "all:\n", "web/a": "" }), ["no-makefile cd web && make all"]);
+  });
+
+  test("npm looks in the folders above, and make does not", () => {
+    none("`cd web/src && npm run dev`", { ...web, "web/src/a.js": "" });
+    assert.deepEqual(says("`cd api/src && make test`", { ...web, "api/src/a.c": "" }), ["no-makefile cd api/src && make test"]);
+  });
+
+  test("lines of a block may start again from the root", () => {
+    none(block("cd web && npm run dev", "cd api && make test"));
+    none(block("cd web && npm run dev", "npm run build"));
+    none(block("cd web", "npm run dev", "cd ../api", "make test"));
+    none(block("cd web", "npm run dev", "cd ..", "npm run build"));
+    none(block("(cd web && npm run dev)", "npm run build"));
+  });
+
+  test("what follows a parenthesis is out of the folder", () =>
+    assert.deepEqual(says("`(cd web && npm run dev) && npm run gen`", web), ["missing-script npm run gen"]));
+
+  test("a folder that is not here, or not clear, is not checked", () => {
+    for (const line of ["`cd gone && npm run x`", "`cd $DIR && npm run x`", "`cd <app> && npm run x`", "`cd ~/web && npm run x`", "`cd /web && npm run x`", "`cd ../web && npm run x`", "`cd - && npm run x`", "`cd $(git rev-parse --show-toplevel) && npm run x`", block("cd $DIR", "cd web", "npm run x"), block("git clone https://a.b/c web", "cd web", "npm run x"), "`git clone https://a.b/web && cd web && npm run x`"]) {
+      assert.ok(none(line).notChecked.some((i) => i.code === "other-folder"), line);
+    }
+  });
+
+  test("nor is one that git ignores, or a submodule", () => {
+    none("`cd web && npm run x`", { "package.json": pkg("a"), ".gitignore": "web/\n", "web/a": "" });
+    none("`cd web && npm run x`", { "package.json": pkg("a"), ".gitmodules": '[submodule "web"]\n\tpath = web\n\turl = x\n', "web/a": "" });
+  });
+
+  test("from the instructions of a subfolder, its own folders come first", () => {
+    const files = { "AGENTS.md": "x\n", "package.json": pkg("a"), "app/web/package.json": pkg("dev"), "web/package.json": pkg("b") };
+    none("x", { ...files, "app/AGENTS.md": "`cd web && npm run dev`\n" });
+    none("x", { ...files, "app/AGENTS.md": "`cd ../web && npm run b`\n" });
+  });
+
+  test("a file that a command runs there", () => {
+    none("`cd web && python tools/a.py`", { ...web, "web/tools/a.py": "" });
+    assert.deepEqual(says("`cd web && python tools/b.py`", { ...web, "web/tools/a.py": "" }), ["missing-path tools/b.py"]);
+  });
+
+  test("the project of an example is often not complete", () =>
+    assert.deepEqual(says("`cd examples/a && npm run x`", { "package.json": pkg("y"), "examples/a/b": "" }), ["no-package-json cd examples/a && npm run x"]));
+
+  test("a change in that folder is why it is wrong now", () => {
+    const files = { "AGENTS.md": "`cd web && npm run gen` and `cd api && make gone`\n", ...web };
+    assert.deepEqual(brief(look(files, "web/package.json\n").problems), ["missing-script cd web && npm run gen"]);
+    assert.deepEqual(brief(look(files, "api/Makefile\n").questions), ["missing-target cd api && make gone"]);
+    assert.deepEqual(brief(look(files, "package.json\n").problems), []);
+    assert.deepEqual(look({ ...files, "AGENTS.md": "`cd web && npm run dev`\n" }, "web/package.json\n").review.map((i) => i.code), ["runs-changed-script"]);
+  });
+
+  // Found by the independent review of part 4.
+  const site = { "package.json": pkg("build"), "web/package.json": pkg("dev"), "Makefile": "up:\n\tx\n" };
+  const silent = (name, line, files = site) => test(`nothing to say: ${name}`, () => none(line, files));
+
+  silent("a folder of another project, and one in it", "`cd ../backend && npm i && cd web && npm run x`");
+  silent("the same in lines", block("cd ../other", "npm run a1", "cd web", "npm run x"));
+  silent("a folder made above", block("cd ..", "npx create-thing web", "cd web", "npm run x"));
+  silent("a prompt before a cd out", block("$ cd ../other", "$ npm run x"));
+  silent("a prompt before each line", block("$ cd web", "$ npm run dev"));
+  silent("a loop", "`for d in web api; do cd $d; npm run x; done`");
+  silent("a condition", "`if true; then cd ../other; npm run x; fi`");
+  silent("cd alone goes home", block("cd", "npm run x"));
+  silent("a command left running", "`cd web && npm run dev & cd ../other && npm run x`");
+  silent("a shell in a container", block("docker compose exec app bash", "cd web", "npm run x"));
+  silent("a shell in another machine", block("ssh host", "npm run x"));
+  silent("a comment with a semicolon", block("cd web  # then: npm i; npm run x"));
+  silent("a folder just made", block("mkdir -p web && cd web", "npm init -y", "npm run x"));
+  silent("popd", "`pushd web && npm run dev && popd && npm run build && make up`");
+  silent("a parenthesis with something after", "`(cd web && npm run dev) > log && npm run build`");
+  silent("a parenthesis left running", "`(cd web && npm run dev) & npm run build && make up`");
+  silent("a parenthesis in several lines", block("(", "cd web", "npm run dev", ")", "npm run build"));
+  silent("a value with a cd in it", '`docker exec app sh -c "cd web && npm run x"`');
+  silent("a server.js next to the package.json", "`cd web/src && npm run start`", { ...site, "web/server.js": "", "web/src/a": "" });
+  silent("the words say where it starts", "In `web/`:\n\n" + block("cd e2e && npm run smoke"), { ...site, "e2e/a": "", "web/e2e/package.json": pkg("smoke") });
+  silent("a block before says where it starts", block("cd web") + "\n\nThen:\n\n" + block("cd e2e && npm run smoke"), { ...site, "e2e/a": "", "web/e2e/package.json": pkg("smoke") });
+  silent("a folder below the last one", block("cd web && npm run dev", "cd api", "cd sub && npm run gen"), { ...site, "sub/a": "", "api/sub/package.json": pkg("gen") });
+  silent("from one folder to the next", block("cd web", "npm run dev", "cd api", "make test"), { ...site, "api/Makefile": "test:\n\tx\n" });
+  silent("the root again, after an empty line", block("cd web", "npm run dev", "", "npm run build"));
+
+  test("true mistakes after a prompt, a parenthesis or a cd alone", () => {
+    assert.deepEqual(says(block("$ cd web && npm run x"), site), ["missing-script cd web && npm run x"]);
+    assert.deepEqual(says("`(cd web && npm run x)  # front`", site), ["missing-script cd web && npm run x"]);
+    assert.deepEqual(says(block("cd web", "npm run build"), site), ["script-in-other-package cd web && npm run build"]);
+    assert.deepEqual(says("`cd a && cd sub && npm run gen; cd ../../b && cd sub && npm run gen`", { "a/sub/package.json": pkg("gen"), "b/sub/package.json": pkg("z") }), ["script-in-other-package cd b/sub && npm run gen"]);
+  });
+
+  test("a folder in another case is not there", () => assert.deepEqual(says("`cd Web && npm run x`", site), ["missing-path Web"]));
+
+  // Linux tells Web from web and most Macs do not: the answer has to be the same.
+  test("a path or a link whose first folder is in another case", () => {
+    assert.deepEqual(says("Read `Web/package.json`.", site), ["missing-path Web/package.json"]);
+    assert.deepEqual(says("[it](Web/gone.md)", site), says("[it](web/gone.md)", site).map((x) => x.replace("web", "Web")));
+  });
+
+  test("a link to a folder: npm looks above where it leads", { skip: process.platform === "win32" }, () => {
+    const root = makeRepo({ "AGENTS.md": "`cd src && npm run dev`\n", ...site, "web/src/a": "" });
+    symlinkSync("web/src", `${root}/src`);
+    const r = inspect(root);
+    removeRepo(root);
+    assert.deepEqual([r.problems, r.questions, r.stated.scripts], [[], [], 1]);
+  });
+
+  test("a change that removes the folder is told", () => {
+    const now = { "AGENTS.md": "`cd web && npm run dev`\n", "package.json": pkg("build"), "frontend/package.json": pkg("dev") };
+    assert.deepEqual(brief(look(now, "web/package.json\nfrontend/package.json\n").problems), ["removed-path web"]);
+    assert.deepEqual(brief(look({ ...now, "AGENTS.md": `${block("cd web", "npm run dev")}\n` }, "web/package.json\n").problems), ["removed-path web"]);
+  });
+
+  test("a folder that is not there is asked about, as any path", () =>
+    assert.deepEqual(says("`cd packages/gone && npm run dev`", { "packages/a/package.json": pkg("dev") }), ["missing-path packages/gone"]));
+
+  test("a package.json removed above the folder", () =>
+    assert.deepEqual(brief(look({ "AGENTS.md": "`cd web/src && npm run dev`\n", "package.json": pkg("a"), "web/src/a": "" }, "web/package.json\n").problems), ["missing-script cd web/src && npm run dev"]));
+
+  // Found by the second review of part 4.
+  test("what comes after || is read", () => {
+    for (const line of ["`npm run build || npm run x`", "`npx tsc --noEmit || npm run x`", "`[[ -f x ]] || npm run x`"]) {
+      assert.deepEqual(says(line, site), ["missing-script npm run x"], line);
+    }
+    assert.deepEqual(says("`cd web || exit 1; npm run x`", site), ["missing-script cd web && npm run x"]);
+  });
+  silent("a folder cloned when it is not there", "`[ -d web ] || git clone https://a.b/web; cd web && npm run x`");
+  silent("one folder or another", "`cd web || cd api; npm run x`");
+  silent("a list left running starts where it was", "`cd web && npm run dev & npm run build`");
+  test("and what is not there is told", () =>
+    assert.deepEqual(says("`cd web && npm run dev & npm run dev`", site), ["other-folder"]));
+
+  test("a full stop after the command changes nothing", () => {
+    assert.deepEqual(says("Run `cd web && npm run build`.", site), ["script-in-other-package cd web && npm run build"]);
+    assert.deepEqual(says("Run `cd web && make up`.", site), ["no-makefile cd web && make up"]);
+  });
+
+  test("a change that removes a folder reached with ..", () => {
+    const now = { "AGENTS.md": "`cd web && npm run dev && cd ../api && npm run gen`\n", ...site };
+    assert.deepEqual(brief(look(now, "api/package.json\n").problems), ["removed-path api"]);
+  });
+
+  for (const shell of ["ssh -i ~/.ssh/k -p 22 u@h", "docker run -it --rm app", "vagrant ssh", "fly ssh console", "docker compose exec app sh -c '"]) silent(shell, block(shell, "cd web", "npm run x"));
+  silent("what a file is written with", block("cat > run.sh <<'EOF'", "cd web", "npm run x", "EOF", "cd web && npm run dev"));
+  silent("a repository cloned before, with a folder of its name", "1. `git clone https://github.com/a/foo`\n2. `cd foo && make test`", { Makefile: "test:\n\tx\n", "foo/__init__.py": "" });
+  silent("a build folder", block("cd build", "cmake ..", "make test"), { "CMakeLists.txt": "", "build/README": "" });
+  for (const line of ["cp -r templates/p packages/mine && cd packages/mine", "rsync -a templates/p/ packages/mine/ && cd packages/mine", "npm run build && cd packages/a/dist", "mkdir -p packages/{x,y} && cd packages/x", "cd packages/NAME", "cd packages/foo"]) {
+    silent(line, `\`${line}\``, { "package.json": pkg("build"), "packages/a/package.json": pkg("x"), "templates/p/a": "" });
+  }
+  silent("a bracket that nothing closes", "`echo :( && npm run dev`", { "package.json": pkg("dev") });
+  silent("a cd with a redirection or a note", block("cd web 2>/dev/null", "npm run dev", "cd ../api // tests", "make test"), { ...site, "api/Makefile": "test:\n\tx\n" });
+
+  // The disk is slow on Windows: 20,000 lines took seconds there.
+  test("the same folder is asked for once", (t) => {
+    const asked = t.mock.method(fs, "statSync");
+    none(block(...Array(2_000).fill("cd web")));
+    assert.ok(asked.mock.callCount() < 50, `${asked.mock.callCount()} times`);
+  });
+
+  test("many changes of folder take no time", () => {
+    const start = Date.now();
+    none(block(...Array(20_000).fill("cd web")));
+    none(block(...Array(50).fill(`cd x${" ".repeat(9_900)}y`)));
+    none(block(...Array(50).fill(`(${"$(".repeat(4_900)}) )`)));
+    assert.ok(Date.now() - start < 4000);
   });
 });

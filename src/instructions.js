@@ -5,6 +5,7 @@ import { posix } from "node:path";
 import { stat, readText, filesIn, namesIn, insideRepo, realPlace } from "./files.js";
 import { gitignored } from "./ignore.js";
 import { linkTargets, readLines } from "./markdown.js";
+import { Shell } from "./shell.js";
 
 export const INSTRUCTION_FILES = [
   "AGENTS.md",
@@ -53,11 +54,13 @@ export const longLines = (files) =>
 // "/home/start" may be a page of a site; after file://, or with a drive, there is no doubt.
 const ONE_COMPUTER = /^(file:\/\/\/?(Users|home|[A-Za-z]:)\/|\/Users\/[^/]+\/[^/]+|[A-Za-z]:[\\/])/;
 const MAX_FOLDERS = 50;
-const TEMPLATE = /(^|[^A-Za-z])(N{3,}|X{3,}|YYYY)([^A-Za-z]|$)|(^|[/_.-])(my|your)[_-]/;
+const TEMPLATE = /(^|[^A-Za-z])(N{3,}|X{3,}|YYYY)([^A-Za-z]|$)|YYYY-?MM|X\.Y\.Z|(^|[/_.-])(my|your)[_-]|(^|\/)(\w+_)?(foo|baz)(_\w+)?\.\w+$|(^|\/)bar\.\w+$|\/[A-Z]\//;
+// `core/server.Start` is a name in the code.
+const CODE_NAME = /\/[a-z]\w*\.[A-Z][a-z]+\w*$/;
 
 /** A model of a path. "..." and "…" mean "and so on", not a folder. */
 const isPattern = (s) =>
-  /[*?<>{}[\]]/.test(s) || s.split("/").some((seg) => seg === "..." || seg === "…") || TEMPLATE.test(s) || /^path\/to\//.test(s);
+  /[*?<>{}[\]]/.test(s) || s.split("/").some((seg) => seg === "..." || seg === "…") || TEMPLATE.test(s) || CODE_NAME.test(s) || /^path\/to\//.test(s);
 
 /**
  * Reads the target of a link in the file `from`.
@@ -123,11 +126,10 @@ const INTERPRETERS = new Set("bash sh node python python3 deno bun tsx ts-node r
 const DEPENDENCY_BIN = /^(\.\/)?(vendor\/bin|node_modules\/\.bin)\/[\w.-]+$/;
 const NEEDS_ARGUMENTS = new Set("ruff eslint biome oxlint flake8 pylint mypy pyright stylelint gofmt".split(" "));
 
-/** The command in a code span or a fenced line, or null if it does not start with a known tool or a script. */
+/** The command in a part of a line without comments (src/shell.js), or null if it does not start with a known tool or a script. */
 export function asCommand(raw) {
   let s = raw.trim().replace(/^[$>]\s+/, "").replace(/^\(\s*/, "");
   s = s.replace(/^(\w+=\S*\s+)+/, ""); // CI=1 npm test
-  s = s.replace(/\s+#\s.*$/, "");
   const [first, second] = s.split(/\s+/);
   if (!second && NEEDS_ARGUMENTS.has(first)) return null; // "we use `biome`"
   if (DEPENDENCY_BIN.test(first)) return s;
@@ -145,14 +147,6 @@ function scriptFile(cmd) {
   return arg && SCRIPT_FILE.test(arg) ? arg : null;
 }
 
-/** The commands of a line. `CMD="a && b"` is one value. */
-const eachCommand = (code) =>
-  code
-    .replace(/=("[^"]*"|'[^']*')/g, (value) => value.replace(/[&|;]/g, (c) => String.fromCharCode(0xe000 + c.charCodeAt(0))))
-    .split(/&&|\|\||;/)
-    .map((part) => part.replace(/[\ue026\ue03b\ue07c]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xe000)));
-
-const CD = /^\(?\s*(cd|pushd)\s/;
 // "the vault's `_docs/x.md`" is in someone else's tree; "the project's" is not.
 const OWNER = /(\w+\s+)?(\w+)['’]s\s*$/;
 const OURS = /^(project|repo|repository|package|app|library|module|codebase|it|that|here|let|there)$/i;
@@ -183,6 +177,14 @@ const THIS_REPO = /^(same|whole|entire|current|git|github|gitlab|local|main|root
 const IN_ANOTHER = /^\s+(?:in|from) (?:the )?`([\w.]+(?:-[\w.]+)+)`/;
 // "A decision gets a record in `docs/decisions/`" says where to put the next one.
 const NEW_ONES_GO = /\b(gets?|goes?|belongs?|place|add|put|record)\s(\S+\s){0,6}(in|into|to|under)\s*$/i;
+// The name of the folder that `git clone` makes.
+const CLONED = /\bclone [^\n`]{0,200}\/([\w.-]+)/g;
+const IGNORE = /\bignor(e|ar?|er)\s+(?:[\p{L}-]+\s+){0,5}$/iu;
+const NOT_YET = /\b(roadmap item|not (a )?current(ly)?|is planned|not yet|to be (added|created|written))\b/i;
+const OTHER_BRANCH = /\b(branch|ramo|rama) `|` branch\b/i;
+const THAT_REPO = /^\s+(?:in|from|of) (?:the|our|a|an) ([\w-]+)(?: [\w-]+)? repo(?:sitory)?\b/i;
+const IF_THERE = /^\s*\(?\s*(once|if|when) (it|they) exists?\b/i;
+const LINK_ELSEWHERE = /^\]\((https?:)?\/\//;
 const PLANNED = /\b(planned|proposed|intended) (layout|structure|architecture)\b/i;
 // "In a generated app, `npm run dev`": its scripts are not the ones here.
 const PROJECT = "(apps?|applications?|projects?|repos?|repositor(y|ies)|sites?|workspaces?)(?! \\w*(feature|page|file|route))\\b";
@@ -209,22 +211,23 @@ function flagsAt(lines, i, index, length, isCommand = false) {
   const [, word, owner] = `${lines[i - 1]?.slice(-100) ?? ""} ${before.slice(-100)}`.match(OWNER) ?? [];
   return {
     foreign: Boolean(owner) && (!OURS.test(owner) || ANOTHER.test(word ?? "")) || /\b(its|their)\s*$/i.test(before) || /^\s+there\b/.test(after) ||
-      [...clause.matchAll(OTHER_REPO)].some(([, which]) => !THIS_REPO.test(which)),
+      [...clause.matchAll(OTHER_REPO), ...[after.match(THAT_REPO) ?? []]].some(([, which]) => which && !THIS_REPO.test(which)) ||
+      OTHER_BRANCH.test(sentence) || LINK_ELSEWHERE.test(after),
     owner: owner ?? null,
     within: after.match(IN_ANOTHER)?.[1] ?? null,
-    negated: NOT_BEFORE.test(clause) || NOT_AFTER.test(isCommand ? rest.replace(/^\s*(→|->|=>)/, "") : rest) || NOT_ELSEWHERE.test(sentence),
-    later: isCommand ? LATER_COMMAND.test(clause) : LATER.test(clause) || LATER_ELSEWHERE.test(sentence),
+    negated: (!isCommand && IGNORE.test(before)) || NOT_BEFORE.test(clause) || NOT_AFTER.test(isCommand ? rest.replace(/^\s*(→|->|=>)/, "") : rest) || NOT_ELSEWHERE.test(sentence),
+    later: isCommand ? LATER_COMMAND.test(clause) : LATER.test(clause) || NOT_YET.test(rest) || LATER_ELSEWHERE.test(sentence),
     newOnesGo: NEW_ONES_GO.test(clause),
     // One of several places, or only when there is one.
-    optional: /^\s+or\b|^\s*或/.test(after) || /`\s+or\s+$|或\s*$/.test(before) || /^[^`]{0,80},\s+if (an?|any|one|there|it|you)\b/i.test(rest),
+    optional: IF_THERE.test(after) || (/\bif\s+$/i.test(before) && /^\s+exists?\b/.test(after)) || /^\s+or\b|^\s*或/.test(after) || /`\s+or\s+$|或\s*$/.test(before) || /^[^`]{0,80},\s+if (an?|any|one|there|it|you)\b/i.test(rest),
   };
 }
 
 /**
  * What the files declare. Every declaration has its file, line and context;
  * `negated` when the line may say it is not there, `later` when it may be
- * created then or be an example, `madeFromThis` when it speaks of a project that this one makes, `isLink` for Markdown links, `elsewhere` when a command
- * runs after a change of folder, `moved` when an earlier block of the section changed it. `others` are the ones seen and not understood.
+ * created then or be an example, `madeFromThis` when it speaks of a project that this one makes, `isLink` for Markdown links, `cd` when it
+ * comes after a change of folder (src/shell.js); `moved` when an earlier block of the section changed it. `others` are the ones seen and not understood.
  */
 export function extractDeclarations(files) {
   const paths = [];
@@ -235,23 +238,26 @@ export function extractDeclarations(files) {
     let fence = null;
     let moved = false;
     const planned = PLANNED.test(text);
+    const cloned = [...text.matchAll(CLONED)].slice(0, 20).map(([, name]) => name.replace(/\.git$/, ""));
     const lines = linesOf(text);
     const kinds = readLines(lines);
     lines.forEach((lineText, i) => {
       const at = { file: rel, line: i + 1, context: `${heading} ${lineText}`, text: lineText.trim(), moved, planned };
 
-      /** Reads commands from `code`, which starts at `index`. True when there was one. */
-      const readCommands = (code, state, flags) => {
+      /** Reads commands from `code`, a line of `shell`. True when there was one. */
+      const readCommands = (code, shell, flags) => {
         let any = false;
-        for (const part of eachCommand(code)) {
-          if (CD.test(part.trim())) state.elsewhere = true;
-          const cmd = asCommand(part);
+        for (const { text, folder, cd } of shell.read(code)) {
+          // `cd web` says that web/ is there.
+          const place = folder && asPath(`${folder.ref}/`);
+          if (place?.ref) paths.push({ ...at, ...place, cd: folder.cd, foreign: false, ...flags() });
+          const cmd = asCommand(text);
+          if (cmd || place?.ref) any = true;
           if (!cmd) continue;
-          any = true;
-          commands.push({ ...at, cmd, elsewhere: state.elsewhere, ...flags(true) });
+          commands.push({ ...at, cmd, cd, ...flags(true) });
           const script = scriptFile(cmd);
           const path = script && asPath(script);
-          if (path?.ref) paths.push({ ...at, ...path, elsewhere: state.elsewhere, foreign: false, ...flags() });
+          if (path?.ref) paths.push({ ...at, ...path, cd, foreign: false, ...flags() });
         }
         return any;
       };
@@ -270,18 +276,17 @@ export function extractDeclarations(files) {
         const about = `${heading} ${isIntro ? lines[intro] : ""}`;
         fence = {
           line: i + 1,
-          elsewhere: false,
+          shell: new Shell(cloned),
           unread: false,
           flags: { negated: Boolean(said.negated), later: Boolean(said.later), foreign: Boolean(said.foreign), owner: said.owner ?? null, madeFromThis: MADE_FROM_THIS.test(about) },
         };
       }
       if (part === "in") {
-        const read = readCommands(lineText, fence, () => fence.flags);
+        const read = readCommands(lineText, fence.shell, () => fence.flags);
         if (!read && lineText.includes("/")) fence.unread = true;
       }
       // After `git clone` and `cd`, one is at the root.
-      if (/\bgit clone\b/.test(lineText)) fence && (fence.clones = true);
-      if (part === "close" && fence.elsewhere && !fence.clones) moved = true;
+      if (part === "close" && fence.shell.hasMoved) moved = true;
       if (part === "close" && fence.unread) others.push({ code: "code-block", file: rel, line: fence.line, value: null });
       if (part) return;
       if (isHidden) {
@@ -297,7 +302,7 @@ export function extractDeclarations(files) {
       let isMade = null; // the same for all the line
       for (const m of said.matchAll(/`([^`\n]+)`/g)) {
         const flags = (isCommand) => ({ ...flagsAt(lines, i, m.index, m[0].length, isCommand), madeFromThis: (isMade ??= MADE_FROM_THIS.test(at.context)) });
-        if (!readCommands(m[1], { elsewhere: false }, flags)) readPath(m[1], flags);
+        if (!readCommands(m[1], new Shell(cloned), flags)) readPath(m[1], flags);
       }
       for (const { target, at: index } of linkTargets(live)) {
         const link = asLink(target, rel);

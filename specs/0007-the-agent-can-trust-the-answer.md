@@ -45,7 +45,7 @@ Known limits, all on the side of stopping the agent: a wrong line that the chang
 
 ### 3. Commands it can settle
 
-- [x] `npm run <name>` and `pnpm run <name>` with no such script are a problem for any name, with today's exceptions. If another package has it, it is a question. Forms that may run a program (`pnpm generate`, `yarn build`) are never a problem unless the name can only be a script, as today. Proof: `test/commands.test.js`
+- [x] `npm run <name>` and `pnpm run <name>` with no such script are a problem for any name, with today's exceptions. If another package has it, it is a question; since the exam of part 4, in the root instructions it is not checked, with the package that has it, unless the change is about scripts or the line says the folder with a `cd`. Forms that may run a program (`pnpm generate`, `yarn build`) are never a problem unless the name can only be a script, as today. Proof: `test/commands.test.js`
 - [x] A line about a project made from this one (a template, a generated app) is not a problem. Today it is. Proof: `test/commands.test.js`
 - [x] `make <target>` is looked up in the nearest `GNUmakefile`, `makefile` or `Makefile`, then in the root's, following `include` lines that name a file. No file or no target is a question. Pattern rules, variables, `-C` and `-f` are "not checked". Proof: `test/commands.test.js`
 
@@ -53,9 +53,9 @@ A target that a pattern, a variable, a function or a generated Makefile may make
 
 ### 4. It is right often enough
 
-- [ ] Tuned on the repositories we know, then frozen, then a new exam on 40 repositories nobody has looked at, with the bar of [spec 0004](0004-check-for-agents.md) and two judges. At least 15 of the 40 have instructions in subfolders or `.claude/`.
-- [ ] Real commits of the known repositories: no old mistake is blamed on the commit.
-- [ ] The two linters above run on the same 40, isolated from the network and from this computer's files, and `docs/exam.md` gives the totals for the three. If they do better, it says so.
+- [x] Tuned on the repositories we know, then frozen, then a new exam on 40 repositories nobody has looked at, with the bar of [spec 0004](0004-check-for-agents.md) and two judges. At least 15 of the 40 have instructions in subfolders or `.claude/`. The first try failed; the second, on 40 new ones, passed. Proof: `docs/exam.md`
+- [x] Real commits of the known repositories: no old mistake is blamed on the commit. Proof: `docs/exam.md`
+- [x] The two linters above run on the same 40, isolated from the network and from this computer's files, and `docs/exam.md` gives the totals for the three. If they do better, it says so. Proof: `docs/exam.md`
 
 ### 5. A repository that starts right
 

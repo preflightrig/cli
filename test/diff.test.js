@@ -521,3 +521,18 @@ test("lines of a file that look like a diff are not read as one", () => {
   const removed = after({ ...files, "notes.txt": trap }, { "notes.txt": "x\n" });
   assert.deepEqual([removed.changed.paths, removed.review], [1, []]);
 });
+
+describe("a script that only another package has", () => {
+  const text = { "AGENTS.md": "Use `npm run dev`.\n" };
+  const cases = {
+    "it had it and lost it": [{ "web/package.json": pkg({ dev: "x" }) }, { "web/package.json": pkg({ b: "x" }) }, ["no-package-json AGENTS.md:1 npm run dev"], []],
+    "it moved from the root": [{ "package.json": pkg({ dev: "x" }), "web/package.json": pkg({ b: "x" }) }, { "package.json": pkg({ a: "x" }), "web/package.json": pkg({ dev: "x" }) }, ["script-in-other-package AGENTS.md:1 npm run dev"], []],
+    "another script changed, so it is not said": [{ "web/package.json": pkg({ dev: "x" }) }, { "web/package.json": pkg({ dev: "x", b: "x" }) }, [], []],
+  };
+  for (const [name, [files, edits, news, old]] of Object.entries(cases)) {
+    test(name, () => {
+      const r = after({ ...text, ...files }, edits);
+      assert.deepEqual([brief([...r.problems, ...r.questions]), brief(r.alreadyThere)], [news, old]);
+    });
+  }
+});

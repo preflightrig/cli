@@ -257,19 +257,20 @@ describe("commands that are not a contradiction", () => {
     return { problems: brief(r.problems).map(([c]) => c), questions: brief(r.questions).map(([c]) => c), notChecked: r.notChecked.map((i) => i.code) };
   };
 
-  test("run in another folder", () => {
-    for (const text of ["`cd web && npm run test:gone`", "```\ncd web\nnpm run test:gone\n```", "`(cd web && npm test)`"]) {
+  test("run in a folder that is not here", () => {
+    for (const text of ["`cd site && npm run test:gone`", "```\ncd site\nnpm run test:gone\n```", "`(cd site && npm test)`"]) {
       const r = codesOf(text);
       assert.deepEqual(r.problems, [], text);
       assert.ok(r.notChecked.includes("other-folder"), text);
     }
   });
 
-  test("a script that another package of the repository has is a question, and says where", () => {
+  test("a script that another package of the repository has is not checked, and says where", () => {
     const r = look({ "AGENTS.md": "Then run `npm run test:e2e`.\n", ...web });
     assert.deepEqual(r.problems, []);
-    assert.equal(r.questions[0].code, "script-in-other-package");
-    assert.equal(r.questions[0].evidence[0].file, "web/package.json");
+    assert.deepEqual(r.questions, []);
+    const [i] = r.notChecked.filter(({ code }) => code === "runs-elsewhere");
+    assert.equal(i.evidence[0].file, "web/package.json");
   });
 
   test("flags before the name", () => {
