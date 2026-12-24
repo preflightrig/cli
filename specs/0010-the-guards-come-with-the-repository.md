@@ -38,6 +38,15 @@ We are not the first here. alint checks the structure of a repository with rules
 - [ ] **Few rules without exceptions.** A rule stays if the guide of the framework or a tool's own purpose supports it, and it does not depend on our names for folders. Out: declared folders, pages that share pieces, `lib/` as the bottom, `server/` that does not draw, and exported types that nobody uses. The two readers of spec 0009 rejected the second one as disorder.
 - [ ] The output says what is certain (these checks run, in CI, on every pull request once the branch is protected) and what is not (a good design, permissions, validated data).
 
+**What the third version showed** (2026-12-24, not published):
+
+- 57 cases give the expected answer with and without `src/`: 38 that break a rule and 19 that are fine. Two new projects from `create-next-app` 16.5.3 are green right after installing, and they build.
+- The first install failed: the starter asks for the types of Node 20 and Vitest needs 22. The command now raises them.
+- In real sessions of Claude Code (Haiku): it could not read `.env.local` with its tool or with `cat`, it could not push, and it corrected its own type error after the hook stopped it.
+- **The hook was dangerous.** Asked for 2 + 2 in a project with a broken file that git did not have, the agent deleted the file to make the guards pass. Now the hook is silent when the session changed nothing, says that the work of others is not to be touched, and lets the agent finish once it has said what it leaves. Repeated twice, the file stayed.
+- The reviewer, on task 15 of spec 0009, reported the rule that was decided in four places. One try, and its instructions were written knowing that kind of case.
+- Not tried: the workflow on GitHub, Windows, pnpm, yarn and bun, and a person who works with Next.js.
+
 ### 1. The kit, chosen with a trial
 
 - [ ] The example is a small application with Next.js and TypeScript, made with its official starter, because it is the framework that most people use. It breaks one rule at a time: an import against the direction, a cycle, something used outside its only entry point, something forbidden, an undeclared folder, dead code, server code that reaches the browser, complexity that grows, and a new `any` or `@ts-ignore`.
