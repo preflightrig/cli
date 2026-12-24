@@ -28,6 +28,8 @@ We are not the first here. alint checks the structure of a repository with rules
 - [ ] dependency-cruiser, knip and ESLint run on it. A table says what each one caught, missed and reported by mistake. A fourth tool is added only for something in the table that the three miss.
 - [ ] The rules come from how people work, not from our taste: each one names its source, which is the guide of the framework or how often real projects do it. The first ones: only the data layer reads the database and `process.env`; that layer is marked `server-only`; `components/` and `lib/` do not import from `app/`.
 - [ ] The untouched starter gives no alarm: a route that the framework loads by itself is not dead code.
+- [ ] Every case gives the same answer with and without `src/`: `create-next-app` recommends no `src/`.
+- [ ] `npm run guard` runs every tool even when one fails, checks the types too, and prints only what failed, with the reason and the way out.
 - [ ] What no tool covers is written down as not covered.
 - [ ] False alarms are counted on repositories that we have not seen.
 
@@ -46,12 +48,23 @@ We are not the first here. alint checks the structure of a repository with rules
 - dependency-cruiser and ESLint, not knip, ran on 25 public projects (5,785 files), to see where our rules fight with how people work. They changed four rules: the data layer is `src/server/`, because `data/` often holds fixed content; the limit of complexity is the default of ESLint, 20, because most projects had dozens of functions over 12; `drizzle-orm` is allowed in all of `src/server/`, because each query needs it; and `NEXT_RUNTIME` is not a secret.
 - Those projects do not follow our rules, so their alarms are not false: they are a reason to start with new projects. Some folders were common and are not declared yet: `i18n`, `config`, `features`.
 
+**The second version, after two adversarial reviews** (2026-12-24). One reviewer built 15 ordinary features and tried about 50 ways round the guards. The other attacked this proposal. We repeated their main findings before accepting them:
+
+- Without `src/`, which is what `create-next-app` recommends, the first version checked nothing and was green.
+- A type error passed. So did JavaScript files, code outside `src/`, a connection exported again, and a public variable with a secret.
+- It stopped at the first tool that failed, and dependency-cruiser did not print the reason of its rules.
+- It stopped correct code: tests and error classes in `server/`, the parts of a UI kit that nobody uses yet, `i18n/`, and a long flat mapper. The limit of complexity is now 30, so it is only a ceiling. No study supports that number: the one cited above used 6, in Python, with an answer after each turn.
+
+Now 41 ways to break the order and 12 changes that are fine give the expected answer, with and without `src/`: 39 are stopped by `npm run guard`, one only by `next build`, and one, a short function copied under another name, by nobody. It takes between 1 and 5 seconds on this small application. jscpd was added because it found a component copied under other names. With its limit of 50 tokens it would report copies in 23 of the 25 public projects, so it may be too strict. The features of the first reviewer were not built again with this version.
+
 ### 2. What `create-preflightrig` leaves, in a new project
 
 - [ ] It recognises the framework from `package.json` and proposes the rules for its folders. The first version knows Next.js with `app/`, which 81 % of the sample uses, with or without `src/`. For another one, or none, it says so and leaves only the rules that need no framework.
 - [ ] The configuration of each tool, one `npm run guard`, and one CI job that runs it.
 - [ ] The rules live only in the configuration of the tools. The message of each rule says why it exists and what to do instead, so that an agent reads it when it matters. There is no other document to keep in step.
-- [ ] `AGENTS.md` gets one line: run `npm run guard` before you finish.
+- [ ] `AGENTS.md` gets one line: run `npm run guard` before you finish. For Claude Code, the main offer is a `Stop` hook that runs it, because its documentation treats instructions as advice and hooks as rules. CI stays as the last barrier.
+- [ ] One plan and one question, not one question per file. An agent that is only told "set this up" reaches a green `npm run guard` without help.
+- [ ] It says what the guards do not see: who may do what, data that nobody validated, a whole row sent to the browser, a key in the code. Green does not mean safe.
 - [ ] Every rule about the architecture has an example that must fail, and CI runs the examples.
 - [ ] `create` still runs no other program and never overwrites. It prints the command that installs the tools. To edit `package.json` it asks first.
 - [ ] It says how to undo each thing.
@@ -86,7 +99,7 @@ Next.js 16.5.3 carries its guides inside its npm package (756 files, with the on
 - An engine of our own for imports or patterns.
 - Repositories with history, for now. A list of tolerated mistakes can be gamed: with counts per file, one can be corrected and another added.
 - Rules for the folders of other frameworks (React Router, TanStack Start, Astro and so on), one by one after the first. Monorepos. Other languages, for now.
-- Copies of code, files too large, new dependencies that overlap, and loose documents. They are disorder too, and this version does not see them.
+- New dependencies that overlap, and loose documents. They are disorder too, and this version does not see them.
 - Two functions with other names that do the same, or a bad design that keeps every rule.
 
 ## Decisions
@@ -105,3 +118,9 @@ Proposed by the agent that drafted this, after an independent review, and approv
 - **New projects first, and Next.js first.** It had 98 million downloads in a week. The next one of its kind, TanStack Start, had 17.
 - **Somebody who works with Next.js looks at the rules before they are published**, because neither the owner nor an agent is that person.
 - **The part 4 starts what the roadmap calls `risk`.** Decision 0004 made it wait for a proof that `check` helps an agent. [Decision 0005](../decisions/0005-reuse-the-guards-and-watch-them.md) changes that.
+
+Proposed after the two reviews, and not approved yet:
+
+- **Simpler part 3 in the first version.** We ship the few rules by hand, and each names its guide. What the framework runs (`eslint-config-next`, its types, its build) keeps itself up to date. When Next.js has a new major version we run the examples again. That an agent reads the guide and proposes rules waits. It narrows the owner's decision that the framework is the single source: there is one small file of ours for each framework.
+- **Simpler part 4 in the first version.** CI lists the guards that a change touched, in a job of its own that does not block. On GitHub nobody can approve their own pull request, so a required review would stop an owner who works alone with agents.
+- **First, five tasks of spec 0009 without the kit**, and count the disorder with these rules. If there is almost none, the kit is not needed at that size. If there is, the kit has to beat a sentence that states the same rules.
