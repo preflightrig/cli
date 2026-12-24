@@ -83,7 +83,7 @@ describe("names that stand for others", () => {
 });
 
 describe("a block after another that changed folder", () => {
-  const pkg = { "web/package.json": '{"scripts":{"test:e2e":"x"}}' };
+  const pkg = { "web/package.json": '{"scripts":{"test":"x","test:e2e":"x"}}' };
   silent("in the same section", "## Checks\n\n```bash\ncd web\npnpm test\n```\n\nAlso:\n\n```bash\npnpm test:e2e\n```\n", pkg);
   asks("not in another section", "```bash\ncd web\npnpm test\n```\n\n## End to end\n\n```bash\npnpm test:e2e\n```\n", "pnpm test:e2e", pkg);
   asks("cloning and entering is staying at the root", "```bash\ngit clone u\ncd app\n```\n\n```bash\npnpm test:e2e\n```\n", "pnpm test:e2e", pkg);

@@ -257,8 +257,8 @@ describe("commands that are not a contradiction", () => {
     return { problems: brief(r.problems).map(([c]) => c), questions: brief(r.questions).map(([c]) => c), notChecked: r.notChecked.map((i) => i.code) };
   };
 
-  test("run in another folder", () => {
-    for (const text of ["`cd web && npm run test:gone`", "```\ncd web\nnpm run test:gone\n```", "`(cd web && npm test)`"]) {
+  test("run in a folder that is not here", () => {
+    for (const text of ["`cd site && npm run test:gone`", "```\ncd site\nnpm run test:gone\n```", "`(cd site && npm test)`"]) {
       const r = codesOf(text);
       assert.deepEqual(r.problems, [], text);
       assert.ok(r.notChecked.includes("other-folder"), text);

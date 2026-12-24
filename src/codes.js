@@ -49,7 +49,7 @@ export const CODES = {
     "If it moved or is gone, correct it. If it is an example, a branch or a file created later, leave it.",
   ),
   "script-in-other-package": question(
-    "The script in this command is not in the package.json of these instructions or in the root one, and another package has it.",
+    "The script in this command is not in the package.json where these instructions run it, and another package has it.",
     "If it runs in that folder, the instructions should say so.",
   ),
   "no-package-json": question(
@@ -88,7 +88,7 @@ export const CODES = {
   "path-pattern": notChecked("paths written as patterns or templates"),
   "negated-line": notChecked("paths and commands in lines that may say they are not there, or not to use them"),
   "unknown-folder": notChecked("paths whose first folder is not here"),
-  "other-folder": notChecked("paths and commands used after a change of folder"),
+  "other-folder": notChecked("paths and commands used after a change to a folder that is not here or not clear"),
   "command-pattern": notChecked("commands written as patterns"),
   "code-block": notChecked("text with paths in code blocks, apart from commands"),
   "make-rule": notChecked("`make` targets that a pattern, a variable or a generated Makefile decides"),

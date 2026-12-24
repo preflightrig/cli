@@ -262,7 +262,7 @@ describe("make", () => {
     ["make small commits", "other-command"],
     ["make tests pass", "other-command"],
     ["make app.o", "make-rule"],
-    ["cd api && make test", "other-folder"],
+    ["cd gone && make test", "other-folder"],
   ]) {
     test(`${cmd}: ${reason}`, () => assert.deepEqual(make(`\`${cmd}\``, "all:\n\tx\n"), [reason]));
   }
@@ -345,5 +345,97 @@ describe("make, with --changed", () => {
   test("an included file changed", () => {
     const r = look({ "AGENTS.md": "`make old`\n", Makefile: "include a.mk\n", "a.mk": "new:\n" }, "diff --git a/a.mk b/a.mk\n--- a/a.mk\n+++ b/a.mk\n@@ -1 +1 @@\n-old:\n+new:\n");
     assert.deepEqual(brief(r.questions), ["missing-target make old"]);
+  });
+});
+
+// Part 4: most commands that were not checked came after a `cd`.
+describe("after a change of folder", () => {
+  const web = { "package.json": pkg("build"), "web/package.json": pkg("dev"), "api/Makefile": "test:\n\tx\n" };
+  const block = (...lines) => ["```bash", ...lines, "```"].join("\n");
+  const none = (line, files = web) => {
+    const r = look({ "AGENTS.md": `${line}\n`, ...files });
+    assert.deepEqual([r.problems, r.questions], [[], []], line);
+    return r;
+  };
+
+  test("a script and a target that are there are counted", () => {
+    for (const line of ["`cd web && npm run dev`", "`(cd web && npm run dev)`", "`cd ./web/; npm run dev`", '`cd "web" && npm run dev`', "`pushd web && npm run dev`", "`cd api && make test`", block("cd web", "npm run dev"), block("cd web  # the site", "npm install", "npm run dev")]) {
+      const r = none(line);
+      assert.equal(r.stated.scripts, 1, line);
+      assert.ok(!r.notChecked.some((i) => i.code === "other-folder"), line);
+    }
+  });
+
+  test("a script that the folder does not have is a problem, and says which command and file", () => {
+    const r = look({ "AGENTS.md": "`cd web && npm run gen`\n", ...web });
+    assert.deepEqual(brief(r.problems), ["missing-script cd web && npm run gen"]);
+    assert.equal(r.problems[0].evidence[0].file, "web/package.json");
+    assert.deepEqual(says("`cd api && make gone`", web), ["missing-target cd api && make gone"]);
+    assert.deepEqual(says(block("cd web", "npm run gen"), web), ["missing-script cd web && npm run gen"]);
+  });
+
+  test("the same command in two folders is two results", () => {
+    const r = look({ "AGENTS.md": "`npm run gen` and `cd web && npm run gen`\n", ...web });
+    assert.deepEqual(brief(r.problems), ["missing-script npm run gen", "missing-script cd web && npm run gen"]);
+  });
+
+  test("a script that is at the root, or in another folder, is a question", () => {
+    assert.deepEqual(says("`cd web && npm run build`", web), ["script-in-other-package cd web && npm run build"]);
+    assert.deepEqual(says("`cd web && make all`", { Makefile: "all:\n", "web/a": "" }), ["no-makefile cd web && make all"]);
+  });
+
+  test("npm looks in the folders above, and make does not", () => {
+    none("`cd web/src && npm run dev`", { ...web, "web/src/a.js": "" });
+    assert.deepEqual(says("`cd api/src && make test`", { ...web, "api/src/a.c": "" }), ["no-makefile cd api/src && make test"]);
+  });
+
+  test("lines of a block may start again from the root", () => {
+    none(block("cd web && npm run dev", "cd api && make test"));
+    none(block("cd web && npm run dev", "npm run build"));
+    none(block("cd web", "npm run dev", "cd ../api", "make test"));
+    none(block("cd web", "npm run dev", "cd ..", "npm run build"));
+    none(block("(cd web && npm run dev)", "npm run build"));
+  });
+
+  test("what follows a parenthesis is out of the folder", () =>
+    assert.deepEqual(says("`(cd web && npm run dev) && npm run gen`", web), ["missing-script npm run gen"]));
+
+  test("a folder that is not here, or not clear, is not checked", () => {
+    for (const line of ["`cd gone && npm run x`", "`cd $DIR && npm run x`", "`cd <app> && npm run x`", "`cd ~/web && npm run x`", "`cd /web && npm run x`", "`cd ../web && npm run x`", "`cd - && npm run x`", "`cd $(git rev-parse --show-toplevel) && npm run x`", block("cd $DIR", "cd web", "npm run x"), block("git clone https://a.b/c web", "cd web", "npm run x"), "`git clone https://a.b/web && cd web && npm run x`"]) {
+      assert.ok(none(line).notChecked.some((i) => i.code === "other-folder"), line);
+    }
+  });
+
+  test("nor is one that git ignores, or a submodule", () => {
+    none("`cd web && npm run x`", { "package.json": pkg("a"), ".gitignore": "web/\n", "web/a": "" });
+    none("`cd web && npm run x`", { "package.json": pkg("a"), ".gitmodules": '[submodule "web"]\n\tpath = web\n\turl = x\n', "web/a": "" });
+  });
+
+  test("from the instructions of a subfolder, its own folders come first", () => {
+    const files = { "AGENTS.md": "x\n", "package.json": pkg("a"), "app/web/package.json": pkg("dev"), "web/package.json": pkg("b") };
+    none("x", { ...files, "app/AGENTS.md": "`cd web && npm run dev`\n" });
+    none("x", { ...files, "app/AGENTS.md": "`cd ../web && npm run b`\n" });
+  });
+
+  test("a file that a command runs there", () => {
+    none("`cd web && python tools/a.py`", { ...web, "web/tools/a.py": "" });
+    assert.deepEqual(says("`cd web && python tools/b.py`", { ...web, "web/tools/a.py": "" }), ["missing-path tools/b.py"]);
+  });
+
+  test("the project of an example is often not complete", () =>
+    assert.deepEqual(says("`cd examples/a && npm run x`", { "package.json": pkg("y"), "examples/a/b": "" }), ["no-package-json cd examples/a && npm run x"]));
+
+  test("a change in that folder is why it is wrong now", () => {
+    const files = { "AGENTS.md": "`cd web && npm run gen` and `cd api && make gone`\n", ...web };
+    assert.deepEqual(brief(look(files, "web/package.json\n").problems), ["missing-script cd web && npm run gen"]);
+    assert.deepEqual(brief(look(files, "api/Makefile\n").questions), ["missing-target cd api && make gone"]);
+    assert.deepEqual(brief(look(files, "package.json\n").problems), []);
+    assert.deepEqual(look({ ...files, "AGENTS.md": "`cd web && npm run dev`\n" }, "web/package.json\n").review.map((i) => i.code), ["runs-changed-script"]);
+  });
+
+  test("many changes of folder take no time", () => {
+    const start = Date.now();
+    none(block(...Array(20_000).fill("cd web/a")));
+    assert.ok(Date.now() - start < 3000);
   });
 });
