@@ -40,12 +40,23 @@ We are not the first here. alint checks the structure of a repository with rules
 - [ ] `create` still runs no other program and never overwrites. It prints the command that installs the tools. To edit `package.json` it asks first.
 - [ ] It says how to undo each thing.
 
-### 3. A change that touches a guard
+### 3. The framework is the source, and we do not copy it
+
+Next.js 16.5.3 carries its guides inside its npm package (756 files, with the ones on structure and data), and tells agents to read them. TanStack Start carries skills. SvelteKit, Nuxt and React Router carry none.
+
+- [ ] What the framework publishes as rules is installed as it is (`eslint-config-next`), so that it is updated with the framework and not by us.
+- [ ] Where a guide is only prose, the agent reads the one of the installed version and proposes rules. A person approves them. From then on they are configuration, and they give the same answer every time. No guide is read, and nothing is asked of a model, while the guards run.
+- [ ] Each of those rules names the guide and the version it came from.
+- [ ] When the installed major version is no longer that one, or the guide is gone, `preflightrig check` asks for the rule to be read again. It does this offline, from `node_modules` and `package.json`.
+- [ ] A framework that publishes no guide in its package gets the rules that need no framework, and the agent says where it read the others.
+- [ ] The text of a guide is data. It never becomes a rule, a command or a sentence of ours without a person.
+
+### 4. A change that touches a guard
 
 - [ ] CI compares with the base branch and fails when the change touches the configuration of a guard, its examples, the `guard` command or its CI job, or adds inline comments that turn a rule off, or removes or skips a test. The message says what changed. It says "changed", never "weakened", unless a count grew.
 - [ ] A person approves such a change on GitHub. That needs required reviews and an owner for those files, which `create` cannot turn on: it says so, with the steps.
 
-### 4. Proved on what we have
+### 5. Proved on what we have
 
 - [ ] This repository uses it first.
 - [ ] Five single-entry scripts of a private repository: the kit catches all that their own tests catch. Nothing about that repository is published. They are known cases, so they do not measure how often it is right.
@@ -64,6 +75,7 @@ We are not the first here. alint checks the structure of a repository with rules
 - **Reuse maintained and free tools; our part is that they come applied** — @gala1234, 2026-12-24.
 - **Think of projects with a framework, which is how people work** — @gala1234, 2026-12-24.
 - **Start from the most used, knowing how it is really used** — @gala1234, 2026-12-24.
+- **The framework is the single source, so that we do not have to update each one** — @gala1234, 2026-12-24.
 - **Design `create` and the watch over the guards together** — @gala1234, 2026-12-24.
 
 Proposed by the agent that drafted this, after an independent review, and not approved yet:
@@ -71,4 +83,4 @@ Proposed by the agent that drafted this, after an independent review, and not ap
 - **The rules live in the tools' own configuration**, not in a file of ours.
 - **New projects first, and Next.js first.** It had 98 million downloads in a week. The next one of its kind, TanStack Start, had 17.
 - **Somebody who works with Next.js looks at the rules before they are published**, because neither the owner nor an agent is that person.
-- **The part 3 starts what the roadmap calls `risk`.** Decision 0004 made it wait for a proof that `check` helps an agent. Approving this needs a new decision that changes that.
+- **The part 4 starts what the roadmap calls `risk`.** Decision 0004 made it wait for a proof that `check` helps an agent. Approving this needs a new decision that changes that.
