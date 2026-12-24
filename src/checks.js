@@ -251,7 +251,7 @@ const MOUNT = /\(bind\)|\bbind[- ]mount|\b(docker|named) volume/i;
 const KINDS = new Set(["SKILL.md"]);
 
 // Reasons that come from the wording of the line, not from the files.
-const WORDS_ONLY = new Set(["optional-path", "later-path", "other-repository", "other-folder"]);
+const WORDS_ONLY = new Set(["negated-line", "optional-path", "later-path", "other-repository", "other-folder"]);
 
 /** Why a cited path is not expected to be here, as a code, or null. */
 function excuse(ctx, p) {
@@ -704,7 +704,7 @@ const LOGS = /(^|\/)(changelog|history|releases?)(\.\w+)?$/i;
 const TASK_FILES = { make: ["Makefile", "makefile", "GNUmakefile"], just: ["justfile", "Justfile"] };
 
 /** Lines about what changed that hold no mistake the files can show: only a reader can tell. */
-function checkChanged(ctx) {
+function checkChanged(ctx, answered) {
   const { changed, own } = ctx;
   const again = (code, d, value) =>
     item(code, { file: d.file, line: d.line, value }, [{ file: d.file, line: d.line, value: clip(d.text) }]);
@@ -723,6 +723,9 @@ function checkChanged(ctx) {
     if (d.elsewhere) return [];
     const [tool] = d.cmd.split(/\s+/);
     const run = scriptOf(d.cmd);
+    // The words around it may excuse a script that is not there, but not one that this change removed.
+    const lost = run && !answered.has(`${d.file}:${d.line}:${commandOf(d)}`) && removedFrom(ctx, d, run.name);
+    if (lost) return [again("runs-changed-script", d, lost)];
     const tasks = foldersOf(ctx, d).flatMap((dir) => (TASK_FILES[tool] ?? []).map((f) => path.posix.join(dir, f)));
     const from = tasks.find((f) => changed.files.has(f)) ?? (run && packagesOf(ctx, d).find(({ pkg }) => scriptIn(pkg, run.name) !== null)?.rel);
     // npm also runs the scripts called pre and post.
@@ -780,15 +783,28 @@ function concerns(ctx, i) {
   return placesFor(ctx, { ...said, ref: i.value, isLink: false }).some((ref) => files.has(ref) || folders.has(ref) || isBelow(ref)) || endings.has(i.value);
 }
 
-/** True when the change made this script what it is, or removed it; also when the diff does not let us know. */
-function isOtherScript(ctx, rel, name) {
-  if (!ctx.changed.files.has(rel)) return false;
+/** The nearest package.json that had this script until the change, when a whole diff says so; else null. */
+function removedFrom(ctx, d, name) {
+  if (!ctx.changed.diff) return null;
+  const all = foldersOf(ctx, d).flatMap(andAbove).map(packageIn);
+  const had = all.find((rel) => ctx.changed.files.has(rel) && scriptIn(packageBefore(ctx, rel), name) !== null);
+  return had && scriptIn(readPackageJson(ctx.root, had).pkg, name) === null ? had : null;
+}
+
+/** package.json as it was before the change, or null when the diff does not let us know. */
+function packageBefore(ctx, rel) {
   ctx.packagesBefore ??= new Map();
   if (!ctx.packagesBefore.has(rel)) {
     const text = textBefore(ctx.changed.diff.files.get(rel) ?? { isUnknown: true }, readText(ctx.root, rel).text ?? "");
     ctx.packagesBefore.set(rel, text === null ? null : parsePackage(text));
   }
-  const before = ctx.packagesBefore.get(rel);
+  return ctx.packagesBefore.get(rel);
+}
+
+/** True when the change made this script what it is, or removed it; also when the diff does not let us know. */
+function isOtherScript(ctx, rel, name) {
+  if (!ctx.changed.files.has(rel)) return false;
+  const before = packageBefore(ctx, rel);
   return before === null || scriptIn(before, name) !== scriptIn(ctx.packagesRead.get(rel)?.pkg, name);
 }
 
@@ -857,7 +873,8 @@ export function inspect(root, changed = null) {
   if (changed) {
     const all = items.filter((i) => i.code);
     const about = new Set(all.filter((i) => concerns(ctx, i)));
-    const again = checkChanged(ctx);
+    const answered = new Set(all.filter((i) => rankOf(i) > 0).map((i) => `${i.file}:${i.line}:${i.value}`));
+    const again = checkChanged(ctx, answered);
     // Before the change there may have been nothing to read either: that is still the answer.
     const isMistake = (i) => rankOf(i) > 0 && i.code !== "no-instructions";
     const wasThere = all.some(isMistake) ? beforeThe(changed, root) : null;

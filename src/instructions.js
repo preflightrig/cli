@@ -181,7 +181,15 @@ const NEW_ONES_GO = /\b(gets?|goes?|belongs?|place|add|put|record)\s(\S+\s){0,6}
 const CLONED = /\bclone [^\n`]{0,200}\/([\w.-]+)/g;
 const IGNORE = /\bignor(e|ar?|er)\s+(?:[\p{L}-]+\s+){0,5}$/iu;
 const NOT_YET = /\b(roadmap item|not (a )?current(ly)?|is planned|not yet|to be (added|created|written))\b/i;
-const OTHER_BRANCH = /\b(branch|ramo|rama) `|` branch\b/i;
+// `main` is the branch where these instructions usually are.
+const OTHER_BRANCH = /\b(branch|ramo|rama) `(?!(main|master)`)|(?<!`(main|master))` branch\b/i;
+// "Don't forget to run X" and "Instead of X, run" ask for what comes after.
+const ASKS_FOR = /\b(do not|don['’]t|never) forget\b|\b(instead of|rather than) `[^`]*`,/gi;
+// What excuses a command that is not there, besides what excuses a path.
+const COMMAND_IF = /^\s*,?\s*\(?\s*(if|when|once) ((it|they) (exists?|(is|are) (present|available|defined|configured))|there is one|present|available|defined|configured)\b/i;
+const HAS_SCRIPT = /\bif\b(?:[^.;]|\.(?=\w)){0,80}\b(has|have|defines?|there is|exists?)\b[^.;]{0,40}\b(scripts?|commands?|targets?)\b/i;
+const PLANNED_COMMAND = /^\s*[(—–:-]*\s*(planned|coming soon|todo|not (yet )?(available|implemented))\b/i;
+const WARNED_OF = /\b(avoid(ing)?( running| using)?|wrong|bad|incorrect)[*_]*:?[*_]*\s*$/i;
 const THAT_REPO = /^\s+(?:in|from|of) (?:the|our|a|an) ([\w-]+)(?: [\w-]+)? repo(?:sitory)?\b/i;
 const IF_THERE = /^\s*\(?\s*(once|if|when) (it|they) exists?\b/i;
 const LINK_ELSEWHERE = /^\]\((https?:)?\/\//;
@@ -208,6 +216,7 @@ function flagsAt(lines, i, index, length, isCommand = false) {
   const clause = before.split(/(?:[;!?]|(?<!e\.g|i\.e)\.)\s|[。！？；]/).pop();
   const rest = after.split(/[.;!?]\s|[。！？；]/)[0];
   const sentence = `${clause} ${rest}`;
+  const denied = clause.replace(ASKS_FOR, " ");
   const [, word, owner] = `${lines[i - 1]?.slice(-100) ?? ""} ${before.slice(-100)}`.match(OWNER) ?? [];
   return {
     foreign: Boolean(owner) && (!OURS.test(owner) || ANOTHER.test(word ?? "")) || /\b(its|their)\s*$/i.test(before) || /^\s+there\b/.test(after) ||
@@ -215,8 +224,8 @@ function flagsAt(lines, i, index, length, isCommand = false) {
       OTHER_BRANCH.test(sentence) || LINK_ELSEWHERE.test(after),
     owner: owner ?? null,
     within: after.match(IN_ANOTHER)?.[1] ?? null,
-    negated: (!isCommand && IGNORE.test(before)) || NOT_BEFORE.test(clause) || NOT_AFTER.test(isCommand ? rest.replace(/^\s*(→|->|=>)/, "") : rest) || NOT_ELSEWHERE.test(sentence),
-    later: isCommand ? LATER_COMMAND.test(clause) : LATER.test(clause) || NOT_YET.test(rest) || LATER_ELSEWHERE.test(sentence),
+    negated: (!isCommand && IGNORE.test(before)) || NOT_BEFORE.test(denied) || (isCommand && WARNED_OF.test(clause)) || NOT_AFTER.test(isCommand ? rest.replace(/^\s*(→|->|=>)/, "") : rest) || NOT_ELSEWHERE.test(sentence),
+    later: isCommand ? LATER_COMMAND.test(clause) || HAS_SCRIPT.test(clause) || COMMAND_IF.test(after) || PLANNED_COMMAND.test(after) || NOT_YET.test(rest) : LATER.test(clause) || NOT_YET.test(rest) || LATER_ELSEWHERE.test(sentence),
     newOnesGo: NEW_ONES_GO.test(clause),
     // One of several places, or only when there is one.
     optional: IF_THERE.test(after) || (/\bif\s+$/i.test(before) && /^\s+exists?\b/.test(after)) || /^\s+or\b|^\s*或/.test(after) || /`\s+or\s+$|或\s*$/.test(before) || /^[^`]{0,80},\s+if (an?|any|one|there|it|you)\b/i.test(rest),
