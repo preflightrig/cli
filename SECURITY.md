@@ -18,7 +18,8 @@ them.
 
 | Version | Supported |
 | --- | --- |
-| 0.3.x | ✓ |
+| 0.4.x | ✓ |
+| 0.3.x | ✗ (no known vulnerability; upgrade for fixes) |
 | 0.2.2 | ✗ (no known vulnerability; upgrade for fixes) |
 | 0.2.1 | ✗ (text from the analysed repository can alter what the terminal shows, and very long lines can hang the tool) |
 | < 0.2.1 | ✗ (both of the above, and 0.2.0 can follow a file symlink out of the repository) |

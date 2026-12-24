@@ -43,7 +43,7 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 ```json
 {
   "schemaVersion": 1,
-  "tool": { "name": "preflightrig", "version": "0.3.2" },
+  "tool": { "name": "preflightrig", "version": "0.4.0" },
   "root": "/work/app",
   "verified": { "paths": 12, "scripts": 2, "specs": 1 },
   "problems": [
