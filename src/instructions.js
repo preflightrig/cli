@@ -54,11 +54,13 @@ export const longLines = (files) =>
 // "/home/start" may be a page of a site; after file://, or with a drive, there is no doubt.
 const ONE_COMPUTER = /^(file:\/\/\/?(Users|home|[A-Za-z]:)\/|\/Users\/[^/]+\/[^/]+|[A-Za-z]:[\\/])/;
 const MAX_FOLDERS = 50;
-const TEMPLATE = /(^|[^A-Za-z])(N{3,}|X{3,}|YYYY)([^A-Za-z]|$)|(^|[/_.-])(my|your)[_-]/;
+const TEMPLATE = /(^|[^A-Za-z])(N{3,}|X{3,}|YYYY)([^A-Za-z]|$)|YYYY-?MM|X\.Y\.Z|(^|[/_.-])(my|your)[_-]|(^|\/)(\w+_)?(foo|baz)(_\w+)?\.\w+$|(^|\/)bar\.\w+$|\/[A-Z]\//;
+// `core/server.Start` is a name in the code.
+const CODE_NAME = /\/[a-z]\w*\.[A-Z][a-z]+\w*$/;
 
 /** A model of a path. "..." and "…" mean "and so on", not a folder. */
 const isPattern = (s) =>
-  /[*?<>{}[\]]/.test(s) || s.split("/").some((seg) => seg === "..." || seg === "…") || TEMPLATE.test(s) || /^path\/to\//.test(s);
+  /[*?<>{}[\]]/.test(s) || s.split("/").some((seg) => seg === "..." || seg === "…") || TEMPLATE.test(s) || CODE_NAME.test(s) || /^path\/to\//.test(s);
 
 /**
  * Reads the target of a link in the file `from`.
@@ -177,6 +179,12 @@ const IN_ANOTHER = /^\s+(?:in|from) (?:the )?`([\w.]+(?:-[\w.]+)+)`/;
 const NEW_ONES_GO = /\b(gets?|goes?|belongs?|place|add|put|record)\s(\S+\s){0,6}(in|into|to|under)\s*$/i;
 // The name of the folder that `git clone` makes.
 const CLONED = /\bclone [^\n`]{0,200}\/([\w.-]+)/g;
+const IGNORE = /\bignor(e|ar?|er)\s+(?:[\p{L}-]+\s+){0,5}$/iu;
+const NOT_YET = /\b(roadmap item|not (a )?current(ly)?|is planned|not yet|to be (added|created|written))\b/i;
+const OTHER_BRANCH = /\b(branch|ramo|rama) `|` branch\b/i;
+const THAT_REPO = /^\s+(?:in|from|of) (?:the|our|a|an) ([\w-]+)(?: [\w-]+)? repo(?:sitory)?\b/i;
+const IF_THERE = /^\s*\(?\s*(once|if|when) (it|they) exists?\b/i;
+const LINK_ELSEWHERE = /^\]\((https?:)?\/\//;
 const PLANNED = /\b(planned|proposed|intended) (layout|structure|architecture)\b/i;
 // "In a generated app, `npm run dev`": its scripts are not the ones here.
 const PROJECT = "(apps?|applications?|projects?|repos?|repositor(y|ies)|sites?|workspaces?)(?! \\w*(feature|page|file|route))\\b";
@@ -203,14 +211,15 @@ function flagsAt(lines, i, index, length, isCommand = false) {
   const [, word, owner] = `${lines[i - 1]?.slice(-100) ?? ""} ${before.slice(-100)}`.match(OWNER) ?? [];
   return {
     foreign: Boolean(owner) && (!OURS.test(owner) || ANOTHER.test(word ?? "")) || /\b(its|their)\s*$/i.test(before) || /^\s+there\b/.test(after) ||
-      [...clause.matchAll(OTHER_REPO)].some(([, which]) => !THIS_REPO.test(which)),
+      [...clause.matchAll(OTHER_REPO), ...[after.match(THAT_REPO) ?? []]].some(([, which]) => which && !THIS_REPO.test(which)) ||
+      OTHER_BRANCH.test(sentence) || LINK_ELSEWHERE.test(after),
     owner: owner ?? null,
     within: after.match(IN_ANOTHER)?.[1] ?? null,
-    negated: NOT_BEFORE.test(clause) || NOT_AFTER.test(isCommand ? rest.replace(/^\s*(→|->|=>)/, "") : rest) || NOT_ELSEWHERE.test(sentence),
-    later: isCommand ? LATER_COMMAND.test(clause) : LATER.test(clause) || LATER_ELSEWHERE.test(sentence),
+    negated: (!isCommand && IGNORE.test(before)) || NOT_BEFORE.test(clause) || NOT_AFTER.test(isCommand ? rest.replace(/^\s*(→|->|=>)/, "") : rest) || NOT_ELSEWHERE.test(sentence),
+    later: isCommand ? LATER_COMMAND.test(clause) : LATER.test(clause) || NOT_YET.test(rest) || LATER_ELSEWHERE.test(sentence),
     newOnesGo: NEW_ONES_GO.test(clause),
     // One of several places, or only when there is one.
-    optional: /^\s+or\b|^\s*或/.test(after) || /`\s+or\s+$|或\s*$/.test(before) || /^[^`]{0,80},\s+if (an?|any|one|there|it|you)\b/i.test(rest),
+    optional: IF_THERE.test(after) || (/\bif\s+$/i.test(before) && /^\s+exists?\b/.test(after)) || /^\s+or\b|^\s*或/.test(after) || /`\s+or\s+$|或\s*$/.test(before) || /^[^`]{0,80},\s+if (an?|any|one|there|it|you)\b/i.test(rest),
   };
 }
 

@@ -85,8 +85,9 @@ describe("names that stand for others", () => {
 describe("a block after another that changed folder", () => {
   const pkg = { "web/package.json": '{"scripts":{"test":"x","test:e2e":"x"}}' };
   silent("in the same section", "## Checks\n\n```bash\ncd web\npnpm test\n```\n\nAlso:\n\n```bash\npnpm test:e2e\n```\n", pkg);
-  asks("not in another section", "```bash\ncd web\npnpm test\n```\n\n## End to end\n\n```bash\npnpm test:e2e\n```\n", "pnpm test:e2e", pkg);
-  asks("cloning and entering is staying at the root", "```bash\ngit clone u\ncd app\n```\n\n```bash\npnpm test:e2e\n```\n", "pnpm test:e2e", pkg);
+  const other = { ...pkg, "package.json": "{}", "docs/AGENTS.md": "" };
+  asks("not in another section", "x", "pnpm test:e2e", { ...other, "docs/AGENTS.md": "```bash\ncd web\npnpm test\n```\n\n## End to end\n\n```bash\npnpm test:e2e\n```\n" });
+  asks("cloning and entering is staying at the root", "x", "pnpm test:e2e", { ...other, "docs/AGENTS.md": "```bash\ngit clone u\ncd app\n```\n\n```bash\npnpm test:e2e\n```\n" });
 });
 
 describe("mistakes it must keep asking about", () => {
@@ -106,4 +107,42 @@ describe("a file that this change removed", () => {
   for (const text of ["Look in `src/old.js` or in the docs.", "The build creates `src/old.js`.", "Unlike the site repo, `src/old.js` starts here."]) {
     test(`needs a reader when the words leave a doubt: ${text}`, () => assert.deepEqual(review(text), [[], ["names-removed-file 1"]]));
   }
+});
+
+// Found by the first exam of 0.4.0: 40 repositories nobody had seen.
+describe("what the exam of 0.4.0 got wrong", () => {
+  silent("a file of another branch", "Read these from the branch `develop`: `docs/backlog.md`.");
+  silent("a file of another branch, said after", "The detail (`docs/backlog.md`,\n`docs/oas3.yaml`) is read on the `develop` branch.");
+  silent("the text of a link to another site", "See [`docs/logging.md`](https://github.com/acme/other/blob/main/docs/logging.md).");
+  silent("the repository comes after the path", "Canonical text: `docs/quality.md` in the acme-workspace repo.");
+  silent("a plan, said after", "The later implementation at `src/graph/` is a\nroadmap item, not a current runtime.");
+  silent("foo stands for a name", "Tests mirror the source: `src/foo.py` has `docs/test_foo.py`.");
+  silent("a date or a version to fill in", "Migrations: `docs/YYYYMMDD_name.sql`, notes: `docs/vX.Y.Z.md`.");
+  silent("once it exists", "Loaded in order: `src/a.js` (once it exists).");
+  silent("if it exists", "If `docs/wiki/index.md` exists, read it first.");
+  silent("a folder to ignore", "Ignore the nested folder `src/src/`.");
+  silent("a name in the code", "A test starts `src/core.Server`, never a real one.");
+  silent("one letter for a part", "It calls `src/R/issues/N/comments`.");
+  silent("settings of one person", "It reads `src/settings.local.json`.");
+  asks("a rule for agents, though there is no .claude/", "See `.claude/rules/web.md`.", ".claude/rules/web.md");
+  asks("a workflow, though there is no .github/", "CI is `.github/workflows/ci.yml`.", ".github/workflows/ci.yml");
+  silent("the folder of agents of each person", "Yours are in `~/.claude/rules/web.md`, and `.claude/settings.json` is made by the tool.");
+  asks("a name that only contains bar", "The form is `src/filter-bar.php`.", "src/filter-bar.php");
+  asks("ignore, about something else", "Ignore the old rules, and read `src/main.js`.", "src/main.js");
+  asks("this branch is this one", "On this branch the entry is `src/main.js`.", "src/main.js");
+  asks("a link to a file here", "See [`src/main.js`](src/index.js).", "src/main.js");
+  asks("a word that is not a plan", "The roadmap is in `docs/PLAN.md`.", "docs/PLAN.md");
+
+  const web = { "web/package.json": '{"scripts":{"dev":"x"}}', "web/Makefile": "up:\n\tx\n" };
+  silent("a script or target that only another folder has", "Use `npm run dev`, and `make up`.", web);
+  test("and it is said, with the place", () => {
+    const { notChecked } = inspect(repo({ "AGENTS.md": "Use `npm run dev`.", ...web }));
+    const [i] = notChecked.filter((n) => n.code === "runs-elsewhere");
+    assert.deepEqual([i.value, i.evidence[0].file], ["npm run dev", "web/package.json"]);
+  });
+  test("it is asked when the change is about scripts", () => {
+    const { questions } = inspect(repo({ "AGENTS.md": "Use `npm run dev`.", "package.json": "{}", ...web }), { files: new Set(["package.json"]), folders: new Set(), endings: new Map() });
+    assert.deepEqual(questions.map((q) => q.code), ["script-in-other-package"]);
+  });
+  asks("not when no folder has it", "Use `npm run gone`.", "npm run gone", web);
 });

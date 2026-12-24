@@ -45,7 +45,7 @@ Known limits, all on the side of stopping the agent: a wrong line that the chang
 
 ### 3. Commands it can settle
 
-- [x] `npm run <name>` and `pnpm run <name>` with no such script are a problem for any name, with today's exceptions. If another package has it, it is a question. Forms that may run a program (`pnpm generate`, `yarn build`) are never a problem unless the name can only be a script, as today. Proof: `test/commands.test.js`
+- [x] `npm run <name>` and `pnpm run <name>` with no such script are a problem for any name, with today's exceptions. If another package has it, it is a question; since the exam of part 4, in the root instructions it is not checked, with the package that has it, unless the change is about scripts or the line says the folder with a `cd`. Forms that may run a program (`pnpm generate`, `yarn build`) are never a problem unless the name can only be a script, as today. Proof: `test/commands.test.js`
 - [x] A line about a project made from this one (a template, a generated app) is not a problem. Today it is. Proof: `test/commands.test.js`
 - [x] `make <target>` is looked up in the nearest `GNUmakefile`, `makefile` or `Makefile`, then in the root's, following `include` lines that name a file. No file or no target is a question. Pattern rules, variables, `-C` and `-f` are "not checked". Proof: `test/commands.test.js`
 

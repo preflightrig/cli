@@ -265,11 +265,12 @@ describe("commands that are not a contradiction", () => {
     }
   });
 
-  test("a script that another package of the repository has is a question, and says where", () => {
+  test("a script that another package of the repository has is not checked, and says where", () => {
     const r = look({ "AGENTS.md": "Then run `npm run test:e2e`.\n", ...web });
     assert.deepEqual(r.problems, []);
-    assert.equal(r.questions[0].code, "script-in-other-package");
-    assert.equal(r.questions[0].evidence[0].file, "web/package.json");
+    assert.deepEqual(r.questions, []);
+    const [i] = r.notChecked.filter(({ code }) => code === "runs-elsewhere");
+    assert.equal(i.evidence[0].file, "web/package.json");
   });
 
   test("flags before the name", () => {

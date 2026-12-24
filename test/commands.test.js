@@ -38,8 +38,8 @@ describe("package scripts of any name", () => {
     assert.deepEqual([r.problems, r.questions], [[], []]);
   });
 
-  test("in another package it is a question", () =>
-    assert.deepEqual(says("`npm run dev`", { "package.json": pkg("test"), "web/package.json": pkg("dev") }), ["script-in-other-package npm run dev"]));
+  test("in another package, the text should say which", () =>
+    assert.deepEqual(says("`npm run dev`", { "package.json": pkg("test"), "web/package.json": pkg("dev") }), ["runs-elsewhere"]));
 
   for (const cmd of ["pnpm generate", "yarn build", "yarn run build", "bun run build", "npm start", "npm run", "npm run build -w web", "npm run <name>", "npm run build --if-present", "npm run env", "npm run script-name", "npm run your-script", "npm run foo", "npm run X", "npm run scripts live in package.json", "cd web && npm run dev"]) {
     test(`${cmd} is not a problem`, () => {
@@ -158,7 +158,7 @@ describe("make", () => {
   });
 
   test("another folder that has it is the evidence", () =>
-    assert.deepEqual(seen(look({ "AGENTS.md": "`make gen`\n", "api/Makefile": "gen:\n\tx\n" }).questions[0]), ["api/Makefile:gen"]));
+    assert.deepEqual(seen(look({ "AGENTS.md": "`make gen`\n", "api/Makefile": "gen:\n\tx\n" }).notChecked.find((i) => i.code === "runs-elsewhere")), ["api/Makefile:gen"]));
 
   for (const name of ["GNUmakefile", "makefile", "Makefile"]) {
     test(`${name} is read`, () => assert.deepEqual(says("`make test`", { [name]: "test:\n\tx\n" }), []));
@@ -295,7 +295,7 @@ describe("make", () => {
   });
 
   test("a folder is named as a whole word", () => {
-    assert.deepEqual(says("`make apply`", { Makefile: "all:\n", "app/Makefile": "apply:\n" }), ["missing-target make apply"]);
+    assert.deepEqual(says("`make apply`", { Makefile: "all:\n", "app/Makefile": "apply:\n" }), ["runs-elsewhere"]);
     assert.deepEqual(says("`make apply` in `app/`", { Makefile: "all:\n", "app/Makefile": "apply:\n" }), ["other-folder"]);
   });
 

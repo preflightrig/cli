@@ -89,6 +89,7 @@ export const CODES = {
   "negated-line": notChecked("paths and commands in lines that may say they are not there, or not to use them"),
   "unknown-folder": notChecked("paths whose first folder is not here"),
   "other-folder": notChecked("paths and commands used after a change to a folder that is not here or not clear"),
+  "runs-elsewhere": notChecked("commands that only another folder has: the text should say which"),
   "command-pattern": notChecked("commands written as patterns"),
   "code-block": notChecked("text with paths in code blocks, apart from commands"),
   "make-rule": notChecked("`make` targets that a pattern, a variable or a generated Makefile decides"),

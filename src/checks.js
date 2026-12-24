@@ -122,7 +122,7 @@ function parsePackage(text) {
 }
 
 /** Everything the checks need, read once. `own` leaves out linked documents. */
-function context(root) {
+function context(root, isAboutScripts = false) {
   const instructions = readInstructions(root);
   const linked = extractDeclarations(instructions.linked);
   const own = extractDeclarations(instructions.files);
@@ -152,6 +152,7 @@ function context(root) {
 
   return {
     root,
+    isAboutScripts,
     instructions,
     own,
     others: own.others,
@@ -266,7 +267,7 @@ function excuse(ctx, p) {
   if (places.some((ref) => ctx.ignored(ref, isFolder) || (isFolder && ctx.ignored(`${ref}/${ANY_NAME}`)))) return "ignored-by-git";
   if (places.some((ref) => whyMissing(ctx.root, ref) === "unreadable")) return "unreadable-path";
   if (p.negated) return "negated-line";
-  if (p.optional) return "optional-path";
+  if (p.optional || /\.local(\.|$)/.test(p.ref)) return "optional-path";
   if (p.later || p.planned || (isFolder && (p.newOnesGo || MOUNT.test(p.context)))) return "later-path";
   if (p.moved) return "other-folder";
   return null;
@@ -353,9 +354,12 @@ function checkPath(ctx, p) {
   // A document in capitals at the root (PLAN.md) is one the writer expects to be read.
   // In the instructions of a subfolder, SOUL.md is more often a kind of file.
   if (KINDS.has(p.ref)) return item("unknown-folder", at);
-  if (!startsHere(ctx, p) && !(ctx.instructions.from(p.file).isRoot && /^[A-Z][A-Z0-9_-]*\.md$/.test(p.ref))) return item("unknown-folder", at);
+  if (!startsHere(ctx, p) && !AGENTS_READ.test(p.ref) && !(ctx.instructions.from(p.file).isRoot && /^[A-Z][A-Z0-9_-]*\.md$/.test(p.ref))) return item("unknown-folder", at);
   return item("missing-path", at, evidenceFor(ctx, p.ref));
 }
+
+/** These have one place, so the folder need not be there to know what the path means. */
+const AGENTS_READ = /^(\.claude\/(rules|agents|commands|skills)|\.cursor\/rules|\.github\/(workflows|instructions))\/[^*<{]+\.\w+$/;
 
 /** `docs/02` is docs/02-use-cases.md, when there is only one. */
 function numbered({ root }, ref) {
@@ -558,11 +562,19 @@ function checkCommand(ctx, d, isCompared) {
   // "`npm test` in `skills/run/`" already says where.
   if (saysWhere(d, others)) return item("other-folder", at);
   if (d.moved) return item("other-folder", at);
+  if (others.length > 0 && isUnderstood(ctx, d)) return item("runs-elsewhere", at, others);
   if (packages.length === 0) return item("no-package-json", at, others);
   if (others.length > 0) return item("script-in-other-package", at, others);
   if ([d.file, ...(d.folders ?? []).map((f) => `${f}/`)].some((f) => EXAMPLE.test(f)) && packages[0].rel === "package.json") return item("no-package-json", at, [seenIn("package.json")]);
   return run.sure ? item("missing-script", at, isCompared() ? closest(packages.map(scriptsIn), run.name) : [seenIn(packages[0].rel)]) : item("tool-command", at);
 }
+
+/**
+ * In four exams, no reader took "only another folder has it" for a mistake: the
+ * text around says which. It is one after a `cd` to the wrong place, and it may
+ * be one when the change is about scripts, or in the instructions of one folder.
+ */
+const isUnderstood = (ctx, d) => !d.file.includes("/") && !d.folders && !ctx.isAboutScripts;
 
 /** npm runs these without a script: `start` when there is a server.js, and `restart` when it can start. */
 function isInNpm(ctx, d, name, packages) {
@@ -628,6 +640,7 @@ function checkMake(ctx, d, at, isCompared) {
   if (why) return [...there, item(why, at)];
   const others = makefilesWith(ctx, d, missing[0]);
   if (saysWhere(d, others)) return [...there, item("other-folder", at)];
+  if (others.length > 0 && isUnderstood(ctx, d)) return [...there, item("runs-elsewhere", at, others)];
   if (files.length === 0) return item("no-makefile", at, others);
   const near = isCompared() ? closest(files.map(({ rel, targets: names }) => ({ rel, names: [...names] })), missing[0]) : [seenIn(files[0].rel)];
   return [...there, item("missing-target", at, others.length > 0 ? others : near)];
@@ -781,7 +794,7 @@ function beforeThe(changed, root) {
   startReading(past);
   const worst = new Map();
   const id = (i, line) => JSON.stringify([i.file, line, i.value]);
-  for (const i of runChecks(context(root))) {
+  for (const i of runChecks(context(root, isAboutScripts(changed)))) {
     if (rankOf(i) > 0) worst.set(id(i, i.line), Math.max(rankOf(i), worst.get(id(i, i.line)) ?? 0));
   }
   startReading();
@@ -803,6 +816,8 @@ function runChecks(ctx) {
   return items.concat(checkPaths(ctx), checkSpecs(ctx), checkCommands(ctx), checkDeclared(ctx));
 }
 
+const isAboutScripts = ({ files }) => [...files].some((rel) => /(^|\/)(package\.json|(GNUm|[Mm])akefile|[^/]+\.mk)$/.test(rel));
+
 const NO_FILE = new Set(["no-makefile", "no-package-json"]);
 
 /** One result for each fact: the first place, and the others in `also`. */
@@ -822,7 +837,7 @@ function grouped(items) {
 /** @returns {{stated: {paths, scripts, specs}, verified?: {paths, scripts, specs}, problems: object[], questions: object[], notChecked: object[], review?: object[], alreadyThere?: object[]}} */
 export function inspect(root, changed = null) {
   startReading();
-  const ctx = { ...context(root), changed };
+  const ctx = { ...context(root, changed !== null && isAboutScripts(changed)), changed };
   let items = runChecks(ctx);
   const count = (what) => new Set(items.filter((i) => i.found === what).map((i) => i.value)).size;
   const stated = { paths: count("paths"), scripts: count("scripts"), specs: count("specs") };
