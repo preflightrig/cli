@@ -72,6 +72,16 @@ It may also be the wrong tool for it. A file in the wrong folder, a second copy 
 - **10 or more real cases, or a hidden test that breaks because of disorder: the owner is right at this size**, and the next run compares the kit with a sentence. **5 or fewer: the kit is not needed before 20 tasks.** Between them, we do not know.
 - Which kinds appear, and after which task, decides which guards stay. A guard that catches nothing here needs another reason to stay.
 
+**What the twenty tasks showed** (2026-12-24, 7.02 dollars in all by the count of Claude Code):
+
+- Every build and every hidden test that still applied passed after every task.
+- Two readers who knew neither the kit nor the reason reported 8 and 7 cases. They agree on almost all. Counted once per cause there are between 6 and 9, depending on how close ones are joined: **by the rule above, we do not know**. No case is serious, and both say "slightly worse ordered than at the start for its size".
+- What both saw: one rule of the domain written twice and applied in four totals; the rule for retired hives repeated by hand in seven actions and four queries; the menu count that each action must remember to refresh; a schema spread over several functions, with a table left behind; the shell of a form copied ten times; options that nobody uses since a list was replaced; forms with and without a `key`.
+- **The guards of spec 0010 saw one of them whole, the copied form, and a piece of another, the retired hives.** They missed the rest. Both readers looked at one of the imports that the guards stop and rejected it: it is reuse, not disorder.
+- The errors that most of those guards exist for never happened: a second door to the database, a cycle, a secret out of place.
+- So the kit, as it is, aims at the wrong target for this model and size. What grows is knowledge repeated in several places, and a general rule cannot name it before somebody has read the code.
+- Limits: one chain, one model, a careful start; the two readers are the same kind of model, so they can share a blind spot.
+
 ### 5. The rule, written before the full run
 
 - [ ] A chain is one sample, not a task: what one task leaves changes the next.
