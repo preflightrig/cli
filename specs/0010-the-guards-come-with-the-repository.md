@@ -40,6 +40,8 @@ We are not the first here. alint checks the structure of a repository with rules
 - [ ] Every rule about the architecture has an example that must fail, and CI runs the examples.
 - [ ] `create` still runs no other program and never overwrites. It prints the command that installs the tools. To edit `package.json` it asks first.
 - [ ] It says how to undo each thing.
+- [ ] It works right after `create-next-app`, which already writes an `AGENTS.md`: `create` 0.1.0 stops when it finds one.
+- [ ] The package carries a guide for agents that says what each guard is for and how to act when it stops them. The line in `AGENTS.md` points to the installed copy, so that guide and version are always the same.
 - [ ] From spec 0007: right after `create`, `check --strict` exits 0. After removing any script or file that it named, it exits 1. It offers, each with its own question, a CI file and the hook for Claude Code.
 
 ### 3. The framework is the source, and we do not copy it
@@ -78,6 +80,8 @@ Next.js 16.5.3 carries its guides inside its npm package (756 files, with the on
 - **Think of projects with a framework, which is how people work** — @gala1234, 2026-12-24.
 - **Start from the most used, knowing how it is really used** — @gala1234, 2026-12-24.
 - **The framework is the single source, so that we do not have to update each one** — @gala1234, 2026-12-24.
+- **From now on the focus is new repositories, made for agents from the first day** — @gala1234, 2026-12-24.
+- **Next.js first, and then get ready for the next most used** — @gala1234, 2026-12-24. By downloads that is TanStack Start.
 - **Design `create` and the watch over the guards together** — @gala1234, 2026-12-24.
 
 Proposed by the agent that drafted this, after an independent review, and approved with the plan by @gala1234, 2026-12-24:
