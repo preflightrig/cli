@@ -25,6 +25,8 @@ Date: 2026-12-24. Two exams. The first one failed.
 | Real mistakes, by GPT | 3 | 16 |
 | Passed | no | yes |
 
+Both ran on a Mac. Afterwards one thing was corrected: on Linux, a path whose first folder is written in another letter case was not asked about. With that, the problems and questions of the 80 repositories are the same as in the exams, on a disk that ignores letter case and on one that does not.
+
 After the first exam its 40 repositories were used to correct the tool, so they no longer count as unseen. The second exam used 40 new ones.
 
 ### Next to the two linters

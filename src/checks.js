@@ -4,7 +4,7 @@
 // once and returns items: { code, file, line, value, also[], evidence[] }.
 // src/codes.js says what each code means. Everything here only reads.
 import path from "node:path";
-import { startReading, insideRepo, stat, readText, filesIn, namesIn, indexNames, whyMissing, exists, onDisk, realPlace, stem } from "./files.js";
+import { startReading, insideRepo, stat, readText, filesIn, namesIn, indexNames, whyMissing, exists, isFolderInAnyCase, onDisk, realPlace, stem } from "./files.js";
 import { gitignored, inSubmodule } from "./ignore.js";
 import { lineBefore, textBefore } from "./diff.js";
 import { isWritten, makefileIn, mayBe, readMakefile, targetsOf } from "./make.js";
@@ -314,7 +314,7 @@ function locate(ctx, p) {
  */
 function startsHere(ctx, p) {
   const first = p.ref.split("/")[0];
-  const isFolder = (rel) => Boolean(stat(ctx.root, rel)?.isDirectory());
+  const isFolder = (rel) => isFolderInAnyCase(ctx.root, rel);
   if (isFolder(first)) return true;
   const isClear = p.isDir || hasExtension(p.ref) || p.ref.split("/").length > 2;
   return isClear && placesFor(ctx, { ...p, ref: first }).some(isFolder);
@@ -341,7 +341,7 @@ function checkPath(ctx, p) {
   const removed = () => item("removed-path", at, nearest(ctx, p.ref));
   if (isGone) {
     // `src/old.ts` in packages/web, which has its own src/: the one removed from the root may be another.
-    const isNearer = placesFor(ctx, { ...p, ref: p.ref.split("/")[0] }).slice(0, gone).some((rel) => stat(ctx.root, rel)?.isDirectory());
+    const isNearer = placesFor(ctx, { ...p, ref: p.ref.split("/")[0] }).slice(0, gone).some((rel) => isFolderInAnyCase(ctx.root, rel));
     return isNearer && p.ref.includes("/") ? item("missing-path", at, [seenIn(places[gone])]) : removed();
   }
   // `x11/dri3.rs` names src/x11/dri3.rs; people cite the end of a path.
@@ -381,7 +381,7 @@ function missingLink(ctx, p, at) {
   const elsewhere = p.fromRoot && placesFor(ctx, { ref: p.fromRoot, file: p.file }).find((rel) => exists(ctx.root, rel));
   if (elsewhere) return item("missing-path", at, [seenIn(elsewhere)]);
   if (p.isSure) return item("broken-link", at, evidenceFor(ctx, p.ref));
-  const isHere = p.ref.includes("/") && stat(ctx.root, p.ref.split("/")[0]);
+  const isHere = p.ref.includes("/") && isFolderInAnyCase(ctx.root, p.ref.split("/")[0]);
   return isHere ? item("missing-path", at, evidenceFor(ctx, p.ref)) : item("unclear-link", at);
 }
 

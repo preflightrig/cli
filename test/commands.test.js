@@ -471,6 +471,12 @@ describe("after a change of folder", () => {
 
   test("a folder in another case is not there", () => assert.deepEqual(says("`cd Web && npm run x`", site), ["missing-path Web"]));
 
+  // Linux tells Web from web and most Macs do not: the answer has to be the same.
+  test("a path or a link whose first folder is in another case", () => {
+    assert.deepEqual(says("Read `Web/package.json`.", site), ["missing-path Web/package.json"]);
+    assert.deepEqual(says("[it](Web/gone.md)", site), says("[it](web/gone.md)", site).map((x) => x.replace("web", "Web")));
+  });
+
   test("a link to a folder: npm looks above where it leads", { skip: process.platform === "win32" }, () => {
     const root = makeRepo({ "AGENTS.md": "`cd src && npm run dev`\n", ...site, "web/src/a": "" });
     symlinkSync("web/src", `${root}/src`);

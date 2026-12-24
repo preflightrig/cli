@@ -254,6 +254,12 @@ export function onDisk(root, rel) {
   return at;
 }
 
+/** True when root/rel is a folder, in any letter case: the same answer on every system. */
+export function isFolderInAnyCase(root, rel) {
+  const real = stat(root, rel) ? rel : onDisk(root, rel);
+  return Boolean(real && stat(root, real)?.isDirectory());
+}
+
 /** True when root/rel is there with exactly that name. */
 export function exists(root, rel) {
   if (!stat(root, rel)) return false;
