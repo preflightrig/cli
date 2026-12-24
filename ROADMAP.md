@@ -21,6 +21,7 @@ Agents are the primary user of every tool ([decisions/0003](decisions/0003-agent
 
 ## `npm create preflightrig` — environment installer
 
+- **Next:** a new project starts with its guards against disorder in place ([specs/0010](specs/0010-the-guards-come-with-the-repository.md), [decisions/0005](decisions/0005-reuse-the-guards-and-watch-them.md)). Next.js first.
 - Writes what `check` reports as missing: `AGENTS.md`, a first spec, a CI workflow. Asks before writing each file; never overwrites.
 - Published as [`create-preflightrig`](https://github.com/preflightrig/create) since 2026-12-23: a short `AGENTS.md` with commands that exist, and a spec template.
 
@@ -34,7 +35,7 @@ The first idea behind this project, and the reason for the other tools: install,
 
 How it grows: this repository uses it first, in its smallest form. A piece is published only after it has worked here, and each one can be used alone. `lint-spec` is layer 1, `risk` is part of layer 3, and the installer puts the pieces in place. `check` comes first, because every step relies on instructions that are true.
 
-## `preflightrig risk` — change-risk classifier (waiting)
+## `preflightrig risk` — change-risk classifier (waiting, except for changes to a guard: [spec 0010](specs/0010-the-guards-come-with-the-repository.md))
 
 - Reads a diff and classifies it (low / review / block) from deterministic signals: files touched, migrations, auth, dependency changes.
 
