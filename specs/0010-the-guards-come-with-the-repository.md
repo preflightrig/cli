@@ -21,13 +21,15 @@ We are not the first here. alint checks the structure of a repository with rules
 
 ### 1. The kit, chosen with a trial
 
-- [ ] A small public example breaks one rule at a time: an import against the direction, a cycle, something used outside its only entry point, something forbidden, an undeclared folder, dead code, complexity that grows, and a new `any` or `@ts-ignore`.
+- [ ] The example is a small application with React Router and TypeScript, made with its official starter, because almost nobody starts without a framework. It breaks one rule at a time: an import against the direction, a cycle, something used outside its only entry point, something forbidden, an undeclared folder, dead code, server code that reaches the browser, complexity that grows, and a new `any` or `@ts-ignore`.
 - [ ] dependency-cruiser, knip and ESLint run on it. A table says what each one caught, missed and reported by mistake. A fourth tool is added only for something in the table that the three miss.
+- [ ] The untouched starter gives no alarm: a route that the framework loads by itself is not dead code.
 - [ ] What no tool covers is written down as not covered.
 - [ ] False alarms are counted on repositories that we have not seen.
 
-### 2. What `create-preflightrig` leaves, in a new JavaScript or TypeScript project
+### 2. What `create-preflightrig` leaves, in a new project
 
+- [ ] It recognises the framework from `package.json` and proposes the rules for its folders. The first version knows React Router. For another one, or none, it says so and leaves only the rules that need no framework.
 - [ ] The configuration of each tool, one `npm run guard`, and one CI job that runs it.
 - [ ] The rules live only in the configuration of the tools. The message of each rule says why it exists and what to do instead, so that an agent reads it when it matters. There is no other document to keep in step.
 - [ ] `AGENTS.md` gets one line: run `npm run guard` before you finish.
@@ -50,17 +52,18 @@ We are not the first here. alint checks the structure of a repository with rules
 
 - An engine of our own for imports or patterns.
 - Repositories with history, for now. A list of tolerated mistakes can be gamed: with counts per file, one can be corrected and another added.
-- Other languages, for now.
+- Rules for the folders of other frameworks (Next.js, Astro and so on), one by one after the first. Other languages, for now.
 - Copies of code, files too large, new dependencies that overlap, and loose documents. They are disorder too, and this version does not see them.
 - Two functions with other names that do the same, or a bad design that keeps every rule.
 
 ## Decisions
 
 - **Reuse maintained and free tools; our part is that they come applied** — @gala1234, 2026-12-24.
+- **Think of projects with a framework, which is how people work** — @gala1234, 2026-12-24.
 - **Design `create` and the watch over the guards together** — @gala1234, 2026-12-24.
 
 Proposed by the agent that drafted this, after an independent review, and not approved yet:
 
 - **The rules live in the tools' own configuration**, not in a file of ours.
-- **New projects first.**
+- **New projects first, and React Router first**, because the owner knows it well enough to judge the rules.
 - **The part 3 starts what the roadmap calls `risk`.** Decision 0004 made it wait for a proof that `check` helps an agent. Approving this needs a new decision that changes that.
