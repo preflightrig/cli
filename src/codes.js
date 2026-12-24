@@ -72,7 +72,7 @@ export const CODES = {
   ),
   "runs-changed-script": review(
     "Commands in the instructions run from this file, and it changed.",
-    "If you changed a script, do those lines still say what it does?",
+    "If you changed or removed a script, do those lines still say what is true?",
   ),
 
   "unclear-link": notChecked("links that may not be files, or are not written as links usually are"),
