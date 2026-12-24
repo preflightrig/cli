@@ -119,7 +119,7 @@ Proposed by the agent that drafted this, after an independent review, and approv
 - **Somebody who works with Next.js looks at the rules before they are published**, because neither the owner nor an agent is that person.
 - **The part 4 starts what the roadmap calls `risk`.** Decision 0004 made it wait for a proof that `check` helps an agent. [Decision 0005](../decisions/0005-reuse-the-guards-and-watch-them.md) changes that.
 
-Proposed after the two reviews, and not approved yet:
+Proposed after the two reviews, and approved by @gala1234, 2026-12-24. Where they differ from parts 3 and 4, these win for the first version:
 
 - **Simpler part 3 in the first version.** We ship the few rules by hand, and each names its guide. What the framework runs (`eslint-config-next`, its types, its build) keeps itself up to date. When Next.js has a new major version we run the examples again. That an agent reads the guide and proposes rules waits. It narrows the owner's decision that the framework is the single source: there is one small file of ours for each framework.
 - **Simpler part 4 in the first version.** CI lists the guards that a change touched, in a job of its own that does not block. On GitHub nobody can approve their own pull request, so a required review would stop an owner who works alone with agents.

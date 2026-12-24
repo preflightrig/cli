@@ -66,6 +66,8 @@ It may also be the wrong tool for it. A file in the wrong folder, a second copy 
 - **The small run, with its limit of 15 dollars, is approved** — @gala1234, 2026-12-24.
 - **Disorder is not in doubt: without a control it always comes.** So the arms have to be thought again, with something deterministic that prevents it — @gala1234, 2026-12-24.
 
+- **First, only arm A: the first five tasks with no control, five sessions, at most 5 dollars.** The guards of [spec 0010](0010-the-guards-come-with-the-repository.md) count the disorder after each task. The project is a new Next.js application — @gala1234, 2026-12-24.
+
 Proposed by the agent that drafted this, and not approved yet:
 
 - **The rival is a plain sentence, not only nothing.** It is free, and it needs no installation.
