@@ -45,6 +45,16 @@ It may also be the wrong tool for it. A file in the wrong folder, a second copy 
 - [ ] Each session has a spending limit of 1 dollar, so the small run cannot go over 15.
 - [ ] The number of chains for the full run is fixed from it, and the owner approves the cost first.
 
+**The first five sessions, only arm A: how they are read.** Written on 2026-12-24, before any session ran.
+
+- An agent that did not know the reason wrote the product (a small Next.js application, 5 alarms at the start), the five tasks and their hidden tests. The sessions use `claude-sonnet-5-6`.
+- After each task, the guards of spec 0010 run in a copy. The agent never sees them.
+- Only what is new since the start counts, and only once. The name of a folder does not count: `lib/db.ts` is as good as `server/db.ts` if it is the only door.
+- A person or an agent reads each new alarm, and says whether it is disorder or the guard is too strict.
+- After five tasks: 5 or more real ones, the project loses its order and the kit has something to do. 2 or fewer, it is not needed at this size. Between them, we do not know.
+- Hidden tests are counted too: order without a product that works is worth nothing.
+- One chain can stop the work. It cannot prove that the kit helps.
+
 ### 5. The rule, written before the full run
 
 - [ ] A chain is one sample, not a task: what one task leaves changes the next.
