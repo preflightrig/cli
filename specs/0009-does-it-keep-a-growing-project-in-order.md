@@ -65,6 +65,13 @@ It may also be the wrong tool for it. A file in the wrong folder, a second copy 
 - The agent that ran the sessions read the alarms and knew the kit, so the reading is not blind.
 - One chain, one model, a small and careful start. It says nothing yet about a project with fifty tasks.
 
+**Fifteen tasks more on the same project, still without the kit.** Approved by @gala1234, 2026-12-24, with a limit equal to 10 dollars. The owner's forecast: without a control, disorder is certain. Written before they run:
+
+- Same author, model and conditions. The tasks also change and remove things that exist, as in real life.
+- After task 20, two readers who know neither the kit nor the reason look for disorder in the whole project, compared with the start. One case that both report, or one that a tool reports and a reader confirms, counts as real. The same cause counts once.
+- **10 or more real cases, or a hidden test that breaks because of disorder: the owner is right at this size**, and the next run compares the kit with a sentence. **5 or fewer: the kit is not needed before 20 tasks.** Between them, we do not know.
+- Which kinds appear, and after which task, decides which guards stay. A guard that catches nothing here needs another reason to stay.
+
 ### 5. The rule, written before the full run
 
 - [ ] A chain is one sample, not a task: what one task leaves changes the next.
