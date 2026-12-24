@@ -63,6 +63,9 @@ It may also be the wrong tool for it. A file in the wrong folder, a second copy 
 
 - **Measure on a project that grows, not on separate tasks** — @gala1234, 2026-12-24.
 
+- **The small run, with its limit of 15 dollars, is approved** — @gala1234, 2026-12-24.
+- **Disorder is not in doubt: without a control it always comes.** So the arms have to be thought again, with something deterministic that prevents it — @gala1234, 2026-12-24.
+
 Proposed by the agent that drafted this, and not approved yet:
 
 - **The rival is a plain sentence, not only nothing.** It is free, and it needs no installation.
