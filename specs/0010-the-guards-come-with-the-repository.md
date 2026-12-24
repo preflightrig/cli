@@ -13,6 +13,8 @@ date: 2026-12-24
 - **Disorder grows with each change made by agents.** In SlopCodeBench (36 problems, 15 agents), complexity became more concentrated in 77 % of the runs. Good advice in the prompt gave a better start and the same rate of decline ([paper](https://arxiv.org/abs/2603.24755)). It did not measure folders or imports.
 - **Feedback from a program helped with complexity** in another study, with no change in correctness ([paper](https://arxiv.org/abs/2611.23817)). For folders, imports and single entry points we found no independent study.
 - **The tools exist, and are maintained and free.** What is missing is that they come chosen, configured and connected.
+- **They are rarely there.** We looked at the file lists of 89 public Next.js projects on 2026-12-24 (TypeScript, more than 20 stars, active since October, `next` in the root `package.json`, no templates). ESLint was a dependency in 76 %, knip in 7 %, dependency-cruiser in 1 % and eslint-plugin-boundaries in none. 65 % had an `AGENTS.md` or `CLAUDE.md`. Monorepos are missing from this sample, and an ESLint rule may restrict imports without any of those packages.
+- **The framework does not decide the order.** Next.js "is unopinionated about how you organize" the files ([guide](https://nextjs.org/docs/app/getting-started/project-structure)). It does recommend, for new projects, one layer that reads the data, runs only on the server and is the only one that reads `process.env` ([guide](https://nextjs.org/docs/app/guides/data-security)).
 - **An agent in a hurry may turn a rule off instead of correcting the code.**
 
 We are not the first here. alint checks the structure of a repository with rules as data. ai-guardrails installs linters and hooks for agents, and looks for changes in its own configuration. What we would add: rules about the architecture (who may import whom, single entry points), with the standard configuration of tools that are already in wide use, so that nothing depends on us to keep working.
@@ -21,15 +23,16 @@ We are not the first here. alint checks the structure of a repository with rules
 
 ### 1. The kit, chosen with a trial
 
-- [ ] The example is a small application with React Router and TypeScript, made with its official starter, because almost nobody starts without a framework. It breaks one rule at a time: an import against the direction, a cycle, something used outside its only entry point, something forbidden, an undeclared folder, dead code, server code that reaches the browser, complexity that grows, and a new `any` or `@ts-ignore`.
+- [ ] The example is a small application with Next.js and TypeScript, made with its official starter, because it is the framework that most people use. It breaks one rule at a time: an import against the direction, a cycle, something used outside its only entry point, something forbidden, an undeclared folder, dead code, server code that reaches the browser, complexity that grows, and a new `any` or `@ts-ignore`.
 - [ ] dependency-cruiser, knip and ESLint run on it. A table says what each one caught, missed and reported by mistake. A fourth tool is added only for something in the table that the three miss.
+- [ ] The rules come from how people work, not from our taste: each one names its source, which is the guide of the framework or how often real projects do it. The first ones: only the data layer reads the database and `process.env`; that layer is marked `server-only`; `components/` and `lib/` do not import from `app/`.
 - [ ] The untouched starter gives no alarm: a route that the framework loads by itself is not dead code.
 - [ ] What no tool covers is written down as not covered.
 - [ ] False alarms are counted on repositories that we have not seen.
 
 ### 2. What `create-preflightrig` leaves, in a new project
 
-- [ ] It recognises the framework from `package.json` and proposes the rules for its folders. The first version knows React Router. For another one, or none, it says so and leaves only the rules that need no framework.
+- [ ] It recognises the framework from `package.json` and proposes the rules for its folders. The first version knows Next.js with `app/`, which 81 % of the sample uses, with or without `src/`. For another one, or none, it says so and leaves only the rules that need no framework.
 - [ ] The configuration of each tool, one `npm run guard`, and one CI job that runs it.
 - [ ] The rules live only in the configuration of the tools. The message of each rule says why it exists and what to do instead, so that an agent reads it when it matters. There is no other document to keep in step.
 - [ ] `AGENTS.md` gets one line: run `npm run guard` before you finish.
@@ -52,7 +55,7 @@ We are not the first here. alint checks the structure of a repository with rules
 
 - An engine of our own for imports or patterns.
 - Repositories with history, for now. A list of tolerated mistakes can be gamed: with counts per file, one can be corrected and another added.
-- Rules for the folders of other frameworks (Next.js, Astro and so on), one by one after the first. Other languages, for now.
+- Rules for the folders of other frameworks (React Router, TanStack Start, Astro and so on), one by one after the first. Monorepos. Other languages, for now.
 - Copies of code, files too large, new dependencies that overlap, and loose documents. They are disorder too, and this version does not see them.
 - Two functions with other names that do the same, or a bad design that keeps every rule.
 
@@ -60,10 +63,12 @@ We are not the first here. alint checks the structure of a repository with rules
 
 - **Reuse maintained and free tools; our part is that they come applied** — @gala1234, 2026-12-24.
 - **Think of projects with a framework, which is how people work** — @gala1234, 2026-12-24.
+- **Start from the most used, knowing how it is really used** — @gala1234, 2026-12-24.
 - **Design `create` and the watch over the guards together** — @gala1234, 2026-12-24.
 
 Proposed by the agent that drafted this, after an independent review, and not approved yet:
 
 - **The rules live in the tools' own configuration**, not in a file of ours.
-- **New projects first, and React Router first**, because the owner knows it well enough to judge the rules.
+- **New projects first, and Next.js first.** It had 98 million downloads in a week. The next one of its kind, TanStack Start, had 17.
+- **Somebody who works with Next.js looks at the rules before they are published**, because neither the owner nor an agent is that person.
 - **The part 3 starts what the roadmap calls `risk`.** Decision 0004 made it wait for a proof that `check` helps an agent. Approving this needs a new decision that changes that.
