@@ -1,4 +1,5 @@
 // specs/0007-the-agent-can-trust-the-answer.md, part 3: commands it can settle.
+import fs from "node:fs";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { symlinkSync } from "node:fs";
@@ -529,6 +530,13 @@ describe("after a change of folder", () => {
   }
   silent("a bracket that nothing closes", "`echo :( && npm run dev`", { "package.json": pkg("dev") });
   silent("a cd with a redirection or a note", block("cd web 2>/dev/null", "npm run dev", "cd ../api // tests", "make test"), { ...site, "api/Makefile": "test:\n\tx\n" });
+
+  // The disk is slow on Windows: 20,000 lines took seconds there.
+  test("the same folder is asked for once", (t) => {
+    const asked = t.mock.method(fs, "statSync");
+    none(block(...Array(2_000).fill("cd web")));
+    assert.ok(asked.mock.callCount() < 50, `${asked.mock.callCount()} times`);
+  });
 
   test("many changes of folder take no time", () => {
     const start = Date.now();

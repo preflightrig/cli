@@ -10,12 +10,13 @@ const realRoots = new Map();
 const reals = new Map();
 const names = new Map();
 const listed = new Map();
+const stats = new Map(); // real path -> its fs.Stats
 let past = null;
 
 /** Forgets what earlier runs saw. With a Past, all is read as it was before the change. */
 export function startReading(before = null) {
   past = before;
-  for (const seen of [realRoots, reals, names, listed]) seen.clear();
+  for (const seen of [realRoots, reals, names, listed, stats]) seen.clear();
 }
 
 /** A real path of the repo, from its root. */
@@ -80,7 +81,9 @@ export function stat(root, rel) {
   try {
     const removed = real && past?.removed(relOf(root, real));
     if (removed) return removed === "folder" ? FOLDER : FILE;
-    return real ? fs.statSync(real) : null;
+    if (!real) return null;
+    if (!stats.has(real)) stats.set(real, fs.statSync(real));
+    return stats.get(real);
   } catch {
     return null;
   }
