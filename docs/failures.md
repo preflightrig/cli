@@ -12,3 +12,4 @@ The kits grow from here ([decisions/0006](../decisions/0006-the-kits-grow-from-w
 | A check said "skipped" and ended well | A check that cannot look was treated as a pass | A program that fails when it cannot look | `docs/brand/sync.mjs` ends with an error when it cannot look; the other repositories do not use it yet |
 | 16 merged work copies were forgotten | The command that lists them had to be remembered | A program, at the start of the next change | In `npm run route -- start` of this repository |
 | The owner did not know in how many repositories we worked | It was only in the head of the agent | A written map | Written |
+| An example that we were about to publish passed the check and did not build | Only the fast check was run, and it says that the build is apart | A program: GitHub builds each pull request of a project. For code shown on a page, only a written rule: build it first | In the kit; the page was corrected before it was published |
