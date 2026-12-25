@@ -60,6 +60,7 @@ This is not a new idea. `AGENTS.md`, decision records and the "memory banks" of 
 - [ ] `preflightrig check` already says when the map cites a file of this folder that does not exist. Nothing new is needed for that.
 - [ ] A declared copy says its origin. If the origin can be read, both are compared; if not, the answer is "not checked".
 - [ ] A file declared as fixed, such as a logo, is a problem when it changes in the same project.
+- [ ] Each defence of this spec names the failure of [docs/failures.md](../docs/failures.md) that it answers ([decisions/0006](../decisions/0006-the-kits-grow-from-what-went-wrong.md)). One without a failure is left out.
 - [ ] No rule tries to judge meaning, style or taste.
 
 ### 4. Layers
