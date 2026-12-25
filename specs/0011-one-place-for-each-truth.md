@@ -30,7 +30,7 @@ This is not a new idea. `AGENTS.md`, decision records and the "memory banks" of 
 
 - [ ] One table says, for each topic (mark, colours, voice, facts, direction, decisions), the only file that owns it, even when it is in another repository. Every other place links to it or is a declared copy.
 - [ ] The findings above are resolved, each with the decision of the owner of the brand.
-- [ ] The guide says what is not to be changed without asking: the mark, its shape and its colours, with the exact file to use.
+- [x] The guide says what is not to be changed without asking: the mark, its shape and its colours, with the exact file to use. Proof: `docs/brand/README.md`
 - [ ] Facts that go stale, such as versions and figures, have a date and a source, or a link instead of the fact.
 - [ ] **A change travels alone, except for the yes of a person.** The five steps, tried from start to end with a real change of a colour:
   1. It is made only in the owner, on a branch, with its reason. Only a person approves it.
@@ -39,7 +39,7 @@ This is not a new idea. `AGENTS.md`, decision records and the "memory banks" of 
   4. **No pull request is merged with an old or edited copy.** Its check compares with the owner, and fails when it differs and also when the owner cannot be read. Never "skipped".
   5. A list says which repositories have a copy, so that none is forgotten.
 - [ ] The instructions of each repository say the same as the owner about who rules. The sentence of the website that says that colours live only in its style files is corrected: the owner decides the brand colours, and the website adds only what it alone needs.
-- [ ] **A work copy is removed when its change is merged.** On 2026-12-25 there were 23 copies of five repositories, 16 of them merged, clean and forgotten, although `npm run route -- tidy` already listed them and nobody ran it. The start of the next change says how many are waiting.
+- [x] **A work copy is removed when its change is merged.** On 2026-12-25 there were 23 copies of five repositories, 16 of them merged, clean and forgotten, although `npm run route -- tidy` already listed them and nobody ran it. The start of the next change says how many are waiting. Proof: `test/route.test.js`
 - [ ] **The map of repositories and folders is written where an agent reads it.** The owner of the project had to ask in how many repositories we were working.
 - [ ] **Nobody works on an old folder without knowing.** When a session starts, it is told how many changes the folder is behind, and new work starts from the published version. If it cannot find out, it says that.
 - [ ] **A small trial, with its rule written before.** One request, a page header, to five new sessions with the files of before and five with the files of after, same model and same tools. A program says whether the official mark was used, by its shapes. Two readers who do not know the version mark the false facts.

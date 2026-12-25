@@ -182,6 +182,34 @@ describe("route start and tidy", () => {
       assert.ok(fs.existsSync(dir("merged")));
     }));
 
+  test("start: says how many finished copies are waiting, and nothing when there are none", () =>
+    cloned((root) => {
+      assert.doesNotMatch(start(root, "one").lines.join("\n"), /tidy/);
+      assert.match(start(root, "two").lines.join("\n"), /1 finished work copy .*npm run route -- tidy/);
+      assert.match(start(root, "three").lines.join("\n"), /2 finished work copies .*npm run route -- tidy/);
+    }));
+
+  test("start: begins from what is published now, not from the last fetch", () =>
+    withRepo({ "a.txt": "a" }, (origin) => {
+      const git = gitIn(origin);
+      git("init", "-q", "-b", "main");
+      git("add", ".");
+      git("commit", "-qm", "base");
+      return withRepo({}, (holder) => {
+        const root = path.join(holder, "clone");
+        gitIn(holder)("clone", "-q", origin, root);
+        fs.writeFileSync(path.join(origin, "new.txt"), "new");
+        git("add", ".");
+        git("commit", "-qm", "published later");
+        start(root, "fresh");
+        assert.ok(fs.existsSync(path.join(root, ".worktrees", "fresh", "new.txt")));
+        gitIn(root)("remote", "set-url", "origin", path.join(holder, "nowhere"));
+        const r = start(root, "blind");
+        assert.equal(r.ok, true);
+        assert.match(r.lines.join("\n"), /could not ask .*may be old/i);
+      });
+    }));
+
   test("next: warns on main, and not on a branch", () =>
     cloned((root) => {
       start(root, "feat-x");

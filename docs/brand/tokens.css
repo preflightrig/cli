@@ -1,0 +1,32 @@
+/* The colours, type and sizes of the brand. Owner: docs/brand in github.com/preflightrig/cli.
+   In any other place this file is a copy: do not edit it there. */
+:root {
+  /* Surfaces */
+  --bg-canvas: #FFFFFF;
+  --bg-grid: #E5E9F0;      /* 1px grid lines */
+  --bg-terminal: #111317;  /* obsidian blocks */
+  --border-subtle: #D8DEE9;
+
+  /* Text */
+  --text-primary: #111317;
+  --text-secondary: #475569;
+  --text-on-dark: #F8FAFC;
+
+  /* Functional accents: each color means one thing */
+  --accent-flow: #2563EB;  /* flow and action: arrows, links, the left accent bar */
+  --accent-pass: #10B981;  /* verified: checks, green evals, passed gates */
+
+  /* Results: always with the word too, never with the colour alone. Right is --accent-pass */
+  --result-unknown: #A855F7;   /* not known yet */
+  --result-question: #F59E0B;
+  --result-problem: #EF4444;
+
+  /* Type */
+  --font-sans: 'Inter', system-ui, sans-serif;     /* headlines bold, body regular */
+  --font-mono: 'JetBrains Mono', monospace;        /* code, checklists, diagram labels */
+
+  /* Geometry */
+  --radius-card: 12px;
+  --radius-node: 8px;
+  --grid-size: 32px;
+}

@@ -156,22 +156,27 @@ export function start(root, name) {
   const dir = path.join(mainCheckout(root), WORKTREES, name);
   const taken = ["heads", "remotes/origin"].some((r) => tryGit(root, "rev-parse", "--verify", "-q", `refs/${r}/${name}`));
   if (fs.existsSync(dir) || taken) return fail(`"${name}" is already taken.`);
+  const asked = tryGit(root, "fetch", "-q", "origin") !== null;
   const r = spawnSync("git", ["worktree", "add", "-q", "--no-track", "-b", name, dir, "origin/main"], { cwd: root, encoding: "utf8" });
   if (r.status !== 0) return fail(r.stderr.trim());
-  return { ok: true, lines: [`Branch ${name}, from origin/main.`, `Work in ${WORKTREES}/${name}, and only there:`, `  cd "${dir}"`, "  npm ci"] };
+  const lines = [`Branch ${name}, from origin/main.`, `Work in ${WORKTREES}/${name}, and only there:`, `  cd "${dir}"`, "  npm ci"];
+  if (!asked) lines.push("", "It could not ask the server for changes, so this start may be old.");
+  const waiting = finished(root).filter((copy) => copy.branch !== name).length;
+  if (waiting > 0) lines.push("", `${waiting} finished work ${waiting === 1 ? "copy is" : "copies are"} waiting to be removed: npm run route -- tidy`);
+  return { ok: true, lines };
+}
+
+/** The work copies that are merged, or empty, with nothing uncommitted. */
+function finished(root) {
+  const blocks = (tryGit(root, "worktree", "list", "--porcelain") ?? "").split(/\n\n+/).slice(1);
+  return blocks
+    .map((block) => ({ dir: block.match(/^worktree (.*)$/m)?.[1], branch: block.match(/^branch refs\/heads\/(.*)$/m)?.[1] }))
+    .filter(({ dir, branch }) => dir && branch && fs.existsSync(dir) && tryGit(root, "merge-base", "--is-ancestor", branch, "origin/main") !== null && tryGit(dir, "status", "--porcelain") === "");
 }
 
 export function tidy(root) {
-  const lines = [];
-  const list = tryGit(root, "worktree", "list", "--porcelain") ?? "";
-  for (const block of list.split(/\n\n+/).slice(1)) {
-    const dir = block.match(/^worktree (.*)$/m)?.[1];
-    const branch = block.match(/^branch refs\/heads\/(.*)$/m)?.[1];
-    if (!dir || !branch || !fs.existsSync(dir)) continue;
-    const merged = tryGit(root, "merge-base", "--is-ancestor", branch, "origin/main") !== null;
-    // -D, because -d compares with the local main, which may be behind.
-    if (merged && tryGit(dir, "status", "--porcelain") === "") lines.push(`git worktree remove "${dir}" && git branch -D "${branch}"`);
-  }
+  // -D, because -d compares with the local main, which may be behind.
+  const lines = finished(root).map(({ dir, branch }) => `git worktree remove "${dir}" && git branch -D "${branch}"`);
   return { ok: true, lines: lines.length > 0 ? ["Merged or empty, with nothing uncommitted. Check nobody is using them, then run:", ...lines] : ["Nothing to tidy."] };
 }
 

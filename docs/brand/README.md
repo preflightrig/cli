@@ -7,6 +7,15 @@ One mark for everything, because it is one idea: test it before you trust it.
 
 **Do not redraw it.** The shape, the proportions, the brackets and the continuous liquid are the mark. On another background use the same strokes, larger or smaller. A tube without brackets, wider or with text in the liquid is another logo.
 
+**To copy it in another project:** declare the copies in a `copies.json`, and run `sync.mjs` (it is one more copy). Its first lines say how. In CI, without `--write`, it fails when a copy is old or edited, and also when it cannot look.
+
+```json
+{
+  "source": "https://raw.githubusercontent.com/preflightrig/cli/main/docs/brand",
+  "copies": { "brand/logo.svg": "logo.svg", "brand/tokens.css": "tokens.css", "brand/sync.mjs": "sync.mjs" }
+}
+```
+
 | Colour   | Hex       | Use                    |
 | -------- | --------- | ---------------------- |
 | Blue     | `#2563EB` | Tile                   |
@@ -14,6 +23,7 @@ One mark for everything, because it is one idea: test it before you trust it.
 | Green    | `#10B981` | Liquid                 |
 | Obsidian | `#111317` | Text, dark tiles       |
 
+- `tokens.css` has every colour, the type and the sizes, with what each one means.
 - `logo.png` is its 256 × 256 export, for the READMEs: npm shows the English one on the package page.
 - `logo-square.svg` is the same mark full-bleed, for places that round the corners themselves
   (GitHub and X avatars). `avatar.png` is its 500 × 500 export, for the GitHub organization avatar.
