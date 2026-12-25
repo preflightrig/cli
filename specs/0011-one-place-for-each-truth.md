@@ -39,6 +39,8 @@ This is not a new idea. `AGENTS.md`, decision records and the "memory banks" of 
   4. **No pull request is merged with an old or edited copy.** Its check compares with the owner, and fails when it differs and also when the owner cannot be read. Never "skipped".
   5. A list says which repositories have a copy, so that none is forgotten.
 - [ ] The instructions of each repository say the same as the owner about who rules. The sentence of the website that says that colours live only in its style files is corrected: the owner decides the brand colours, and the website adds only what it alone needs.
+- [ ] **A work copy is removed when its change is merged.** On 2026-12-25 there were 23 copies of five repositories, 16 of them merged, clean and forgotten, although `npm run route -- tidy` already listed them and nobody ran it. The start of the next change says how many are waiting.
+- [ ] **The map of repositories and folders is written where an agent reads it.** The owner of the project had to ask in how many repositories we were working.
 - [ ] **Nobody works on an old folder without knowing.** When a session starts, it is told how many changes the folder is behind, and new work starts from the published version. If it cannot find out, it says that.
 - [ ] **A small trial, with its rule written before.** One request, a page header, to five new sessions with the files of before and five with the files of after, same model and same tools. A program says whether the official mark was used, by its shapes. Two readers who do not know the version mark the false facts.
 - [ ] **What the trial decides.** Part 2 starts if the new files use the mark in at least four of five, and in at least three more than the old ones. If the old ones already do it, the first failure was bad luck; if the new ones do not, writing it down is not enough. In both cases we keep the corrected files and build no kit until we understand why.
@@ -81,9 +83,9 @@ This is not a new idea. `AGENTS.md`, decision records and the "memory banks" of 
 
 ## Decisions
 
-- **Next.js is published first; this does not delay it** — proposed by an agent, 2026-12-25. Pending.
-- **Our own brand is the first case, and construction work the second** — proposed by an agent, 2026-12-25. Pending.
-- **Start by hand, and let the trial decide if there is a kit** — proposed by an agent, 2026-12-25: a kit written before solving one case would be a set of empty templates. Pending.
-- **Where the owner lives: a small public repository, only for the mark, the colours, the type and the facts that may be published** — proposed by an agent, 2026-12-25, instead of the brand guide of the website. Two of the repositories that share the brand are private, so a check on GitHub cannot read one from another without a key that somebody has to keep and renew. A public one is read without a key, and what it would hold is already in sight on the website. Direction and plans stay private. Pending.
+- **Next.js is published first; this does not delay it** — proposed by an agent, 2026-12-25. Approved with the spec, @gala1234 2026-12-25.
+- **Our own brand is the first case, and construction work the second** — proposed by an agent, 2026-12-25. Approved with the spec, @gala1234 2026-12-25.
+- **Start by hand, and let the trial decide if there is a kit** — proposed by an agent, 2026-12-25: a kit written before solving one case would be a set of empty templates. Approved with the spec, @gala1234 2026-12-25.
+- **The owner of the brand is `docs/brand` in this repository** — @gala1234, 2026-12-25 ("Sí, ordénalo así"). It is public, so every other repository reads it without a key, and it already has the mark. A new repository only for the brand was proposed and left out: it was one more place. If the brand grows, it moves. Direction and plans stay in the private ones.
 - **"Total synchronisation", asked by @gala1234 on 2026-12-25,** is understood as this: one owner, copies that nobody edits, and nothing merged with an old copy.
-- **One map and not five documents** — proposed by an agent after an independent review, 2026-12-25: each document that nobody needs is one more to become false. Pending.
+- **One map and not five documents** — proposed by an agent after an independent review, 2026-12-25: each document that nobody needs is one more to become false. Approved with the spec, @gala1234 2026-12-25.
