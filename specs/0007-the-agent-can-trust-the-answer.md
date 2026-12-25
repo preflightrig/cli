@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 approved: "@gala1234 2026-12-23"
 owner: "@gala1234"
 date: 2026-12-23
@@ -57,15 +57,7 @@ A target that a pattern, a variable, a function or a generated Makefile may make
 - [x] Real commits of the known repositories: no old mistake is blamed on the commit. Proof: `docs/exam.md`
 - [x] The two linters above run on the same 40, isolated from the network and from this computer's files, and `docs/exam.md` gives the totals for the three. If they do better, it says so. Proof: `docs/exam.md`
 
-### 5. A repository that starts right
-
-Built in `create-preflightrig`, after the rest is on npm, with its own spec there.
-
-- [ ] It prefers forms that `check` settles (`pnpm run build`, not `pnpm build`), and leaves other useful commands.
-- [ ] In every sample repository of its tests, `check --strict` right after it exits 0; and after removing any script, target or file it named, `check --strict` exits 1.
-- [ ] It offers, each with its own question, a CI file with `check --strict` and the hook for Claude Code.
-
-### 6. What we may say
+### 5. What we may say
 
 - [x] `--strict` is recommended only for repositories that start with us. For others the README keeps plain `check`. Proof: `README.md`
 - [x] The READMEs show the command with a whole diff in the release of 0.4.0, not before: 0.3 reads a diff as a list of names and misses what the change removed. Their figure for real commits is measured again. Proof: `README.md`
@@ -84,6 +76,7 @@ From an independent review before the release, and left as they are:
 
 ## Out of scope
 
+- A repository that starts right, which was part 5: it moved to [spec 0010](0010-the-guards-come-with-the-repository.md) — @gala1234, 2026-12-24.
 - Files named without their folder. Three of the five would drop it: such names are often examples, and the questions would be doubtful.
 - `cargo` and `go`: a missing manifest is rare and obvious.
 - A result for every instruction line, so that an agent reads only what is left. It is the most promising idea of the poll after these. It goes in the roadmap, next to the experiment of [spec 0008](0008-does-naming-the-check-help.md).

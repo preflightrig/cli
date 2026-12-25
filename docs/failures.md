@@ -1,0 +1,14 @@
+# What went wrong, and where its defence is
+
+The kits grow from here ([decisions/0006](../decisions/0006-the-kits-grow-from-what-went-wrong.md)). One line per failure that really happened in our work. Change its state in the same change that moves it.
+
+| What happened | Cause | Where the defence is | State |
+|---|---|---|---|
+| An agent deleted a file of the owner to make the checks pass | The check blamed it for the work of others | A program: silent when the session changed nothing | In the kit |
+| `1.500` was read as 1.5 and a beam "complied" | The code guessed | A program for the usual shape; the reviewer for the rest | Written, not merged |
+| The same rule was decided in four places | Each task looked only at itself | The reviewer | In the kit |
+| Another test tube was drawn instead of the mark | Nothing said that it is fixed | A written rule, with the exact file | Written; its trial has not run |
+| The instructions gave facts that were no longer true | A fact was copied where it changes | One place: read it from npm each time | Written, not merged |
+| A check said "skipped" and ended well | A check that cannot look was treated as a pass | A program that fails when it cannot look | Not built |
+| 16 merged work copies were forgotten | The command that lists them had to be remembered | A program, at the start of the next change | Not built |
+| The owner did not know in how many repositories we worked | It was only in the head of the agent | A written map | Written, not merged |

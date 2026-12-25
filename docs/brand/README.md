@@ -3,6 +3,10 @@
 `logo.svg` is the mark of preflightrig and of galacalero.com: code brackets around a test tube.
 One mark for everything, because it is one idea: test it before you trust it.
 
+**This folder is the owner of the mark and its colours.** Any other place has a copy or a link. Change it here, with the yes of @gala1234, and never in a copy.
+
+**Do not redraw it.** The shape, the proportions, the brackets and the continuous liquid are the mark. On another background use the same strokes, larger or smaller. A tube without brackets, wider or with text in the liquid is another logo.
+
 | Colour   | Hex       | Use                    |
 | -------- | --------- | ---------------------- |
 | Blue     | `#2563EB` | Tile                   |

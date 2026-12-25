@@ -22,6 +22,12 @@ Published to npm as `preflightrig`. Language of code, docs and output: English.
 - `npm run route` — what to do now; also `check`, `gate <base>`, `start <name>` and `tidy` after `--`
 - `node bin/preflightrig.js check . --strict` — self-check; no problems and no questions
 
+## Where things live
+
+- This repository: the `preflightrig` tool, and the owner of the brand, `docs/brand/`. Use its files as they are: never redraw the mark.
+- `preflightrig/create`: the installer, `npm create preflightrig`.
+- Remove your own worktree when its change is merged: `npm run route -- tidy` lists them.
+
 ## Layout
 
 - `bin/preflightrig.js` — entry point, sets the exit code
