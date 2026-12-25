@@ -68,7 +68,8 @@ This is not a new idea. `AGENTS.md`, decision records and the "memory banks" of 
 ## What it will not do
 
 - **It would not have stopped the test tube with certainty.** It was a new drawing, not a changed file. The written rule makes it less likely; a reviewer or a person sees it. We say so.
-- It is not instant. Between a change and the merge of each copy there is a time in which the published pages show the old one. What is certain is that no new work is merged with it.
+- **In a private repository of a free account GitHub does not enforce protected branches** (seen on 2026-12-25 when we chose to make the beam application public). There the check turns red, and only the person who merges stops it. In the public ones GitHub stops it.
+- It is not instant. Between a change and the merge of each copy there is a time in which the published pages show the old one. No new work is merged with it, with the limit above.
 - It does not carry the memory of a conversation. What matters has to be written in its place, by somebody.
 
 ## Out of scope
