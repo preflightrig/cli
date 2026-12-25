@@ -41,4 +41,4 @@ How it grows: this repository uses it first, in its smallest form. A piece is pu
 
 ## Ideas, not yet scheduled
 
-- **Repo memory.** A persistent, agent-agnostic memory that lives in the repo: decisions, conventions and lessons that any agent reads at the start of a session and updates at the end. Candidates: `check` verifies a decision log exists; `create` scaffolds `decisions/` and a memory file; a `memory` subcommand appends and compacts entries. This repo's `decisions/` folder is the first prototype.
+- **Repo memory** (a first part is proposed in [specs/0011](specs/0011-one-place-for-each-truth.md)). A persistent, agent-agnostic memory that lives in the repo: decisions, conventions and lessons that any agent reads at the start of a session and updates at the end. Candidates: `check` verifies a decision log exists; `create` scaffolds `decisions/` and a memory file; a `memory` subcommand appends and compacts entries. This repo's `decisions/` folder is the first prototype.
