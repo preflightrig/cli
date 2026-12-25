@@ -32,7 +32,14 @@ This is not a new idea. `AGENTS.md`, decision records and the "memory banks" of 
 - [ ] The findings above are resolved, each with the decision of the owner of the brand.
 - [ ] The guide says what is not to be changed without asking: the mark, its shape and its colours, with the exact file to use.
 - [ ] Facts that go stale, such as versions and figures, have a date and a source, or a link instead of the fact.
-- [ ] A check that could not compare says so, and does not end as if all were well.
+- [ ] **A change travels alone, except for the yes of a person.** The five steps, tried from start to end with a real change of a colour:
+  1. It is made only in the owner, on a branch, with its reason. Only a person approves it.
+  2. The copies are written by a program from the owner. Nobody edits them, and each one says so in its first line or beside it.
+  3. When the owner changes, each repository that has a copy opens its own pull request with the new one, within a day.
+  4. **No pull request is merged with an old or edited copy.** Its check compares with the owner, and fails when it differs and also when the owner cannot be read. Never "skipped".
+  5. A list says which repositories have a copy, so that none is forgotten.
+- [ ] The instructions of each repository say the same as the owner about who rules. The sentence of the website that says that colours live only in its style files is corrected: the owner decides the brand colours, and the website adds only what it alone needs.
+- [ ] **Nobody works on an old folder without knowing.** When a session starts, it is told how many changes the folder is behind, and new work starts from the published version. If it cannot find out, it says that.
 - [ ] **A small trial, with its rule written before.** One request, a page header, to five new sessions with the files of before and five with the files of after, same model and same tools. A program says whether the official mark was used, by its shapes. Two readers who do not know the version mark the false facts.
 - [ ] **What the trial decides.** Part 2 starts if the new files use the mark in at least four of five, and in at least three more than the old ones. If the old ones already do it, the first failure was bad luck; if the new ones do not, writing it down is not enough. In both cases we keep the corrected files and build no kit until we understand why.
 
@@ -61,11 +68,12 @@ This is not a new idea. `AGENTS.md`, decision records and the "memory banks" of 
 ## What it will not do
 
 - **It would not have stopped the test tube with certainty.** It was a new drawing, not a changed file. The written rule makes it less likely; a reviewer or a person sees it. We say so.
+- It is not instant. Between a change and the merge of each copy there is a time in which the published pages show the old one. What is certain is that no new work is merged with it.
 - It does not carry the memory of a conversation. What matters has to be written in its place, by somebody.
 
 ## Out of scope
 
-- A server, an account, or synchronisation between folders.
+- A server or an account of ours. What travels does it with GitHub and pull requests.
 - Reading the private memory of any assistant.
 - Templates for each trade. First we see what two different works have in common.
 - The kits for Astro and other frameworks, which come after.
@@ -75,5 +83,6 @@ This is not a new idea. `AGENTS.md`, decision records and the "memory banks" of 
 - **Next.js is published first; this does not delay it** — proposed by an agent, 2026-12-25. Pending.
 - **Our own brand is the first case, and construction work the second** — proposed by an agent, 2026-12-25. Pending.
 - **Start by hand, and let the trial decide if there is a kit** — proposed by an agent, 2026-12-25: a kit written before solving one case would be a set of empty templates. Pending.
-- **The brand guide of the website stays as the owner of the identity.** One other place already points to it; the brand page of `preflightrig` does not, and would — proposed by an agent, 2026-12-25. Pending.
+- **Where the owner lives: a small public repository, only for the mark, the colours, the type and the facts that may be published** — proposed by an agent, 2026-12-25, instead of the brand guide of the website. Two of the repositories that share the brand are private, so a check on GitHub cannot read one from another without a key that somebody has to keep and renew. A public one is read without a key, and what it would hold is already in sight on the website. Direction and plans stay private. Pending.
+- **"Total synchronisation", asked by @gala1234 on 2026-12-25,** is understood as this: one owner, copies that nobody edits, and nothing merged with an old copy.
 - **One map and not five documents** — proposed by an agent after an independent review, 2026-12-25: each document that nobody needs is one more to become false. Pending.
