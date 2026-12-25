@@ -141,7 +141,7 @@ Proposed by the agent that drafted this, after an independent review, and approv
 
 - **The rules live in the tools' own configuration**, not in a file of ours.
 - **New projects first, and Next.js first.** It had 98 million downloads in a week. The next one of its kind, TanStack Start, had 17.
-- **Somebody who works with Next.js looks at the rules before they are published**, because neither the owner nor an agent is that person.
+- **Somebody who works with Next.js looks at the rules before they are published**, because neither the owner nor an agent is that person. **Changed by @gala1234 on 2026-12-25:** we use the kit ourselves first and ask people later, so this no longer stops version 0.2.0. The README has to say that nobody who works with Next.js has reviewed it yet.
 - **The part 4 starts what the roadmap calls `risk`.** Decision 0004 made it wait for a proof that `check` helps an agent. [Decision 0005](../decisions/0005-reuse-the-guards-and-watch-them.md) changes that.
 
 Proposed after the two reviews, and approved by @gala1234, 2026-12-24. Where they differ from parts 3 and 4, these win for the first version:
