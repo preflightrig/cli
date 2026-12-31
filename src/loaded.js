@@ -3,16 +3,19 @@
 // Left out: what is above the repository, a person's own files, and what
 // loads only when it is needed (skills, rules with `paths`, other folders).
 import { posix } from "node:path";
-import { filesIn, insideRepo, readText, realPlace } from "./files.js";
+import { filesIn, insideRepo, namesIn, readText, realPlace, stat } from "./files.js";
 import { readLines } from "./markdown.js";
 
 const MAX_HOPS = 4;
 const MAX_LINE = 10_000;
-const MAX_IMPORTS = 200;
+const MAX_FILES = 1000;
+const MAX_LOOKS = 3000; // imports looked for: a hostile file can name any number
+const MAX_BYTES = 4 * 1024 * 1024; // Claude Code skips what is larger
 
 /** The text without the comments that Claude Code leaves out: those that start a line outside code. */
 function withoutComments(text) {
-  const kinds = readLines(text.split(/\r?\n/).map((l) => l.slice(0, MAX_LINE)));
+  if (!text.includes("<!--")) return text;
+  const kinds = kindsOf(text);
   let out = "";
   let from = 0;
   let start = 0;
@@ -28,14 +31,21 @@ function withoutComments(text) {
   return out + text.slice(from);
 }
 
-const countWords = (text) => text.match(/\S+/g)?.length ?? 0;
+const linesOf = (text) => text.split(/\r?\n/).map((l) => l.slice(0, MAX_LINE));
+const kindsOf = (text) => readLines(linesOf(text));
+
+function countWords(text) {
+  let n = 0;
+  for (const word = /\S+/g; word.test(text); ) n++;
+  return n;
+}
 
 /** The files that a text brings in with `@path`, outside code. */
 function importsOf(rel, text) {
-  const lines = text.split(/\r?\n/).map((l) => l.slice(0, MAX_LINE));
-  const kinds = readLines(lines);
-  return lines.flatMap((line, i) =>
-    kinds[i].fence
+  if (!text.includes("@")) return [];
+  const kinds = kindsOf(text);
+  return linesOf(text).flatMap((line, i) =>
+    kinds[i].fence || !line.includes("@")
       ? []
       : [...line.replace(/`[^`]*`/g, "").matchAll(/(?:^|\s)@((?:[^\s\\]|\\ )+)/g)].map(([, to]) =>
           posix.normalize(posix.join(posix.dirname(rel), to.replaceAll("\\ ", " "))),
@@ -50,22 +60,37 @@ function ruleText(text) {
   return /^paths\s*:/m.test(header) ? null : rest;
 }
 
-/** @returns {{words: number, files: {file: string, words: number}[]}} */
+/** @returns {{words: number, files: {file: string, words: number}[], isCut?: true}} `isCut` when there was more than it counts */
 export function alwaysLoaded(root) {
   const files = [];
   const seen = new Set();
+  const asked = new Set();
+  let isCut = false;
   const add = (rel, hops, change = (text) => text) => {
-    const real = insideRepo(rel) ? realPlace(root, rel) : null;
-    if (!real || seen.has(real) || seen.size >= MAX_IMPORTS) return;
-    const text = change(readText(root, rel).text ?? "");
-    if (!text) return;
+    if (asked.has(rel) || !insideRepo(rel)) return;
+    if (asked.size >= MAX_LOOKS + MAX_FILES || files.length >= MAX_FILES) {
+      isCut = true;
+      return;
+    }
+    asked.add(rel);
+    const real = realPlace(root, rel);
+    if (!real || seen.has(real)) return;
     seen.add(real);
+    const size = stat(root, rel)?.size ?? 0;
+    const text = size > MAX_BYTES ? null : change(readText(root, rel, MAX_BYTES).text ?? "");
+    if (!text) return;
     const said = withoutComments(text);
     files.push({ file: rel, words: countWords(said) });
     if (hops < MAX_HOPS) for (const to of importsOf(rel, said)) add(to, hops + 1);
   };
-  for (const rel of ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md"]) add(rel, 0);
-  if (files.length === 0) add("AGENTS.md", 0);
-  for (const rel of filesIn(root, ".claude/rules", (f) => f.endsWith(".md"), 1000).sort()) add(rel, 0, ruleText);
-  return { words: files.reduce((n, f) => n + f.words, 0), files };
+  const own = ["CLAUDE.md", ".claude/CLAUDE.md", "CLAUDE.local.md"].filter((rel) => stat(root, rel)?.isFile());
+  // Only without a CLAUDE.md does it read AGENTS.md.
+  for (const rel of own.length > 0 ? own : ["AGENTS.md", ".claude/AGENTS.md"]) add(rel, 0);
+  // The folders of rules may be links to a place that several projects share.
+  const rules = ".claude/rules";
+  const folders = [rules, ...namesIn(root, rules).map((name) => `${rules}/${name}`)];
+  const all = new Set(folders.flatMap((dir) => filesIn(root, dir, (f) => f.endsWith(".md"), MAX_FILES)));
+  for (const name of namesIn(root, rules)) if (name.endsWith(".md")) all.add(`${rules}/${name}`);
+  for (const rel of [...all].sort()) add(rel, 0, ruleText);
+  return { words: files.reduce((n, f) => n + f.words, 0), files, ...(isCut && { isCut }) };
 }

@@ -118,14 +118,14 @@ describe("text with spaces in code marks", () => {
       const { asked, left } = of(`Then \`${text}\`.`);
       assert.deepEqual([asked, left.length], [[], 1]);
     });
-  for (const text of ["GET /users/a", "a sentence", "x = a / b", "const a = b/c.js"])
+  for (const text of ["GET /users/a", "a sentence", "x = a / b"])
     test(`"${text}" is not a path`, () => assert.deepEqual(of(`Then \`${text}\`.`).left, []));
 });
 
 describe("what was left out comes first", () => {
   test("when it is more than what was checked", () => {
     const { out } = cli({ "AGENTS.md": "`docs/a.md`\n\n`one/a.md`\n\n`two/b.md`\n", "docs/a.md": "a\n" });
-    assert.match(out, /^Checked 1 of 3 paths\. 2 are left out, most of them because .+\. No problems/);
+    assert.match(out, /^Checked 1 of 3 paths\. 2 are left out\. The most common reason: .+\. No problems/);
   });
   test("and not when it is less", () => {
     const { out } = cli({ "AGENTS.md": "`docs/a.md`\n\n`one/a.md`\n", "docs/a.md": "a\n" });
@@ -179,4 +179,108 @@ describe("skills", () => {
     const { found, left } = checked({ "CLAUDE.md": "Hola.\n", ".claude/skills/a/SKILL.md": "Read `references/x.md`.\n", ".claude/skills/a/references/x.md": "x\n" });
     assert.deepEqual([found, left], [1, []]);
   });
+});
+
+// What an independent reviewer broke, 2026-12-31.
+describe("words that excuse do not hide a mistake", () => {
+  const files = { "package.json": { scripts: { a: "x" } }, "src/a.js": "" };
+  for (const text of ["Before syncing with upstream, run `npm run gone`.", "Run `npm run gone` from the workspace root."])
+    test(text, () => assert.deepEqual(checked({ ...files, "AGENTS.md": `${text}\n` }).asked, ["npm run gone"]));
+  test("the upstream service", () => assert.deepEqual(checked({ ...files, "AGENTS.md": "It forwards to the upstream service in `src/gone.js`.\n" }).asked, ["src/gone.js"]));
+});
+
+describe("a repository inside a code repository", () => {
+  test("its .gitignore does not excuse a path of the one outside", () => {
+    const files = { "AGENTS.md": "See `src/config/gone.json`.\n", "src/a.js": "", "tools/o/.git/HEAD": "x", "tools/o/.gitignore": "*.json\n" };
+    assert.deepEqual(checked(files).asked, ["src/config/gone.json"]);
+  });
+  test("its folders are not those of the one outside", () => {
+    const files = { "AGENTS.md": "See `api/users.json`.\n", "vendor/x/.git/HEAD": "x", "vendor/x/api/a.js": "" };
+    assert.deepEqual(checked(files).asked, []);
+  });
+  test("a place in it is not the only one when another folder ends like it", () => {
+    const files = { "AGENTS.md": "See `src/a.py`.\n", "in/.git/HEAD": "x", "in/src/a.py": "", "x/src/a.py": "" };
+    assert.deepEqual([checked(files).elsewhere, checked(files).left], [[], ["partial-path src/a.py"]]);
+  });
+});
+
+describe("two things in one span are not a path", () => {
+  const files = { "src/lib/x.ts": "", "src/index.ts": "", "docs/api/a.md": "" };
+  for (const text of ["src/lib → src/index.ts", "src/lib and src/index.ts", "docs/api vs src/index.ts", "src/lib imports src/index.ts", "src/other and src/index.ts"])
+    test(text, () => assert.deepEqual(checked({ ...files, "AGENTS.md": `\`${text}\`\n` }).asked, []));
+});
+
+describe("a .gitignore for everything", () => {
+  const of = (ignore, text = "See `secrets.json`.\n") => checked({ ".gitignore": ignore, "AGENTS.md": text });
+  test("a rule before it that names the path still counts", () => assert.deepEqual(of("secrets.json\n*\n!AGENTS.md\n").asked, []));
+  test("one that keeps every folder and some kinds of file says why the others are not here", () => assert.deepEqual(of("*\n!*/\n!*.go\n!*.md\n").asked, []));
+  for (const all of ["*", "/*", "**", "**/*", "/**"]) test(`"${all}" is everything`, () => assert.deepEqual(of(`${all}\n!AGENTS.md\n`).asked, ["secrets.json"]));
+});
+
+describe("found in another folder", () => {
+  const files = { "AGENTS.md": "See `src/config/gone.js`.\n", "lib/a.js": "" };
+  test("a build does not count", () => {
+    const { elsewhere, left } = checked({ ...files, ".gitignore": "dist/\n", "dist/src/config/gone.js": "" });
+    assert.deepEqual([elsewhere, left], [[], ["partial-path src/config/gone.js"]]);
+  });
+  test("an example does not count", () => assert.deepEqual(checked({ ...files, "examples/demo/src/config/gone.js": "" }).elsewhere, []));
+});
+
+describe("skills, with care", () => {
+  const base = { "CLAUDE.md": "Hola.\n", "package.json": { scripts: { a: "x" } } };
+  const skill = "```bash\nnpm run dev\n```\n";
+  test("a command that is not here may be of another project", () => {
+    const { asked, left } = checked({ ...base, ".claude/skills/a/SKILL.md": skill });
+    assert.deepEqual([asked, left], [[], ["skill-command npm run dev"]]);
+  });
+  test("one that git ignores belongs to one person", () => assert.deepEqual(checked({ ...base, ".gitignore": ".claude/\n", ".claude/skills/a/SKILL.md": "[x](gone.md)\n" }).asked, []));
+});
+
+describe("the words, as Claude Code loads them", () => {
+  const words = (files, ...args) => JSON.parse(cli(files, "--json", ...args).out).loaded;
+  test("rules in a folder that is a link", () => assert.equal(words({ "CLAUDE.md": "a\n", "shared/x.md": "b c\n", ".claude/rules/shared": link("../../shared") }).words, 3));
+  test(".claude/AGENTS.md without a CLAUDE.md", () => assert.equal(words({ ".claude/AGENTS.md": "a b\n" }).words, 2));
+  test("an empty CLAUDE.md is a CLAUDE.md", () => assert.equal(words({ "CLAUDE.md": "", "AGENTS.md": "a b\n" }).words, 0));
+  test("a file larger than what is checked", () => assert.equal(words({ "CLAUDE.md": "word ".repeat(200_000) }).words, 200_000));
+  test("many rules", () => assert.equal(words(Object.fromEntries([...Array(300).keys()].map((n) => [`.claude/rules/${n}.md`, "a b\n"]))).words, 600));
+  test("the limit is in the JSON", () => assert.equal(words({ "CLAUDE.md": "a b\n" }, "--max-words", "1").limit, 1));
+});
+
+test("what the words excuse is also left out", () => {
+  const { out } = cli({ "AGENTS.md": "`docs/a.md`\n\nIt creates `docs/b.md`.\n\nIt creates `docs/c.md`.\n", "docs/a.md": "" }, "--json");
+  assert.deepEqual(JSON.parse(out).paths, { checked: 1, leftOut: 2, reason: "later-path" });
+});
+
+for (const name of ["Obra #2/Plano 1.pdf", "Obra/Plano; v2.pdf", "Obra/Coste = 5.xlsx", "Obra/Foto!.pdf", "Obra/Plano  2.pdf", "IMG 1.jpg"])
+  test(`"${name}" leaves a trace`, () => assert.equal(checked({ "AGENTS.md": `See \`${name}\`.\n` }).left.length, 1));
+
+test("a name stored with other bytes is found at its place", () => {
+  const files = { [`${"Cálculos".normalize("NFD")}/medición.md`.normalize("NFD")]: "x", "AGENTS.md": "[x](Cálculos/medición.md) `Cálculos/medición.md`\n".normalize("NFC") };
+  const { found, asked } = checked(files);
+  assert.deepEqual([found, asked], [1, []]);
+});
+
+test("a path written short whose file changed is read again", () => {
+  const root = makeRepo({ "AGENTS.md": "See `docs…/plan.md`.\n", "docs of 2026/plan.md": "x" });
+  try {
+    let out = "";
+    run(["check", "--changed", "-"], { cwd: root, env: {}, isTTY: false, stdin: () => "docs of 2026/plan.md\n", stdout: (s) => (out += s), stderr: () => {} });
+    assert.match(out, /1 line to read again/);
+  } finally {
+    removeRepo(root);
+  }
+});
+
+describe("hostile repositories do not take long", () => {
+  const fast = (files) => {
+    const from = performance.now();
+    checked(files);
+    const ms = performance.now() - from;
+    assert.ok(ms < 8000, `${Math.round(ms)} ms`);
+  };
+  const many = (n, name) => Object.fromEntries([...Array(n).keys()].map((i) => [name(i), ""]));
+  test("many short paths and many files", () => fast({ ...many(3000, (i) => `src/a${i}.ts`), "AGENTS.md": [...Array(300).keys()].map((i) => `\`src/a${i % 9}…\` \`s…/${i}.ts\``).join("\n") }));
+  test("very long text with spaces", () => fast({ "src/a.js": "", "AGENTS.md": [...Array(50).keys()].map((i) => `\`src/${i} ${"a ".repeat(4500)}z.md\``).join("\n") }));
+  test("many repositories inside", () => fast({ ...many(300, (i) => `n/${i}/.git/HEAD`), "AGENTS.md": [...Array(500).keys()].map((i) => `\`x/${i}.md\``).join("\n") }));
+  test("many imports of nothing", () => fast({ "CLAUDE.md": "@i0.md\n", ...Object.fromEntries([...Array(4).keys()].map((i) => [`i${i}.md`, `@i${i + 1}.md\n${[...Array(20000).keys()].map((n) => `@q${i}_${n}`).join(" \n")}`])) }));
 });

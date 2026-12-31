@@ -9,7 +9,7 @@
 const problem = (says, advice) => ({ kind: "problem", says, advice });
 const question = (says, advice) => ({ kind: "question", says, advice });
 const review = (says, advice) => ({ kind: "review", says, advice });
-const elsewhere = (says) => ({ kind: "elsewhere", says, advice: "Nothing is wrong. `evidence` says where it is." });
+const elsewhere = (says) => ({ kind: "elsewhere", says, advice: "`evidence` says where. If that is not the one it means, correct the line." });
 const notChecked = (says) => ({ kind: "not checked", says });
 
 export const CODES = {
@@ -79,10 +79,11 @@ export const CODES = {
 
   "found-elsewhere": elsewhere("The path is not where the instructions say, and only one place here ends like it."),
 
+  "skill-command": notChecked("commands in a skill that are not here: it may speak of another project"),
   "path-with-spaces": notChecked("text with spaces that may be a path or a command"),
   "unclear-link": notChecked("links that may not be files, or are not written as links usually are"),
   "hidden-text": notChecked("text in HTML comments, example tags and indented code"),
-  "partial-path": notChecked("paths cited in part that several folders have"),
+  "partial-path": notChecked("paths cited in part that several folders have, or only an example or a folder that git ignores"),
   "submodule-path": notChecked("paths inside a git submodule"),
   "later-path": notChecked("paths and commands the line describes as examples or created later"),
   "optional-path": notChecked("paths and commands described as optional"),
@@ -112,10 +113,8 @@ export const CODES = {
   "linter-not-declared": notChecked("linter"),
 };
 
-/** Reasons to leave out a path. Those that are also given for a command are not here. */
-export const PATHS_LEFT = new Set(
-  "path-with-spaces unclear-link partial-path submodule-path ignored-by-git unreadable-path outside-path path-pattern unknown-folder".split(" "),
-);
+/** Reasons to leave out a path that are given before looking for it. */
+export const PATHS_NOT_READ = new Set(["path-with-spaces", "unclear-link", "outside-path", "path-pattern"]);
 
 /** Which of the three groups each result is about. `no-instructions` is about none. */
 export const GROUP_OF = {

@@ -75,6 +75,9 @@ Found while building it, and decided by the agent (2026-12-31):
 - **A path found in another folder has its own list, `foundElsewhere`**, and does not count as "found as stated": it is there, but not where the line says.
 - **Skills that an installer brought are not read**: links to another folder, and those that `skills-lock.json` lists. In one of the 40 repositories they gave 19 results that its people cannot correct.
 - **The skills that a project wrote need more trials.** Only one of the 40 has any. In a private repository with many, 19 questions were new and most were about files of other projects. With the credits, "upstream" and "from the X root" understood, 8 are left, and 4 of them are really out of date.
-- **"Upstream" and credits excuse a path in any instructions**, not only in skills.
+- **"Upstream" and credits excuse a path only in a skill, and never a command.** The first version did it everywhere, and it turned a real mistake into exit 0. An independent reviewer found it, with 13 more, before anything was published. Each one has a test.
+- **A command in a skill that is not here is not a mistake.** It is counted as `skill-command`: a skill often speaks of any project.
+- **A build, or an example, is not where a missing file is.** It goes to "not checked", so that a computer with a build and a clean copy do not give opposite answers.
+- **`*` with `!*/` and `!*.go` speaks of kinds of file**, so what it leaves out is still excused.
 - **A work copy of git inside the repository is not searched**, because it has the same files, maybe older.
 - **The real project**: 40 paths are found, against 4 before. 16 results stay as not checked, and there is no question.

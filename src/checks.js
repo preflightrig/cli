@@ -11,7 +11,7 @@ import { isWritten, makefileIn, mayBe, readMakefile, targetsOf } from "./make.js
 import { alwaysLoaded } from "./loaded.js";
 import { Past } from "./past.js";
 import { clip } from "./untrusted.js";
-import { CODES, GROUP_OF, PATHS_LEFT } from "./codes.js";
+import { CODES, GROUP_OF, PATHS_NOT_READ } from "./codes.js";
 import { readInstructions, extractDeclarations, longLines, placesOf, INSTRUCTION_FILES } from "./instructions.js";
 
 const LINTER_FILES = [
@@ -283,11 +283,19 @@ function byName(ctx, name) {
 const indexOf = (ctx) => (ctx.index ??= indexNames(ctx.root));
 
 const MAX_SHORT = 5; // pieces
+const MAX_LOOKS = 300; // short paths: each one is compared with every name
 
 /** The places that end like a path that is not where it is written. `docs…/plan.md` says how it begins and ends. */
 function endingLike(ctx, p) {
-  if (!p.isShort) return byName(ctx, path.posix.basename(p.ref)).filter((rel) => isEnd(rel, p.ref));
-  const pieces = p.ref.normalize("NFC").split("…");
+  if (!p.isShort) return byName(ctx, path.posix.basename(p.ref)).filter((rel) => rel.normalize("NFC").endsWith(`/${p.ref.normalize("NFC")}`));
+  const ref = p.ref.normalize("NFC");
+  ctx.shortSeen ??= new Map();
+  if (!ctx.shortSeen.has(ref)) ctx.shortSeen.set(ref, ctx.shortSeen.size < MAX_LOOKS ? matching(ctx, ref) : []);
+  return ctx.shortSeen.get(ref);
+}
+
+function matching(ctx, ref) {
+  const pieces = ref.split("…");
   if (pieces.length > MAX_SHORT || pieces[0].length < 2) return [];
   const last = pieces.pop();
   const fits = (rel) => {
@@ -300,34 +308,46 @@ function endingLike(ctx, p) {
     }
     return at <= rel.length - last.length;
   };
-  const all = [...indexOf(ctx).values()].flat().filter((rel) => fits(rel.normalize("NFC")));
+  ctx.everything ??= [...indexOf(ctx).values()].flat().map((rel) => ({ rel, name: rel.normalize("NFC") }));
+  const all = ctx.everything.filter(({ name }) => fits(name)).map(({ rel }) => rel);
+  if (last) return all;
   // `Plan…` is the folder "Plan of 2026", not also all that is in it.
-  return last ? all : all.filter((rel) => !all.some((other) => rel.startsWith(`${other}/`)));
+  const has = new Set(all);
+  return all.filter((rel) => !andAbove(path.posix.dirname(rel)).some((above) => has.has(above)));
 }
-const isEnd = (rel, ref) => rel.normalize("NFC").endsWith(`/${ref.normalize("NFC")}`);
 
-/** The same path in a git repository inside this one. */
-const inNested = (ctx, ref) => indexOf(ctx).nested.map((folder) => path.posix.join(folder, ref));
+/** The repository inside this one that has a path, or undefined. */
+const nestedOf = (ctx, rel) => indexOf(ctx).nested.findLast((folder) => rel.startsWith(`${folder}/`));
 
-/** True when one of those repositories has a rule for it. What this one says of their folder does not count. */
-function isIgnoredInNested(ctx, p) {
-  ctx.nestedRules ??= indexOf(ctx).nested.map((folder) => gitignored(path.join(ctx.root, folder), true));
-  return ctx.nestedRules.some((ignored) => ignored(p.ref, p.isDir));
+/** The rules of a repository inside this one. What this one says of its folder does not count. */
+function rulesIn(ctx, folder) {
+  ctx.nestedRules ??= new Map();
+  if (!ctx.nestedRules.has(folder)) ctx.nestedRules.set(folder, gitignored(ctx.root, true, folder));
+  return ctx.nestedRules.get(folder);
+}
+
+/** True for a build or an example: a file there is not the one that a line is about. */
+function isNotTheOne(ctx, rel) {
+  const inside = nestedOf(ctx, rel);
+  const isFolder = Boolean(stat(ctx.root, rel)?.isDirectory());
+  return EXAMPLE.test(rel) || (inside ? rulesIn(ctx, inside)(rel.slice(inside.length + 1), isFolder) : ctx.ignored(rel, isFolder));
 }
 
 /** What to say of a path that is not where it is written, when something here ends like it; else null. */
 function lookElsewhere(ctx, p, at) {
-  const direct = p.isShort ? [] : inNested(ctx, p.ref).filter((rel) => exists(ctx.root, rel));
   const one = numbered(ctx, p.ref);
-  const alike = direct.length === 1 ? direct : one ? [one] : endingLike(ctx, p);
+  const alike = one ? [one] : endingLike(ctx, p);
   if (alike.length === 0) return null;
   // With too many files to look at them all, there may be another.
-  if (alike.length === 1 && !indexOf(ctx).isCut) return item("found-elsewhere", at, [seenIn(alike[0])]);
-  return { ...item("partial-path", at, alike.slice(0, MAX_NEAR).map((rel) => seenIn(rel))), places: alike.length };
+  if (alike.length === 1 && !indexOf(ctx).isCut && !isNotTheOne(ctx, alike[0])) return item("found-elsewhere", at, [seenIn(alike[0])]);
+  return { ...item("partial-path", at, alike.slice(0, MAX_NEAR).map((rel) => seenIn(rel))), ...(alike.length > 1 && { places: alike.length }) };
 }
 
+/** True when a repository inside this one has a rule for a path whose first folder is not here. */
+const isIgnoredInNested = (ctx, p) => indexOf(ctx).nested.some((folder) => rulesIn(ctx, folder)(p.ref, p.isDir));
+
 /** True when the only reason to leave it out would be that the root ignores everything. */
-const isOnlyCovered = (ctx, p) => placesFor(ctx, p).every((rel) => ctx.isLeftOut(rel, p.isDir));
+const isOnlyCovered = (ctx, p) => placesFor(ctx, p).some((rel) => ctx.isLeftOut(rel, p.isDir) && !ctx.ignored(rel, p.isDir));
 
 const MAX_NEAR = 3;
 
@@ -367,14 +387,16 @@ function startsHere(ctx, p) {
   const isFolder = (rel) => isFolderInAnyCase(ctx.root, rel);
   if (isFolder(first)) return true;
   const isClear = p.isDir || hasExtension(p.ref) || p.ref.split("/").length > 2;
-  return isClear && [...placesFor(ctx, { ...p, ref: first }), ...(p.ref.includes("/") ? inNested(ctx, first) : [])].some(isFolder);
+  return isClear && [...placesFor(ctx, { ...p, ref: first }), ...(isOnlyCovered(ctx, p) && p.ref.includes("/") ? indexOf(ctx).nested.map((folder) => path.posix.join(folder, first)) : [])].some(isFolder);
 }
 
-/** True when text with spaces starts in a folder of here, and no part of it is a file by itself, as in "bin/tool docs/a.md". */
+/** True when text with spaces starts in a folder of here, and it is not two things, as in "bin/tool docs/a.md" or "src/a and src/b.js". */
 function isSpacedHere(ctx, p) {
   if (!p.ref.includes("/") || !startsHere(ctx, p)) return false;
   const words = p.ref.split(" ");
-  return !words.some((_, i) => i > 0 && placesFor(ctx, { ...p, ref: words.slice(0, i).join(" ") }).some((rel) => stat(ctx.root, rel)?.isFile()));
+  const isThere = (ref) => ref.includes("/") && locate(ctx, { ...p, ref }) !== null;
+  const mayStart = (ref) => /^[^/]+\/./.test(ref) && startsHere(ctx, { ...p, ref });
+  return !words.some((_, i) => i > 0 && (isThere(words.slice(0, i).join(" ")) || mayStart(words.slice(i).join(" "))));
 }
 
 /** True when a folder here begins as `docs…/plan.md` does. */
@@ -412,7 +434,9 @@ function checkPath(ctx, p) {
   // `x11/dri3.rs` names src/x11/dri3.rs; people cite the end of a path.
   const elsewhere = lookElsewhere(ctx, p, at);
   if (elsewhere) return elsewhere;
-  if (isIgnoredInNested(ctx, p)) return item("ignored-by-git", at);
+  const [first] = p.ref.split("/");
+  const hasFolder = placesFor(ctx, { ...p, ref: first }).some((rel) => isFolderInAnyCase(ctx.root, rel));
+  if (!hasFolder && isIgnoredInNested(ctx, p)) return item("ignored-by-git", at);
   if (p.isShort && !(p.isClear && isShortHere(ctx, p))) return item("path-pattern", at);
   if (p.hasSpaces && !p.isShort && !(p.isClear && isSpacedHere(ctx, p))) return item("path-with-spaces", at);
   // Only the end of a removed path is cited: `config.json` may be another one.
@@ -787,6 +811,7 @@ function checkChanged(ctx, answered) {
     if (p.elsewhere || p.foreign) return false;
     const here = locate(ctx, p);
     if (here) return isNews(here);
+    if (p.isShort) return endingLike(ctx, p).length === 1 && isNews(endingLike(ctx, p)[0]);
     if (!changed.endings.has(p.ref)) return false;
     const alike = byName(ctx, path.posix.basename(p.ref)).filter((rel) => rel.endsWith(`/${p.ref}`));
     return alike.length === 1 && isNews(alike[0]);
@@ -912,11 +937,16 @@ function beforeThe(changed, root) {
 
 const IS_SKILL = /\/SKILL\.md$/;
 
+/** A skill often speaks of any project, so a command that is not here is not a mistake of this one. */
+const inSkill = (i) => (i.code && IS_SKILL.test(i.file ?? "") && CODES[i.code].kind !== "not checked" ? { ...i, code: "skill-command", evidence: [] } : i);
+
 /** Every result about the repository, and what was found as stated. */
 function runChecks(ctx) {
   const items = checkReading(ctx);
   if (!ctx.instructions.files.some((f) => f.text.trim() && !IS_SKILL.test(f.rel))) return [...items, item("no-instructions", {})];
-  return items.concat(checkPaths(ctx), checkSpecs(ctx), checkCommands(ctx), checkDeclared(ctx));
+  const paths = checkPaths(ctx);
+  ctx.aboutPaths = new Set(paths);
+  return items.concat(paths, checkSpecs(ctx), checkCommands(ctx).map(inSkill), checkDeclared(ctx));
 }
 
 const isAboutScripts = ({ files }) => [...files].some((rel) => /(^|\/)(package\.json|(GNUm|[Mm])akefile|[^/]+\.mk)$/.test(rel));
@@ -924,8 +954,8 @@ const isAboutScripts = ({ files }) => [...files].some((rel) => /(^|\/)(package\.
 const NO_FILE = new Set(["no-makefile", "no-package-json"]);
 
 /** How many paths were looked for, how many were left out, and the reason most of them share. */
-function countPaths({ stated, foundElsewhere, asked, notChecked }) {
-  const left = notChecked.filter((i) => PATHS_LEFT.has(i.code));
+function countPaths({ aboutPaths, stated, foundElsewhere, asked, notChecked }) {
+  const left = notChecked.filter((i) => aboutPaths?.has(i) || PATHS_NOT_READ.has(i.code));
   const reasons = new Map();
   for (const { code } of left) reasons.set(code, (reasons.get(code) ?? 0) + 1);
   const [reason = null] = [...reasons].sort(([, a], [, b]) => b - a)[0] ?? [];
@@ -985,7 +1015,7 @@ export function inspect(root, changed = null) {
     questions,
     foundElsewhere,
     notChecked,
-    ...(!changed && { paths: countPaths({ stated, foundElsewhere, asked: [...problems, ...questions], notChecked }), loaded: alwaysLoaded(root) }),
+    ...(!changed && { paths: countPaths({ aboutPaths: ctx.aboutPaths, stated, foundElsewhere, asked: [...problems, ...questions], notChecked }), loaded: alwaysLoaded(root) }),
     ...(changed && { review: of("review") }),
     ...(changed?.diff && { alreadyThere: grouped(before) }),
   };

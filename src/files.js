@@ -143,6 +143,15 @@ function followed(root, rel, target) {
   return insideRepo(to) ? realInside(root, to) : null;
 }
 
+/** The path with the bytes that the disk has: "é" can be one letter or two, and some systems tell them apart. */
+function asSpelled(root, rel) {
+  if (!isPlain(rel) || !/[^\x00-\x7f]/.test(rel)) return null; // eslint-disable-line no-control-regex
+  const folder = path.posix.dirname(rel);
+  const real = realInside(root, folder);
+  const name = real && (namesAt(root, real) ?? []).find((n) => sameName(n, path.posix.basename(rel)));
+  return name ? path.posix.join(relOf(root, real), name) : null;
+}
+
 function resolveInside(root, rel) {
   // Nothing is in a folder that is not there, or that is outside.
   if (isPlain(rel) && rel.includes("/") && !realInside(root, path.posix.dirname(rel))) return null;
@@ -164,7 +173,8 @@ function resolveInside(root, rel) {
     const outside = fromBase === ".." || fromBase.startsWith(`..${path.sep}`) || path.isAbsolute(fromBase);
     return outside ? null : real;
   } catch {
-    return null;
+    const same = asSpelled(root, rel);
+    return same && same !== rel ? realInside(root, same) : null;
   }
 }
 
@@ -197,7 +207,7 @@ function cutText(text) {
 }
 
 /** { text } of a file, isCut when it is over the limit, { text: null } if absent, or { error } with the reason if it cannot be read. */
-export function readText(root, rel) {
+export function readText(root, rel, limit = MAX_FILE_BYTES) {
   const real = realInside(root, rel);
   const st = real && stat(root, rel);
   if (!st?.isFile()) return { text: null, error: null };
@@ -206,10 +216,10 @@ export function readText(root, rel) {
     // Open the vetted real path, not the link the repo names.
     const fd = fs.openSync(real, "r");
     try {
-      const buf = Buffer.alloc(Math.min(st.size, MAX_FILE_BYTES));
+      const buf = Buffer.alloc(Math.min(st.size, limit));
       const n = fs.readSync(fd, buf, 0, buf.length, 0);
       const text = buf.subarray(0, n).toString("utf8").replace(/^\uFEFF/, "");
-      const isCut = st.size > MAX_FILE_BYTES;
+      const isCut = st.size > limit;
       if (past?.isChanged(relOf(root, real))) return cutText(past.text(relOf(root, real), buf.subarray(0, n), text));
       return { text, error: null, isCut };
     } finally {
@@ -297,6 +307,7 @@ export function filesIn(root, rel, accept = () => true, limit = Infinity, enter 
 }
 
 const MAX_INDEXED = 40_000;
+const MAX_NESTED = 20;
 
 /** A name without its last extension or its case: Setup.md and setup.txt are alike. */
 export const stem = (name) => name.normalize("NFC").replace(/(?<=.)\.\w+$/, "").toLowerCase();
@@ -321,7 +332,7 @@ export function indexNames(root) {
     const entries = entriesOf(root, dir);
     const git = dir !== "." && entries.find((e) => e.name === ".git");
     if (git && !git.isFolder && isWorkCopy(root, dir)) continue;
-    if (git && git.isFolder) index.nested.push(dir);
+    if (git && git.isFolder && index.nested.length < MAX_NESTED) index.nested.push(dir);
     for (const entry of entries) {
       if (BROUGHT.has(entry.name)) continue;
       const child = dir === "." ? entry.name : `${dir}/${entry.name}`;

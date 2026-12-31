@@ -69,7 +69,8 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 - `also` has the other lines with the same result. `evidence` has the places it is based on: `{ file, line, value }`.
 - A command after a change of folder has that folder in its `value`, from the root: `cd web && npm run dev`. Look for it by `line`, not by that text.
 - A field that does not apply is `null`. `help` explains the codes in this result.
-- `paths` says how many were looked for and how many were left out, with the reason that most of them share. `loaded` is what Claude Code reads at the start of every session; `--max-words 2000` makes the command fail above that.
+- `paths` says how many were looked for and how many were left out, with the reason that most of them share. `loaded` is what Claude Code reads at the start of every session; `--max-words 2000` makes the command fail above that and adds `limit`. `isCut` is there when there was too much to count.
+- An example in `notChecked` has `places` when several folders end like the path.
 - With `--changed` there are also `review` and `changed` (`{ paths, outside }`), and there is no `verified`, `paths` or `loaded`. With a diff there is also `alreadyThere`.
 - A list has up to 200 items. When there are more, `omitted` says how many.
 - An error is `{ schemaVersion, tool, error: { code, message } }`, where `code` is `usage` or `internal`.
@@ -83,7 +84,7 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 | `missing-path`, `missing-spec-folder`, `empty-spec-folder`, `script-in-other-package`, `no-package-json`, `missing-target`, `no-makefile`, `no-instructions` | `questions` |
 | `found-elsewhere` | `foundElsewhere` |
 | `cites-changed-file`, `names-removed-file`, `runs-changed-script` | `review` |
-| `path-with-spaces`, `unclear-link`, `hidden-text`, `partial-path`, `submodule-path`, `later-path`, `optional-path`, `ignored-by-git`, `other-repository`, `unreadable-path`, `outside-path`, `path-pattern`, `negated-line`, `unknown-folder`, `other-folder`, `runs-elsewhere`, `command-pattern`, `code-block`, `make-rule`, `tool-command`, `other-command`, `linked-doc`, `long-line`, `large-file`, `unread-instructions`, `too-many-files`, `unreadable-file`, `invalid-json`, `specs-not-declared`, `tests-not-declared`, `linter-not-declared` | `notChecked` |
+| `path-with-spaces`, `skill-command`, `unclear-link`, `hidden-text`, `partial-path`, `submodule-path`, `later-path`, `optional-path`, `ignored-by-git`, `other-repository`, `unreadable-path`, `outside-path`, `path-pattern`, `negated-line`, `unknown-folder`, `other-folder`, `runs-elsewhere`, `command-pattern`, `code-block`, `make-rule`, `tool-command`, `other-command`, `linked-doc`, `long-line`, `large-file`, `unread-instructions`, `too-many-files`, `unreadable-file`, `invalid-json`, `specs-not-declared`, `tests-not-declared`, `linter-not-declared` | `notChecked` |
 
 ## Three uses
 

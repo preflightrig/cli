@@ -42,9 +42,12 @@ export const RUNNERS = new Set(
     "turbo nx tsc stylelint rubocop gofmt pyright"
   ).split(" "),
 );
+// Nobody writes a longer path with spaces, and each word is a place to look.
+const MAX_SPACED = 400;
+const MAX_WORDS = 40;
 const FILE_EXT = /\.(md|mdc|mdx|txt|js|mjs|cjs|jsx|ts|mts|cts|tsx|json|jsonc|ya?ml|toml|py|go|rs|rb|php|sh|sql|css|scss|html|astro|vue|svelte|java|kt|cs|swift)$/i;
 // What people keep in a project that is not code. Only for a name in code marks: a link to one may be made later.
-const DOCUMENT_EXT = /\.(pdf|docx?|xlsx?|pptx?|csv|dwg|dxf|odt|ods|ipynb)$/i;
+const DOCUMENT_EXT = /\.(pdf|docx?|xlsx?|pptx?|csv|dwg|dxf|odt|ods|ipynb|png|jpe?g|gif|webp|svg)$/i;
 const isFileName = (s) => FILE_EXT.test(s) || DOCUMENT_EXT.test(s);
 const BAD_PATH_CHARS = /[\s*?<>{}[\]|$()'",;=`!]/;
 
@@ -104,6 +107,8 @@ export function asLink(raw, from) {
  */
 export function asPath(raw) {
   let s = raw.trim();
+  // "Plans #2/1.pdf": more signs than a path usually has, but it may be one.
+  if (/ |\/.*!/.test(s) && s.length <= MAX_SPACED && isFileName(s) && /[#;=!]|\s\s/.test(s) && !/[<>{}[\]|$"`*?]|:\/\//.test(s)) return { code: "path-with-spaces", value: s };
   // "`file.md § Section`" and "`file.md#anchor`" name the file.
   s = s.replace(/\s[§#].*$/, "").replace(/#.*$/, "").trim();
   s = s.replace(/^\.\//, "").replace(/:\d+(:\d+)?$/, "");
@@ -132,6 +137,7 @@ function withSpaces(s, isDir) {
   if (/[*?<>{}[\]|$"=;`!\t]|\s\/|\s\s/.test(s) || !s.includes(" ") || s.split("/").includes("..")) return null;
   if (!isFileName(s) && !s.includes("/")) return null;
   const parts = s.split(" ");
+  if (s.length > MAX_SPACED || parts.length > MAX_WORDS) return { code: "path-with-spaces", value: s };
   const isSeveral = parts.some((part, i) => part.startsWith("-") && part.length > 1 ? true : i < parts.length - 1 && (isFileName(part) || part.endsWith("/")));
   return { ref: s, isDir, hasSpaces: true, isClear: !isSeveral && !/[()',]/.test(s) && (isDir || isFileName(s)), ...(s.includes("…") && { isShort: true }) };
 }
@@ -192,7 +198,7 @@ const LATER_ELSEWHERE = new RegExp(
 // After a command, an arrow tells what it does, and "generates" too.
 const LATER_COMMAND = /\b(e\.g\.|for example|such as|example:)(\s|$)|\b(creates?|adds?|writes?|define) (an?|your|new|the) (\w+ )?(scripts?|commands?|targets?)\b/i;
 const OTHER_REPO = /\b(?:the|our|a|an) ([\w-]+)(?: [\w-]+)? repo(?:sitory)?\b/gi;
-const THIS_REPO = /^(same|whole|entire|current|git|github|gitlab|local|main|root|own|full|public|private|actual|present|target|given|cloned|user|project|source|code|npm|pnpm|yarn|bun|node|go|rust|python|typescript|javascript|monorepo|mono)$/i;
+const THIS_REPO = /^(same|whole|entire|current|git|github|gitlab|local|main|root|own|workspace|full|public|private|actual|present|target|given|cloned|user|project|source|code|npm|pnpm|yarn|bun|node|go|rust|python|typescript|javascript|monorepo|mono)$/i;
 const IN_ANOTHER = /^\s+(?:in|from) (?:the )?`([\w.]+(?:-[\w.]+)+)`/;
 // "A decision gets a record in `docs/decisions/`" says where to put the next one.
 const NEW_ONES_GO = /\b(gets?|goes?|belongs?|place|add|put|record)\s(\S+\s){0,6}(in|into|to|under)\s*$/i;
@@ -211,9 +217,11 @@ const PLANNED_COMMAND = /^\s*[(—–:-]*\s*(planned|coming soon|todo|not (yet )
 const WARNED_OF = /\b(avoid(ing)?( running| using)?|wrong|bad|incorrect)[*_]*:?[*_]*\s*$/i;
 const THAT_REPO = /^\s+(?:in|from|of) (?:the|our|a|an) ([\w-]+)(?: [\w-]+)? repo(?:sitory)?\b/i;
 const IF_THERE = /^\s*\(?\s*(once|if|when) (it|they) exists?\b/i;
-// The credits of a text that was copied, and what is said of where it came from.
-const CREDITS = /©|\bupstream\b/i;
+// In a skill: the credits of a text that was copied, and what is said of where it came from.
+const CREDITS = /©/;
+const UPSTREAM = /\bupstream\s+$/i;
 const OTHER_ROOT = /\bfrom the ([\w-]+) root\b/i;
+const IN_SKILL = /\/SKILL\.md$/;
 const LINK_ELSEWHERE = /^\]\((https?:)?\/\//;
 const PLANNED = /\b(planned|proposed|intended) (layout|structure|architecture)\b/i;
 // "In a generated app, `npm run dev`": its scripts are not the ones here.
@@ -227,7 +235,7 @@ const MADE_FROM_THIS = new RegExp(
 const NEW_BLOCK = /^[\s>]*([-*+|#]|\d+[.)]|$)/;
 
 /** What the words around a path or command, from `index` for `length` characters, say about it. */
-function flagsAt(lines, i, index, length, isCommand = false) {
+function flagsAt(lines, i, index, length, isCommand = false, isCopy = false) {
   const lineText = lines[i];
   const plain = (s) => s.replace(/\*\*|__/g, "");
   // A paragraph goes on from the line before; a list item, table row or heading does not.
@@ -244,7 +252,7 @@ function flagsAt(lines, i, index, length, isCommand = false) {
   return {
     foreign: Boolean(owner) && (!OURS.test(owner) || ANOTHER.test(word ?? "")) || /\b(its|their)\s*$/i.test(before) || /^\s+there\b/.test(after) ||
       [...clause.matchAll(OTHER_REPO), ...[after.match(THAT_REPO) ?? []]].some(([, which]) => which && !THIS_REPO.test(which)) ||
-      CREDITS.test(sentence) || (root !== undefined && !THIS_REPO.test(root) && !OURS.test(root)) ||
+      (isCopy && !isCommand && (CREDITS.test(sentence) || UPSTREAM.test(before) || (root !== undefined && !THIS_REPO.test(root) && !OURS.test(root)))) ||
       OTHER_BRANCH.test(sentence) || LINK_ELSEWHERE.test(after),
     owner: owner ?? null,
     within: after.match(IN_ANOTHER)?.[1] ?? null,
@@ -334,7 +342,7 @@ export function extractDeclarations(files) {
       at.context = `${heading} ${lineText}`;
       let isMade = null; // the same for all the line
       for (const m of said.matchAll(/`([^`\n]+)`/g)) {
-        const flags = (isCommand) => ({ ...flagsAt(lines, i, m.index, m[0].length, isCommand), madeFromThis: (isMade ??= MADE_FROM_THIS.test(at.context)) });
+        const flags = (isCommand) => ({ ...flagsAt(lines, i, m.index, m[0].length, isCommand, IN_SKILL.test(rel)), madeFromThis: (isMade ??= MADE_FROM_THIS.test(at.context)) });
         if (!readCommands(m[1], new Shell(cloned), flags)) readPath(m[1], flags);
       }
       for (const { target, at: index } of linkTargets(live)) {
@@ -417,9 +425,11 @@ function ownSkills(root) {
   } catch {
     // A list that cannot be read says nothing.
   }
+  // One that git ignores belongs to a person, not to the project.
+  const ignored = gitignored(root);
   return namesIn(root, ".claude/skills").flatMap((name) => {
     const rel = `.claude/skills/${name}/SKILL.md`;
-    return !Object.hasOwn(installed, name) && realPlace(root, rel) === rel && stat(root, rel)?.isFile() ? [rel] : [];
+    return !Object.hasOwn(installed, name) && !ignored(rel) && realPlace(root, rel) === rel && stat(root, rel)?.isFile() ? [rel] : [];
   });
 }
 
@@ -463,14 +473,14 @@ export function readInstructions(root) {
 
   const ruleFiles = INSTRUCTION_DIRS.flatMap((d) => filesIn(root, d, (f) => /\.mdc?$/i.test(f), 1000));
   const everywhere = findEverywhere(root);
-  let queue = [...INSTRUCTION_FILES, ...ruleFiles].map((rel) => ({ rel, depth: 0, by: speaksFrom(rel) }));
+  const queue = [...INSTRUCTION_FILES, ...ruleFiles].map((rel) => ({ rel, depth: 0, by: speaksFrom(rel) }));
   for (const link of everywhere.toRead) {
     // One file with several names is read once, and its links start where it is.
     const rel = realPlace(root, link);
     if (rel) queue.push({ rel, link, depth: 0, by: rel === link ? speaksFrom(rel) : importedBy(speaksFrom(link), rel) });
   }
-  while (queue.length > 0) {
-    const { rel, link, depth, by } = queue.shift();
+  for (let at = 0; at < queue.length; at++) {
+    const { rel, link, depth, by } = queue[at];
     if (seen.has(rel)) {
       // Each folder that shares it may be the one that a line is about.
       const first = speaks.get(rel);
@@ -488,7 +498,7 @@ export function readInstructions(root) {
     if (error) unreadable.push({ file: rel, reason: error });
     if (text === null) continue;
     files.push({ rel, text });
-    if (depth < MAX_IMPORT_DEPTH) queue = queue.concat(imports(rel, text).map((r) => ({ rel: r, depth: depth + 1, by: importedBy(by, r) })));
+    if (depth < MAX_IMPORT_DEPTH) for (const r of new Set(imports(rel, text))) if (!seen.has(r)) queue.push({ rel: r, depth: depth + 1, by: importedBy(by, r) });
   }
 
   for (const p of extractDeclarations(files).paths) {

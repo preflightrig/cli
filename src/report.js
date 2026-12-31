@@ -101,7 +101,7 @@ function loadedLine({ loaded, maxWords }, p) {
   const files = loaded.files.slice(0, MAX_PLACES).map((f) => `${shown(f.file)} ${f.words}`).join(", ");
   const more = loaded.files.length > MAX_PLACES ? ` and ${loaded.files.length - MAX_PLACES} more` : "";
   const over = maxWords !== null && maxWords !== undefined && loaded.words > maxWords;
-  const text = `Claude Code always loads ${plural(loaded.words, "word")}: ${files}${more}.`;
+  const text = `Claude Code always loads ${loaded.isCut ? "more than " : ""}${plural(loaded.words, "word")}: ${files}${more}.`;
   return over ? `${text} ${p("bold", `That is over the limit of ${maxWords}.`)}` : text;
 }
 
@@ -126,7 +126,7 @@ function summary(report, p) {
   const others = notChecked.length - undeclared.length - unread;
   return [
     isMostlyOut &&
-      p("bold", `Checked ${paths.checked} of ${paths.checked + paths.leftOut} paths. ${paths.leftOut} ${paths.leftOut === 1 ? "is" : "are"} left out, most of them because of this: ${CODES[paths.reason].says}.`),
+      p("bold", `Checked ${paths.checked} of ${paths.checked + paths.leftOut} paths. ${paths.leftOut} ${paths.leftOut === 1 ? "is" : "are"} left out. The most common reason: ${CODES[paths.reason].says}.`),
     outcome,
     inPlace.length > 0 && `Found as stated: ${inPlace.map(([n, word]) => plural(n, word)).join(", ")}.`,
     foundElsewhere.length > 0 && `Found in another folder: ${foundElsewhere.length} (--json says where).`,
