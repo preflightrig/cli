@@ -80,4 +80,4 @@ Found while building it, and decided by the agent (2026-12-31):
 - **A build, or an example, is not where a missing file is.** It goes to "not checked", so that a computer with a build and a clean copy do not give opposite answers.
 - **`*` with `!*/` and `!*.go` speaks of kinds of file**, so what it leaves out is still excused.
 - **A work copy of git inside the repository is not searched**, because it has the same files, maybe older.
-- **The real project**: 40 paths are found, against 4 before. 16 results stay as not checked, and there is no question.
+- **The real project**: 38 paths are found, against 4 before. Three more have copies in several folders. There is no question.

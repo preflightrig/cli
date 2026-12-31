@@ -330,7 +330,11 @@ function rulesIn(ctx, folder) {
 function isNotTheOne(ctx, rel) {
   const inside = nestedOf(ctx, rel);
   const isFolder = Boolean(stat(ctx.root, rel)?.isDirectory());
-  return EXAMPLE.test(rel) || (inside ? rulesIn(ctx, inside)(rel.slice(inside.length + 1), isFolder) : ctx.ignored(rel, isFolder));
+  if (EXAMPLE.test(rel)) return true;
+  if (inside) return rulesIn(ctx, inside)(rel.slice(inside.length + 1), isFolder);
+  // Where the root ignores everything, git leaves out what people wrote too.
+  const isAllLeftOut = ctx.isLeftOut(ANY_NAME) && !ctx.ignored(ANY_NAME);
+  return !isAllLeftOut && ctx.ignored(rel, isFolder);
 }
 
 /** What to say of a path that is not where it is written, when something here ends like it; else null. */

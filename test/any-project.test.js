@@ -223,6 +223,11 @@ describe("found in another folder", () => {
     const { elsewhere, left } = checked({ ...files, ".gitignore": "dist/\n", "dist/src/config/gone.js": "" });
     assert.deepEqual([elsewhere, left], [[], ["partial-path src/config/gone.js"]]);
   });
+  test("when the root ignores everything, its rules do not say what is a build", () => {
+    const files = project("See `Plano 1.pdf` and `medir_lente.py`.\n", { ".gitignore": "/*\n!/CLAUDE.md\n!/3 Reparación del faro/\n/3 Reparación del faro/*\n", [`${PLAN}/Plano 1.pdf`]: "" });
+    assert.deepEqual(checked(files).elsewhere, [`${PLAN}/Plano 1.pdf`, `${SCRIPTS}/medir_lente.py`]);
+  });
+
   test("an example does not count", () => assert.deepEqual(checked({ ...files, "examples/demo/src/config/gone.js": "" }).elsewhere, []));
 });
 
