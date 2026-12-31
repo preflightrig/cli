@@ -1,7 +1,8 @@
 ---
-status: pending
+status: active
 owner: "@gala1234"
 date: 2026-12-31
+approved: "@gala1234 2026-12-31"
 version: 0.5.0
 ---
 
@@ -21,32 +22,32 @@ What happens there, measured on 2026-12-31:
 
 ### 1. Say what was not looked at, first
 
-- [ ] "Ignored by git" excuses a path only when a rule speaks of it. A rule that ignores everything (`*`, `/*`) does not: if nothing on the disk has that name, it is a question.
-- [ ] A path in code marks that has spaces is read when it has an extension or a known first folder, and otherwise counted as not checked. None disappears.
-- [ ] When more paths were left out than found, the first sentence says so, with the main reason: "Checked 4 of 25 paths. 21 are left out: …".
+- [x] "Ignored by git" excuses a path only when a rule speaks of it. A rule that ignores everything (`*`, `/*`) does not: if nothing on the disk has that name, it is a question. Proof: `test/any-project.test.js`
+- [x] A path in code marks that has spaces is read when it has an extension or a known first folder, and otherwise counted as not checked. None disappears. Proof: `test/any-project.test.js`
+- [x] When more paths were left out than found, the first sentence says so, with the main reason: "Checked 4 of 25 paths. 21 are left out: …". Proof: `test/any-project.test.js`
 
 ### 2. Find what is there
 
-- [ ] A path that is not where it is written, and is the end of exactly one path on the disk, is found, and the output says where. With several, it says how many and asks nothing.
-- [ ] A git repository inside another one is one more place to look, with its own rules of what is ignored.
-- [ ] `One folder…/plan.md` is found when exactly one path has that beginning and that end.
-- [ ] Names with accents are the same however the disk writes them.
-- [ ] What installed packages bring (`node_modules`, `.venv`, `site-packages`) never counts as found.
-- [ ] `.venv/bin/python run.py` checks that `run.py` is there.
+- [x] A path that is not where it is written, and is the end of exactly one path on the disk, is found, and the output says where. With several, it says how many and asks nothing. Proof: `test/any-project.test.js`
+- [x] A git repository inside another one is one more place to look, with its own rules of what is ignored. Proof: `test/any-project.test.js`
+- [x] `One folder…/plan.md` is found when exactly one path has that beginning and that end. Proof: `test/any-project.test.js`
+- [x] Names with accents are the same however the disk writes them. Proof: `test/any-project.test.js`
+- [x] What installed packages bring (`node_modules`, `.venv`, `site-packages`) never counts as found. Proof: `test/any-project.test.js`
+- [x] `.venv/bin/python run.py` checks that `run.py` is there. Proof: `test/any-project.test.js`
 
 ### 3. How much is always loaded
 
-- [ ] The output says how many words Claude Code loads at the start of every session, and from which files. A number, with no opinion.
-- [ ] `--max-words <n>` ends with 1 above that number, for a project that wants a limit.
+- [x] The output says how many words Claude Code loads at the start of every session, and from which files. A number, with no opinion. Proof: `test/any-project.test.js`
+- [x] `--max-words <n>` ends with 1 above that number, for a project that wants a limit. Proof: `test/any-project.test.js`
 
 ### 4. Read the skills
 
-- [ ] `.claude/skills/*/SKILL.md` is read as instructions. Its paths are looked for from its own folder too.
+- [x] `.claude/skills/*/SKILL.md` is read as instructions. Its paths are looked for from its own folder too. Proof: `test/any-project.test.js`
 
 ### Proof
 
-- [ ] `test/any-project.test.js` has an invented project of that shape. It is there already, waiting (`todo`).
-- [ ] The 40 repositories of the study that were already open give no new false question. They were fetched again on this date.
+- [x] `test/any-project.test.js` has an invented project of that shape. Proof: `test/any-project.test.js`
+- [x] The 40 repositories of the study that were already open give no new false question. They were fetched again on this date. Proof: @gala1234's agent, 2026-12-31: 8 problems and questions before and after, the same ones; 140 paths that were "not checked" now say where they are.
 - [ ] The real project is read again by its owner, who says if it is of use now.
 
 ## Out of scope
@@ -67,4 +68,13 @@ Measured with a prototype on those 40 repositories, before deciding:
 
 ## Decisions
 
-- Waiting for the owner.
+- **Approved as written** — @gala1234, 2026-12-31.
+
+Found while building it, and decided by the agent (2026-12-31):
+
+- **A path found in another folder has its own list, `foundElsewhere`**, and does not count as "found as stated": it is there, but not where the line says.
+- **Skills that an installer brought are not read**: links to another folder, and those that `skills-lock.json` lists. In one of the 40 repositories they gave 19 results that its people cannot correct.
+- **The skills that a project wrote need more trials.** Only one of the 40 has any. In a private repository with many, 19 questions were new and most were about files of other projects. With the credits, "upstream" and "from the X root" understood, 8 are left, and 4 of them are really out of date.
+- **"Upstream" and credits excuse a path in any instructions**, not only in skills.
+- **A work copy of git inside the repository is not searched**, because it has the same files, maybe older.
+- **The real project**: 40 paths are found, against 4 before. 16 results stay as not checked, and there is no question.

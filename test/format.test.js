@@ -28,11 +28,11 @@ const broken = { "AGENTS.md": "[x](docs/gone.md) `origin/main` `a/b` `docs/a.md`
 describe("--json", () => {
   test("its fields, in order, and the help of the codes it uses", () => {
     const r = json(broken);
-    assert.deepEqual(Object.keys(r), ["schemaVersion", "tool", "root", "verified", "problems", "questions", "notChecked", "help"]);
+    assert.deepEqual(Object.keys(r), ["schemaVersion", "tool", "root", "verified", "paths", "loaded", "problems", "questions", "foundElsewhere", "notChecked", "help"]);
     assert.equal(r.schemaVersion, 1);
     assert.equal(r.tool.name, "preflightrig");
     assert.deepEqual(Object.keys(r.help), ["broken-link"]);
-    assert.deepEqual(Object.keys(json(broken, "--changed", "-")), ["schemaVersion", "tool", "root", "changed", "problems", "questions", "review", "notChecked", "help"]);
+    assert.deepEqual(Object.keys(json(broken, "--changed", "-")), ["schemaVersion", "tool", "root", "changed", "problems", "questions", "foundElsewhere", "review", "notChecked", "help"]);
   });
 
   test("what was not checked is counted by reason, with up to three examples", () => {
@@ -94,7 +94,7 @@ describe("an agent knows when to use it", () => {
 
   test("the guide has at most 150 lines and exactly the codes of the source, each in its list", () => {
     assert.ok(GUIDE.split("\n").length <= 150);
-    const lists = { problem: "problems", question: "questions", review: "review", "not checked": "notChecked" };
+    const lists = { problem: "problems", question: "questions", review: "review", "not checked": "notChecked", elsewhere: "foundElsewhere" };
     const rows = GUIDE.split("## Codes")[1].split("## ")[0].split("\n").filter((l) => l.startsWith("| `"));
     const listed = rows.flatMap((row) => {
       const [, codes, list] = row.split("|");

@@ -411,14 +411,14 @@ describe("a path that is not there, and why", () => {
   const why = (text, files = {}) => {
     const r = look({ "AGENTS.md": text, "src/a.ts": "", "docs/a.md": "", ...files });
     assert.deepEqual(r.problems, []);
-    return [...r.questions, ...r.notChecked].filter((i) => !/-(declared|doc)$/.test(i.code)).map((i) => `${i.code} ${i.value}`);
+    return [...r.questions, ...r.foundElsewhere, ...r.notChecked].filter((i) => !/-(declared|doc)$/.test(i.code)).map((i) => `${i.code} ${i.value}`);
   };
 
   test("cited in part: it is somewhere else in the repository", () =>
     assert.deepEqual(why("`x11/dri3.rs` `platform.sh` `core/db/`", { "src/x11/dri3.rs": "", "ops/platform.sh": "", "src/core/db/x.ts": "" }), [
-      "partial-path x11/dri3.rs",
-      "partial-path platform.sh",
-      "partial-path core/db",
+      "found-elsewhere x11/dri3.rs",
+      "found-elsewhere platform.sh",
+      "found-elsewhere core/db",
     ]));
 
   test("moved: the question says where a file with that name is", () => {

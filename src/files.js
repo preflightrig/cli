@@ -239,7 +239,7 @@ export function namesIn(root, rel) {
   return names.get(real);
 }
 
-const sameName = (a, b) => a === b || a.normalize("NFC") === b.normalize("NFC");
+export const sameName = (a, b) => a === b || a.normalize("NFC") === b.normalize("NFC");
 
 /**
  * root/rel as it is written on disk, or null. Some systems find "README.MD"
@@ -299,17 +299,31 @@ export function filesIn(root, rel, accept = () => true, limit = Infinity, enter 
 const MAX_INDEXED = 40_000;
 
 /** A name without its last extension or its case: Setup.md and setup.txt are alike. */
-export const stem = (name) => name.replace(/(?<=.)\.\w+$/, "").toLowerCase();
+export const stem = (name) => name.normalize("NFC").replace(/(?<=.)\.\w+$/, "").toLowerCase();
 
-/** Every file and folder of the repo by its stem, nearest first. node_modules and .git are left out. */
+// Made or brought by a tool: a file there is not the one that someone wrote about.
+const BROUGHT = new Set(["node_modules", ".git", ".venv", "venv", "site-packages", "__pycache__"]);
+
+/** True for a work copy (`git worktree`): it has the same files as the repository, maybe older. */
+const isWorkCopy = (root, dir) => /^gitdir:.*[\\/]worktrees[\\/]/.test(readText(root, path.posix.join(dir, ".git")).text ?? "");
+
+/**
+ * Every file and folder of the repo by its stem, nearest first, without what tools bring and work copies.
+ * `index.nested` are the folders with a git repository of their own; `index.isCut` is true when there were too many files.
+ */
 export function indexNames(root) {
   const index = new Map();
+  index.nested = [];
   const pending = ["."];
   let seen = 0;
   for (let at = 0; at < pending.length && seen < MAX_INDEXED; at++) {
     const dir = pending[at];
-    for (const entry of entriesOf(root, dir)) {
-      if (entry.name === "node_modules" || entry.name === ".git") continue;
+    const entries = entriesOf(root, dir);
+    const git = dir !== "." && entries.find((e) => e.name === ".git");
+    if (git && !git.isFolder && isWorkCopy(root, dir)) continue;
+    if (git && git.isFolder) index.nested.push(dir);
+    for (const entry of entries) {
+      if (BROUGHT.has(entry.name)) continue;
       const child = dir === "." ? entry.name : `${dir}/${entry.name}`;
       const key = stem(entry.name);
       if (!index.has(key)) index.set(key, []);
@@ -318,5 +332,6 @@ export function indexNames(root) {
       if (entry.isFolder) pending.push(child);
     }
   }
+  index.isCut = seen >= MAX_INDEXED;
   return index;
 }

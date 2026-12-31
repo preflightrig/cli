@@ -4,13 +4,14 @@
 // once and returns items: { code, file, line, value, also[], evidence[] }.
 // src/codes.js says what each code means. Everything here only reads.
 import path from "node:path";
-import { startReading, insideRepo, stat, readText, filesIn, namesIn, indexNames, whyMissing, exists, isFolderInAnyCase, onDisk, realPlace, stem } from "./files.js";
+import { startReading, insideRepo, stat, readText, filesIn, namesIn, indexNames, whyMissing, exists, isFolderInAnyCase, onDisk, realPlace, sameName, stem } from "./files.js";
 import { gitignored, inSubmodule } from "./ignore.js";
 import { lineBefore, textBefore } from "./diff.js";
 import { isWritten, makefileIn, mayBe, readMakefile, targetsOf } from "./make.js";
+import { alwaysLoaded } from "./loaded.js";
 import { Past } from "./past.js";
 import { clip } from "./untrusted.js";
-import { CODES, GROUP_OF } from "./codes.js";
+import { CODES, GROUP_OF, PATHS_LEFT } from "./codes.js";
 import { readInstructions, extractDeclarations, longLines, placesOf, INSTRUCTION_FILES } from "./instructions.js";
 
 const LINTER_FILES = [
@@ -126,7 +127,8 @@ function context(root, isAboutScripts = false) {
   const instructions = readInstructions(root);
   const linked = extractDeclarations(instructions.linked);
   const own = extractDeclarations(instructions.files);
-  const ignored = gitignored(root);
+  const ignored = gitignored(root, true);
+  const isLeftOut = gitignored(root);
   const isInSubmodule = inSubmodule(root);
   const real = new Map();
   const inside = new Map();
@@ -159,6 +161,7 @@ function context(root, isAboutScripts = false) {
     all: { paths: [...own.paths, ...linked.paths], commands: [...own.commands, ...linked.commands] },
     saidIn: new Map(), // the declaration of a result, when it follows a `cd`
     ignored,
+    isLeftOut,
     inSubmodule: isInSubmodule,
     package: readPackageJson(root),
     packagesRead: new Map(),
@@ -275,9 +278,56 @@ function excuse(ctx, p) {
 
 /** Everything in the repository with that name, read the first time something is not where it should be. */
 function byName(ctx, name) {
-  ctx.index ??= indexNames(ctx.root);
-  return (ctx.index.get(stem(name)) ?? []).filter((rel) => path.posix.basename(rel) === name);
+  return (indexOf(ctx).get(stem(name)) ?? []).filter((rel) => sameName(path.posix.basename(rel), name));
 }
+const indexOf = (ctx) => (ctx.index ??= indexNames(ctx.root));
+
+const MAX_SHORT = 5; // pieces
+
+/** The places that end like a path that is not where it is written. `docs…/plan.md` says how it begins and ends. */
+function endingLike(ctx, p) {
+  if (!p.isShort) return byName(ctx, path.posix.basename(p.ref)).filter((rel) => isEnd(rel, p.ref));
+  const pieces = p.ref.normalize("NFC").split("…");
+  if (pieces.length > MAX_SHORT || pieces[0].length < 2) return [];
+  const last = pieces.pop();
+  const fits = (rel) => {
+    let at = rel.startsWith(pieces[0]) ? 0 : rel.indexOf(`/${pieces[0]}`);
+    if (at < 0 || !rel.endsWith(last)) return false;
+    for (const piece of pieces) {
+      at = rel.indexOf(piece, at);
+      if (at < 0) return false;
+      at += piece.length;
+    }
+    return at <= rel.length - last.length;
+  };
+  const all = [...indexOf(ctx).values()].flat().filter((rel) => fits(rel.normalize("NFC")));
+  // `Plan…` is the folder "Plan of 2026", not also all that is in it.
+  return last ? all : all.filter((rel) => !all.some((other) => rel.startsWith(`${other}/`)));
+}
+const isEnd = (rel, ref) => rel.normalize("NFC").endsWith(`/${ref.normalize("NFC")}`);
+
+/** The same path in a git repository inside this one. */
+const inNested = (ctx, ref) => indexOf(ctx).nested.map((folder) => path.posix.join(folder, ref));
+
+/** True when one of those repositories has a rule for it. What this one says of their folder does not count. */
+function isIgnoredInNested(ctx, p) {
+  ctx.nestedRules ??= indexOf(ctx).nested.map((folder) => gitignored(path.join(ctx.root, folder), true));
+  return ctx.nestedRules.some((ignored) => ignored(p.ref, p.isDir));
+}
+
+/** What to say of a path that is not where it is written, when something here ends like it; else null. */
+function lookElsewhere(ctx, p, at) {
+  const direct = p.isShort ? [] : inNested(ctx, p.ref).filter((rel) => exists(ctx.root, rel));
+  const one = numbered(ctx, p.ref);
+  const alike = direct.length === 1 ? direct : one ? [one] : endingLike(ctx, p);
+  if (alike.length === 0) return null;
+  // With too many files to look at them all, there may be another.
+  if (alike.length === 1 && !indexOf(ctx).isCut) return item("found-elsewhere", at, [seenIn(alike[0])]);
+  return { ...item("partial-path", at, alike.slice(0, MAX_NEAR).map((rel) => seenIn(rel))), places: alike.length };
+}
+
+/** True when the only reason to leave it out would be that the root ignores everything. */
+const isOnlyCovered = (ctx, p) => placesFor(ctx, p).every((rel) => ctx.isLeftOut(rel, p.isDir));
 
 const MAX_NEAR = 3;
 
@@ -317,7 +367,20 @@ function startsHere(ctx, p) {
   const isFolder = (rel) => isFolderInAnyCase(ctx.root, rel);
   if (isFolder(first)) return true;
   const isClear = p.isDir || hasExtension(p.ref) || p.ref.split("/").length > 2;
-  return isClear && placesFor(ctx, { ...p, ref: first }).some(isFolder);
+  return isClear && [...placesFor(ctx, { ...p, ref: first }), ...(p.ref.includes("/") ? inNested(ctx, first) : [])].some(isFolder);
+}
+
+/** True when text with spaces starts in a folder of here, and no part of it is a file by itself, as in "bin/tool docs/a.md". */
+function isSpacedHere(ctx, p) {
+  if (!p.ref.includes("/") || !startsHere(ctx, p)) return false;
+  const words = p.ref.split(" ");
+  return !words.some((_, i) => i > 0 && placesFor(ctx, { ...p, ref: words.slice(0, i).join(" ") }).some((rel) => stat(ctx.root, rel)?.isFile()));
+}
+
+/** True when a folder here begins as `docs…/plan.md` does. */
+function isShortHere(ctx, p) {
+  const [first] = p.ref.split("/");
+  return p.ref.includes("/") && endingLike(ctx, { ref: first, isShort: first.includes("…") }).some((rel) => stat(ctx.root, rel)?.isDirectory());
 }
 
 function checkPaths(ctx) {
@@ -336,7 +399,9 @@ function checkPath(ctx, p) {
   const reason = excuse(ctx, p);
   // It was here until this change, so the words around it do not excuse it: a reader has to look.
   if (isGone && WORDS_ONLY.has(reason)) return item("names-removed-file", at, [{ ...at, value: clip(p.text) }]);
-  if (reason) return item(reason, at);
+  // What is in some other folder is found, whatever git does with the place where it is written.
+  const isThere = reason === "ignored-by-git" && !p.isLink && !isGone ? lookElsewhere(ctx, p, at) : null;
+  if (reason) return isThere ?? item(reason, at);
   if (p.isLink) return missingLink(ctx, p, at);
   const removed = () => item("removed-path", at, nearest(ctx, p.ref));
   if (isGone) {
@@ -345,8 +410,11 @@ function checkPath(ctx, p) {
     return isNearer && p.ref.includes("/") ? item("missing-path", at, [seenIn(places[gone])]) : removed();
   }
   // `x11/dri3.rs` names src/x11/dri3.rs; people cite the end of a path.
-  const partial = byName(ctx, path.posix.basename(p.ref)).find((rel) => rel.endsWith(`/${p.ref}`)) ?? numbered(ctx, p.ref);
-  if (partial) return item("partial-path", at, [seenIn(partial)]);
+  const elsewhere = lookElsewhere(ctx, p, at);
+  if (elsewhere) return elsewhere;
+  if (isIgnoredInNested(ctx, p)) return item("ignored-by-git", at);
+  if (p.isShort && !(p.isClear && isShortHere(ctx, p))) return item("path-pattern", at);
+  if (p.hasSpaces && !p.isShort && !(p.isClear && isSpacedHere(ctx, p))) return item("path-with-spaces", at);
   // Only the end of a removed path is cited: `config.json` may be another one.
   const cited = ctx.changed?.endings.get(p.ref);
   if (cited && !exists(ctx.root, cited)) return item("missing-path", at, [seenIn(cited)]);
@@ -354,7 +422,11 @@ function checkPath(ctx, p) {
   // A document in capitals at the root (PLAN.md) is one the writer expects to be read.
   // In the instructions of a subfolder, SOUL.md is more often a kind of file.
   if (KINDS.has(p.ref)) return item("unknown-folder", at);
-  if (!startsHere(ctx, p) && !AGENTS_READ.test(p.ref) && !(ctx.instructions.from(p.file).isRoot && /^[A-Z][A-Z0-9_-]*\.md$/.test(p.ref))) return item("unknown-folder", at);
+  // Nothing has that name, and the root ignores everything: git cannot be why.
+  const isGoneForSure = (hasExtension(p.ref) && !indexOf(ctx).isCut && isOnlyCovered(ctx, p)) || p.isRun;
+  // In a skill, as in the instructions of a subfolder, SOUL.md is more often something else.
+  const isOfRoot = ctx.instructions.from(p.file).isRoot && !IS_SKILL.test(p.file);
+  if (!p.isShort && !startsHere(ctx, p) && !isGoneForSure && !AGENTS_READ.test(p.ref) && !(isOfRoot && /^[A-Z][A-Z0-9_-]*\.md$/.test(p.ref))) return item("unknown-folder", at);
   return item("missing-path", at, evidenceFor(ctx, p.ref));
 }
 
@@ -408,6 +480,7 @@ function checkSpecs(ctx) {
   const named = new Map();
   for (const p of ctx.all.paths) {
     const here = p.elsewhere ? null : placesFor(ctx, p).find((rel) => exists(root, rel));
+    if (!here && (p.hasSpaces || p.isShort)) continue;
     const folder = specFolder(here ?? p.ref);
     if (folder && !named.has(folder)) named.set(folder, p);
   }
@@ -837,16 +910,27 @@ function beforeThe(changed, root) {
   };
 }
 
+const IS_SKILL = /\/SKILL\.md$/;
+
 /** Every result about the repository, and what was found as stated. */
 function runChecks(ctx) {
   const items = checkReading(ctx);
-  if (!ctx.instructions.files.some((f) => f.text.trim())) return [...items, item("no-instructions", {})];
+  if (!ctx.instructions.files.some((f) => f.text.trim() && !IS_SKILL.test(f.rel))) return [...items, item("no-instructions", {})];
   return items.concat(checkPaths(ctx), checkSpecs(ctx), checkCommands(ctx), checkDeclared(ctx));
 }
 
 const isAboutScripts = ({ files }) => [...files].some((rel) => /(^|\/)(package\.json|(GNUm|[Mm])akefile|[^/]+\.mk)$/.test(rel));
 
 const NO_FILE = new Set(["no-makefile", "no-package-json"]);
+
+/** How many paths were looked for, how many were left out, and the reason most of them share. */
+function countPaths({ stated, foundElsewhere, asked, notChecked }) {
+  const left = notChecked.filter((i) => PATHS_LEFT.has(i.code));
+  const reasons = new Map();
+  for (const { code } of left) reasons.set(code, (reasons.get(code) ?? 0) + 1);
+  const [reason = null] = [...reasons].sort(([, a], [, b]) => b - a)[0] ?? [];
+  return { checked: stated.paths + foundElsewhere.length + asked.filter((i) => GROUP_OF[i.code] === "paths").length, leftOut: left.length, reason };
+}
 
 /** One result for each fact: the first place, and the others in `also`. */
 function grouped(items) {
@@ -889,14 +973,19 @@ export function inspect(root, changed = null) {
   }
   const of = (kind) => grouped(items.filter((i) => i.code && CODES[i.code].kind === kind));
   const questions = of("question");
+  const foundElsewhere = of("elsewhere");
   // One fact, one result: a spec folder that is asked about is not also "not checked".
   const asked = new Set(questions.map((q) => `${q.file}:${q.line}:${q.value}`));
+  const problems = of("problem");
+  const notChecked = of("not checked").filter((i) => !asked.has(`${i.file}:${i.line}:${i.value}`));
   return {
     stated, // what the instructions name and is there, also with --changed; the reports print `verified`
     ...(!changed && { verified: stated }),
-    problems: of("problem"),
+    problems,
     questions,
-    notChecked: of("not checked").filter((i) => !asked.has(`${i.file}:${i.line}:${i.value}`)),
+    foundElsewhere,
+    notChecked,
+    ...(!changed && { paths: countPaths({ stated, foundElsewhere, asked: [...problems, ...questions], notChecked }), loaded: alwaysLoaded(root) }),
     ...(changed && { review: of("review") }),
     ...(changed?.diff && { alreadyThere: grouped(before) }),
   };

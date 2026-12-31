@@ -2,12 +2,14 @@
 //   problem      the instructions state something the files contradict
 //   question     there are signs of a problem and the files cannot settle it
 //   review       a line about something that changed; only with --changed
+//   elsewhere    it is there, in another folder
 //   not checked  the tool saw it and did not check it; `says` is the reason
 // These sentences are the tool speaking. They are fixed, so text from the
 // analysed repository, which could be an order aimed at an agent, never gets in.
 const problem = (says, advice) => ({ kind: "problem", says, advice });
 const question = (says, advice) => ({ kind: "question", says, advice });
 const review = (says, advice) => ({ kind: "review", says, advice });
+const elsewhere = (says) => ({ kind: "elsewhere", says, advice: "Nothing is wrong. `evidence` says where it is." });
 const notChecked = (says) => ({ kind: "not checked", says });
 
 export const CODES = {
@@ -75,9 +77,12 @@ export const CODES = {
     "If you changed or removed a script, do those lines still say what is true?",
   ),
 
+  "found-elsewhere": elsewhere("The path is not where the instructions say, and only one place here ends like it."),
+
+  "path-with-spaces": notChecked("text with spaces that may be a path or a command"),
   "unclear-link": notChecked("links that may not be files, or are not written as links usually are"),
   "hidden-text": notChecked("text in HTML comments, example tags and indented code"),
-  "partial-path": notChecked("paths cited in part, found in another folder"),
+  "partial-path": notChecked("paths cited in part that several folders have"),
   "submodule-path": notChecked("paths inside a git submodule"),
   "later-path": notChecked("paths and commands the line describes as examples or created later"),
   "optional-path": notChecked("paths and commands described as optional"),
@@ -98,7 +103,7 @@ export const CODES = {
   "linked-doc": notChecked("paths and commands in linked documents"),
   "long-line": notChecked("the end of very long lines"),
   "large-file": notChecked("the end of files over 512 KB"),
-  "unread-instructions": notChecked("instruction files it does not read: skills, subagents, personal ones, those of a template, a fixture or a copied project, or after the first 200"),
+  "unread-instructions": notChecked("instruction files it does not read: skills that were installed, or are in a subfolder or for another tool, subagents, personal ones, those of a template, a fixture or a copied project, or after the first 200"),
   "too-many-files": notChecked("linked documents after the first 50"),
   "unreadable-file": notChecked("files that cannot be read"),
   "invalid-json": notChecked("scripts, because package.json is not a valid JSON object"),
@@ -107,12 +112,18 @@ export const CODES = {
   "linter-not-declared": notChecked("linter"),
 };
 
+/** Reasons to leave out a path. Those that are also given for a command are not here. */
+export const PATHS_LEFT = new Set(
+  "path-with-spaces unclear-link partial-path submodule-path ignored-by-git unreadable-path outside-path path-pattern unknown-folder".split(" "),
+);
+
 /** Which of the three groups each result is about. `no-instructions` is about none. */
 export const GROUP_OF = {
   "broken-link": "paths",
   "local-link": "paths",
   "removed-path": "paths",
   "missing-path": "paths",
+  "found-elsewhere": "paths",
   "cites-changed-file": "paths",
   "names-removed-file": "paths",
   "missing-script": "scripts",

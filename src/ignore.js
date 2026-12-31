@@ -62,6 +62,7 @@ const pathFits = (parts, segments) => fits(parts, segments, (s) => s === "**", n
 function readRule(raw, order) {
   if (raw.length > MAX_LENGTH) return null;
   let line = raw.trimEnd();
+  const isAll = /^\/?\*+\/?$/.test(line); // `/*`: everything, whatever its name
   if (line.endsWith("\\") && line.length < raw.length) line += " "; // "a\\ " ends with a space
   if (!line || line.startsWith("#")) return null;
   const isKept = line.startsWith("!");
@@ -71,7 +72,7 @@ function readRule(raw, order) {
   if (!line) return null;
   const anchored = line.includes("/");
   line = line.replace(/^\//, "");
-  const rule = { order, isKept, onlyFolders, anchored };
+  const rule = { order, isKept, onlyFolders, anchored, isAll };
   if (!/[*?[\\]/.test(line)) return { ...rule, literal: line };
   // "a/**" is everything inside a, but not a itself.
   const segments = line.split("/").flatMap((s, i, all) => (s !== "**" || !anchored ? [pieces(s)] : i === all.length - 1 ? ["**", pieces("*")] : ["**"]));
@@ -101,8 +102,11 @@ function lastRule({ literals, patterns }, parts, isFolder) {
   return [...named, ...(pattern ? [pattern] : [])].sort((a, b) => b.order - a.order)[0];
 }
 
-/** Tells whether git ignores a path, from the .gitignore of its folder and those above. */
-export function gitignored(root) {
+/**
+ * Tells whether git ignores a path, from the .gitignore of its folder and those above.
+ * With `isNamed`, only when a rule speaks of it: that the root ignores everything says nothing about one path.
+ */
+export function gitignored(root, isNamed = false) {
   const read = new Map();
   const rulesOf = (folder) => {
     if (!read.has(folder)) read.set(folder, readRules(root, folder));
@@ -112,7 +116,7 @@ export function gitignored(root) {
   const check = (parts, isFolder) => {
     for (let depth = parts.length - 1; depth >= 0; depth--) {
       const rule = lastRule(rulesOf(parts.slice(0, depth).join("/") || "."), parts.slice(depth), isFolder);
-      if (rule) return !rule.isKept;
+      if (rule) return !rule.isKept && !(isNamed && rule.isAll && depth === 0);
     }
     return false;
   };

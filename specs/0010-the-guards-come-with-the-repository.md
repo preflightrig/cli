@@ -1,5 +1,5 @@
 ---
-status: active
+status: pending
 approved: "@gala1234 2026-12-24"
 owner: "@gala1234"
 date: 2026-12-24
@@ -149,3 +149,7 @@ Proposed after the two reviews, and approved by @gala1234, 2026-12-24. Where the
 - **Simpler part 3 in the first version.** We ship the few rules by hand, and each names its guide. What the framework runs (`eslint-config-next`, its types, its build) keeps itself up to date. When Next.js has a new major version we run the examples again. That an agent reads the guide and proposes rules waits. It narrows the owner's decision that the framework is the single source: there is one small file of ours for each framework.
 - **Simpler part 4 in the first version.** CI lists the guards that a change touched, in a job of its own that does not block. On GitHub nobody can approve their own pull request, so a required review would stop an owner who works alone with agents.
 - **First, five tasks of spec 0009 without the kit**, and count the disorder with these rules. If there is almost none, the kit is not needed at that size. If there is, the kit has to beat a sentence that states the same rules.
+
+State on 2026-12-31:
+
+- **It waits while [spec 0012](0012-any-project-not-only-code.md) is built**, because only one can be active. It is still approved. `create-preflightrig` 0.2.0 is published with the first version of the kit, but nobody has gone through the criteria above to tick them with their proof: that is the first thing to do when it goes on.
