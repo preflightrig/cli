@@ -289,3 +289,49 @@ describe("hostile repositories do not take long", () => {
   test("many repositories inside", () => fast({ ...many(300, (i) => `n/${i}/.git/HEAD`), "AGENTS.md": [...Array(500).keys()].map((i) => `\`x/${i}.md\``).join("\n") }));
   test("many imports of nothing", () => fast({ "CLAUDE.md": "@i0.md\n", ...Object.fromEntries([...Array(4).keys()].map((i) => [`i${i}.md`, `@i${i + 1}.md\n${[...Array(20000).keys()].map((n) => `@q${i}_${n}`).join(" \n")}`])) }));
 });
+
+// The second round of the same review.
+describe("the second review", () => {
+  const code = { "src/a.ts": "", "package.json": { scripts: { a: "x" } } };
+  const kinds = (files) => {
+    const root = makeRepo(files);
+    try {
+      const { problems, questions } = inspect(root);
+      return [problems.map((i) => i.value), questions.map((i) => i.value)];
+    } finally {
+      removeRepo(root);
+    }
+  };
+
+  test("a link to what a .gitignore for everything may hide is a question, not a problem", () =>
+    assert.deepEqual(kinds({ ".gitignore": "/*\n!/src/\n!/AGENTS.md\n", "src/a.ts": "", "AGENTS.md": "[setup](docs/setup.md)\n" }), [[], ["docs/setup.md"]]));
+
+  test("the rules of a repository inside do not excuse a workflow or a document of the root", () =>
+    assert.deepEqual(kinds({ ...code, "vendor/x/.git/HEAD": "x", "vendor/x/.gitignore": "*.md\n.github/\n", "AGENTS.md": "`.github/workflows/ci.yml` `ARCHITECTURE.md`\n" })[1].sort(), [".github/workflows/ci.yml", "ARCHITECTURE.md"]));
+
+  test("many skills do not push out what the instructions import", () => {
+    const skills = Object.fromEntries([...Array(200).keys()].map((i) => [`.claude/skills/s${i}/SKILL.md`, "x\n"]));
+    assert.deepEqual(kinds({ ...code, ...skills, "CLAUDE.md": "@docs/rules.md\n", "docs/rules.md": "`npm run gone`\n" })[0], ["npm run gone"]);
+  });
+
+  test("a skill that the instructions import is part of them", () =>
+    assert.deepEqual(kinds({ ...code, "AGENTS.md": "@.claude/skills/dev/SKILL.md\n", ".claude/skills/dev/SKILL.md": "`npm run gone`\n" })[0], ["npm run gone"]));
+
+  test("a path written short, without spaces, is asked about when nothing is like it", () =>
+    assert.deepEqual(kinds({ ...code, "AGENTS.md": "`src/Inpu….tsx`\n" })[1], ["src/Inpu….tsx"]));
+
+  test("what follows # is not part of the name", () => assert.deepEqual(kinds({ ...code, "docs/a.md": "", "AGENTS.md": "`docs/gone.md # the guide.md`\n" })[1], ["docs/gone.md"]));
+
+  test("rules behind a link inside another folder are counted", () => {
+    const { out } = cli({ "CLAUDE.md": "a\n", "shared/x.md": "b c d\n", ".claude/rules/x/y": link("../../../shared") }, "--json");
+    assert.equal(JSON.parse(out).loaded.words, 4);
+  });
+
+  test("lines of slashes and thousands of names with spaces do not take long", () => {
+    const from = performance.now();
+    checked({ "src/a.js": "", "AGENTS.md": [...Array(50).keys()].map(() => `\`${"/".repeat(9900)}\``).join("\n") });
+    checked({ "src/a.js": "", "AGENTS.md": [...Array(4700).keys()].map((i) => `\`src/${i} ${"a ".repeat(22)}z.md\``).join("\n") });
+    const ms = performance.now() - from;
+    assert.ok(ms < 6000, `${Math.round(ms)} ms`);
+  });
+});

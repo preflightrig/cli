@@ -3,7 +3,7 @@
 // Left out: what is above the repository, a person's own files, and what
 // loads only when it is needed (skills, rules with `paths`, other folders).
 import { posix } from "node:path";
-import { filesIn, insideRepo, namesIn, readText, realPlace, stat } from "./files.js";
+import { insideRepo, namesIn, readText, realPlace, stat } from "./files.js";
 import { readLines } from "./markdown.js";
 
 const MAX_HOPS = 4;
@@ -87,10 +87,21 @@ export function alwaysLoaded(root) {
   // Only without a CLAUDE.md does it read AGENTS.md.
   for (const rel of own.length > 0 ? own : ["AGENTS.md", ".claude/AGENTS.md"]) add(rel, 0);
   // The folders of rules may be links to a place that several projects share.
-  const rules = ".claude/rules";
-  const folders = [rules, ...namesIn(root, rules).map((name) => `${rules}/${name}`)];
-  const all = new Set(folders.flatMap((dir) => filesIn(root, dir, (f) => f.endsWith(".md"), MAX_FILES)));
-  for (const name of namesIn(root, rules)) if (name.endsWith(".md")) all.add(`${rules}/${name}`);
-  for (const rel of [...all].sort()) add(rel, 0, ruleText);
+  const folders = [".claude/rules"];
+  const entered = new Set();
+  const rules = [];
+  while (folders.length > 0 && entered.size < MAX_FILES) {
+    const folder = folders.pop();
+    const real = realPlace(root, folder);
+    if (real === null || entered.has(real)) continue;
+    entered.add(real);
+    for (const name of namesIn(root, folder)) {
+      const rel = `${folder}/${name}`;
+      if (stat(root, rel)?.isDirectory()) folders.push(rel);
+      else if (name.endsWith(".md")) rules.push(rel);
+    }
+  }
+  if (folders.length > 0) isCut = true;
+  for (const rel of rules.sort()) add(rel, 0, ruleText);
   return { words: files.reduce((n, f) => n + f.words, 0), files, ...(isCut && { isCut }) };
 }

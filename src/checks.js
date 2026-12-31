@@ -282,6 +282,7 @@ function byName(ctx, name) {
 }
 const indexOf = (ctx) => (ctx.index ??= indexNames(ctx.root));
 
+const MAX_SPLIT = 1000; // paths with spaces: each word may be where another path starts
 const MAX_SHORT = 5; // pieces
 const MAX_LOOKS = 300; // short paths: each one is compared with every name
 
@@ -397,6 +398,8 @@ function startsHere(ctx, p) {
 /** True when text with spaces starts in a folder of here, and it is not two things, as in "bin/tool docs/a.md" or "src/a and src/b.js". */
 function isSpacedHere(ctx, p) {
   if (!p.ref.includes("/") || !startsHere(ctx, p)) return false;
+  ctx.spacedSeen = (ctx.spacedSeen ?? 0) + 1;
+  if (ctx.spacedSeen > MAX_SPLIT) return false;
   const words = p.ref.split(" ");
   const isThere = (ref) => ref.includes("/") && locate(ctx, { ...p, ref }) !== null;
   const mayStart = (ref) => /^[^/]+\/./.test(ref) && startsHere(ctx, { ...p, ref });
@@ -406,7 +409,9 @@ function isSpacedHere(ctx, p) {
 /** True when a folder here begins as `docs…/plan.md` does. */
 function isShortHere(ctx, p) {
   const [first] = p.ref.split("/");
-  return p.ref.includes("/") && endingLike(ctx, { ref: first, isShort: first.includes("…") }).some((rel) => stat(ctx.root, rel)?.isDirectory());
+  if (!p.ref.includes("/")) return false;
+  if (!first.includes("…")) return placesFor(ctx, { ...p, ref: first }).some((rel) => isFolderInAnyCase(ctx.root, rel));
+  return endingLike(ctx, { ref: first, isShort: true }).some((rel) => stat(ctx.root, rel)?.isDirectory());
 }
 
 function checkPaths(ctx) {
@@ -440,7 +445,7 @@ function checkPath(ctx, p) {
   if (elsewhere) return elsewhere;
   const [first] = p.ref.split("/");
   const hasFolder = placesFor(ctx, { ...p, ref: first }).some((rel) => isFolderInAnyCase(ctx.root, rel));
-  if (!hasFolder && isIgnoredInNested(ctx, p)) return item("ignored-by-git", at);
+  if (!hasFolder && isOnlyCovered(ctx, p) && isIgnoredInNested(ctx, p)) return item("ignored-by-git", at);
   if (p.isShort && !(p.isClear && isShortHere(ctx, p))) return item("path-pattern", at);
   if (p.hasSpaces && !p.isShort && !(p.isClear && isSpacedHere(ctx, p))) return item("path-with-spaces", at);
   // Only the end of a removed path is cited: `config.json` may be another one.
@@ -453,7 +458,7 @@ function checkPath(ctx, p) {
   // Nothing has that name, and the root ignores everything: git cannot be why.
   const isGoneForSure = (hasExtension(p.ref) && !indexOf(ctx).isCut && isOnlyCovered(ctx, p)) || p.isRun;
   // In a skill, as in the instructions of a subfolder, SOUL.md is more often something else.
-  const isOfRoot = ctx.instructions.from(p.file).isRoot && !IS_SKILL.test(p.file);
+  const isOfRoot = ctx.instructions.from(p.file).isRoot && !ctx.instructions.isSkill(p.file);
   if (!p.isShort && !startsHere(ctx, p) && !isGoneForSure && !AGENTS_READ.test(p.ref) && !(isOfRoot && /^[A-Z][A-Z0-9_-]*\.md$/.test(p.ref))) return item("unknown-folder", at);
   return item("missing-path", at, evidenceFor(ctx, p.ref));
 }
@@ -480,6 +485,7 @@ function evidenceFor(ctx, ref) {
 function missingLink(ctx, p, at) {
   const elsewhere = p.fromRoot && placesFor(ctx, { ref: p.fromRoot, file: p.file }).find((rel) => exists(ctx.root, rel));
   if (elsewhere) return item("missing-path", at, [seenIn(elsewhere)]);
+  if (p.isSure && isOnlyCovered(ctx, p)) return item("missing-path", at, evidenceFor(ctx, p.ref)); // a person may have it
   if (p.isSure) return item("broken-link", at, evidenceFor(ctx, p.ref));
   const isHere = p.ref.includes("/") && isFolderInAnyCase(ctx.root, p.ref.split("/")[0]);
   return isHere ? item("missing-path", at, evidenceFor(ctx, p.ref)) : item("unclear-link", at);
@@ -939,18 +945,16 @@ function beforeThe(changed, root) {
   };
 }
 
-const IS_SKILL = /\/SKILL\.md$/;
-
 /** A skill often speaks of any project, so a command that is not here is not a mistake of this one. */
-const inSkill = (i) => (i.code && IS_SKILL.test(i.file ?? "") && CODES[i.code].kind !== "not checked" ? { ...i, code: "skill-command", evidence: [] } : i);
+const inSkill = (ctx, i) => (i.code && ctx.instructions.isSkill(i.file) && CODES[i.code].kind !== "not checked" ? { ...i, code: "skill-command", evidence: [] } : i);
 
 /** Every result about the repository, and what was found as stated. */
 function runChecks(ctx) {
   const items = checkReading(ctx);
-  if (!ctx.instructions.files.some((f) => f.text.trim() && !IS_SKILL.test(f.rel))) return [...items, item("no-instructions", {})];
+  if (!ctx.instructions.files.some((f) => f.text.trim() && !ctx.instructions.isSkill(f.rel))) return [...items, item("no-instructions", {})];
   const paths = checkPaths(ctx);
   ctx.aboutPaths = new Set(paths);
-  return items.concat(paths, checkSpecs(ctx), checkCommands(ctx).map(inSkill), checkDeclared(ctx));
+  return items.concat(paths, checkSpecs(ctx), checkCommands(ctx).map((i) => inSkill(ctx, i)), checkDeclared(ctx));
 }
 
 const isAboutScripts = ({ files }) => [...files].some((rel) => /(^|\/)(package\.json|(GNUm|[Mm])akefile|[^/]+\.mk)$/.test(rel));

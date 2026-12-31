@@ -108,7 +108,7 @@ export function asLink(raw, from) {
 export function asPath(raw) {
   let s = raw.trim();
   // "Plans #2/1.pdf": more signs than a path usually has, but it may be one.
-  if (/ |\/.*!/.test(s) && s.length <= MAX_SPACED && isFileName(s) && /[#;=!]|\s\s/.test(s) && !/[<>{}[\]|$"`*?]|:\/\//.test(s)) return { code: "path-with-spaces", value: s };
+  if (s.length <= MAX_SPACED && (s.includes(" ") || (s.includes("/") && s.includes("!"))) && isFileName(s) && !(s.includes("#") && isFileName(s.split("#")[0].trim())) && /[#;=!]|\s\s/.test(s) && !/[<>{}[\]|$"`*?]|:\/\//.test(s)) return { code: "path-with-spaces", value: s };
   // "`file.md § Section`" and "`file.md#anchor`" name the file.
   s = s.replace(/\s[§#].*$/, "").replace(/#.*$/, "").trim();
   s = s.replace(/^\.\//, "").replace(/:\d+(:\d+)?$/, "");
@@ -126,7 +126,7 @@ export function asPath(raw) {
   if (isPattern(s)) return segments.length > 1 && /^[\w.*-][^\s()$"'`=;|!]*$/.test(s) ? { code: "path-pattern", value: s } : null;
   if (segments.includes("..")) return null;
   if (!isDir && segments.length === 1 && !isFileName(s)) return null;
-  return { ref: s, isDir, ...(s.includes("…") && { isShort: true }) };
+  return { ref: s, isDir, ...(s.includes("…") && { isShort: true, isClear: isDir || isFileName(s) }) };
 }
 
 /**
@@ -221,7 +221,7 @@ const IF_THERE = /^\s*\(?\s*(once|if|when) (it|they) exists?\b/i;
 const CREDITS = /©/;
 const UPSTREAM = /\bupstream\s+$/i;
 const OTHER_ROOT = /\bfrom the ([\w-]+) root\b/i;
-const IN_SKILL = /\/SKILL\.md$/;
+const IN_SKILL = /^\.claude\/skills\/[^/]+\/SKILL\.md$/;
 const LINK_ELSEWHERE = /^\]\((https?:)?\/\//;
 const PLANNED = /\b(planned|proposed|intended) (layout|structure|architecture)\b/i;
 // "In a generated app, `npm run dev`": its scripts are not the ones here.
@@ -450,7 +450,7 @@ function findEverywhere(root) {
   const skills = ownSkills(root);
   toRead.sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : 1));
   const isRead = new Set([...toRead, ...skills]);
-  return { toRead: [".claude/AGENTS.md", ".claude/CLAUDE.md", ...own, ...toRead, ...skills], unread: all.filter((f) => !isRead.has(f)) };
+  return { toRead: [".claude/AGENTS.md", ".claude/CLAUDE.md", ...own, ...toRead], skills, unread: all.filter((f) => !isRead.has(f)) };
 }
 
 /**
@@ -479,7 +479,19 @@ export function readInstructions(root) {
     const rel = realPlace(root, link);
     if (rel) queue.push({ rel, link, depth: 0, by: rel === link ? speaksFrom(rel) : importedBy(speaksFrom(link), rel) });
   }
-  for (let at = 0; at < queue.length; at++) {
+  // Skills go last: they must not take the place of what the instructions import.
+  let hasSkills = false;
+  const skills = new Set();
+  for (let at = 0; at < queue.length || !hasSkills; at++) {
+    if (at === queue.length) {
+      hasSkills = true;
+      for (const rel of everywhere.skills) {
+        if (seen.has(rel)) continue;
+        skills.add(rel);
+        queue.push({ rel, link: rel, depth: 0, by: speaksFrom(rel) });
+      }
+      if (at === queue.length) break;
+    }
     const { rel, link, depth, by } = queue[at];
     if (seen.has(rel)) {
       // Each folder that shares it may be the one that a line is about.
@@ -516,5 +528,5 @@ export function readInstructions(root) {
     linked.push({ rel, text, from: { file: p.file, line: p.line, value: null } });
   }
   const unread = [...overLimit, ...everywhere.unread.filter((rel) => !seen.has(rel))];
-  return { files, linked, unreadable, cut, unread, skippedDocs, from };
+  return { files, linked, unreadable, cut, unread, skippedDocs, from, isSkill: (rel) => skills.has(rel) };
 }
