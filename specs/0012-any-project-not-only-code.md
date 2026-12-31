@@ -47,7 +47,7 @@ What happens there, measured on 2026-12-31:
 ### Proof
 
 - [x] `test/any-project.test.js` has an invented project of that shape. Proof: `test/any-project.test.js`
-- [x] The 40 repositories of the study that were already open give no new false question. They were fetched again on this date. Proof: @gala1234's agent, 2026-12-31: 8 problems and questions before and after, the same ones; 140 paths that were "not checked" now say where they are.
+- [x] The 40 repositories of the study that were already open give no new false question. They were fetched again on this date. Proof: `docs/exam.md`
 - [ ] The real project is read again by its owner, who says if it is of use now.
 
 ## Out of scope

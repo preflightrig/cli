@@ -109,3 +109,11 @@ The slowest of the 30 pilot repositories took 0.21 seconds, start included, on t
 - The sample is small, and the real mistakes come from few repositories: another sample can give another figure.
 - The judges are models. Nobody asked the owners of the repositories.
 - It says nothing about whether agents work better with the tool. That has not been measured.
+
+## Version 0.5.0: not an exam
+
+On 2026-12-31 we ran 0.4.0 and 0.5.0 on 40 public repositories that we had already used while building the tool. It shows that the change adds no noise there. It says nothing about repositories that we have not seen.
+
+- Problems and questions: 8 with each version, the same ones.
+- 140 paths that were "not checked" now say in which folder they are.
+- Only one of the 40 has skills of its own, so reading skills is hardly tested.

@@ -44,7 +44,7 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 ```json
 {
   "schemaVersion": 1,
-  "tool": { "name": "preflightrig", "version": "0.4.0" },
+  "tool": { "name": "preflightrig", "version": "0.5.0" },
   "root": "/work/app",
   "verified": { "paths": 12, "scripts": 2, "specs": 1 },
   "paths": { "checked": 14, "leftOut": 3, "reason": "unknown-folder" },
