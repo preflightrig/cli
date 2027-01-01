@@ -55,7 +55,7 @@ What happens there, measured on 2026-12-31:
 Measured with a prototype on those 40 repositories, before deciding:
 
 - **Words such as "replaces" or "overrides" (asked for as A8).** 12 lines have one and none of them is a decision that replaces another. In the real project there are 32, and many are. A word does not settle it ([decisions/0004](../decisions/0004-facts-decide-doubts-are-asked.md)). The better way is that the project writes it down: a number for each decision and `replaces: 12`. Then a program can say that 12 is still among the instructions. That belongs to the basic kit ([spec 0011](0011-one-place-for-each-truth.md)).
-- **The same count with two values (A9),** "63 of 72" and "65 of 72". It is right once in the real project and never appears in the 40. In any looser form, words like "for" and "only" appear. It can be a question later, only in the strict form; it is not worth being first.
+- **The same count with two values (A9),** such as "7 of 12" and "9 of 12". It is right once in the real project and never appears in the 40. In any looser form, words like "for" and "only" appear. It can be a question later, only in the strict form; it is not worth being first.
 - **Facts that say where they come from (A10).** The strongest of the three, and it can be done by reading text only. It needs a format that people will write, so it has a spec of its own, with the basic kit. This tool would check it.
 - **Names inside a module (A6),** `module.NAME`. Taking any name gives 23 wrong answers in 4 of the 40 repositories (`user.created` is an event, not a name in `user.py`). Only names in capitals may work, and there are too few to know.
 - **Which of two decisions is the good one, and what to move out.** It needs a reader.
