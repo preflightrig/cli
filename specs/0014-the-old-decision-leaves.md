@@ -1,15 +1,14 @@
 ---
-status: active
+status: pending
 owner: "@gala1234"
 date: 2027-01-01
-approved: "@gala1234 2027-01-01"
 ---
 
 # When a decision changes, the old one leaves the file that agents always read
 
 The aim, as an agent wrote it down for the owner on 2026-12-31: a context that rots less, with instructions that are still true, decisions without old versions around them, and an always-loaded file that does not grow without control. The owner asked for this spec: "Sí, las dos" — @gala1234, 2027-01-01.
 
-Approved by @gala1234 on 2027-01-01.
+Approved by @gala1234 on 2027-01-01. The rule is published in `create-preflightrig` 0.2.1. What is open needs time in a real project, so the spec waits here while another one is built.
 
 ## Why
 

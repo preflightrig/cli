@@ -1,7 +1,8 @@
 ---
-status: pending
+status: active
 owner: "@gala1234"
 date: 2027-01-01
+approved: "@gala1234 2027-01-01"
 ---
 
 # A new Astro project starts with the same good practices as a Next.js one, and with guards for what goes wrong in Astro
@@ -113,7 +114,7 @@ Most are sites with content. The main rules of the Next.js kit, about the databa
 ## Decisions
 
 - **Astro after Next.js, one kit for each framework** — @gala1234, 2026-12-25.
-- **Rules from what goes wrong in Astro, and not a copy of the ones of Next.js** — proposed by an agent, 2027-01-01. Waiting for @gala1234.
-- **The build goes inside the guard here, and stays apart in Next.js** — proposed by an agent, 2027-01-01: links can only be checked on the built site, and it takes two or three seconds on the starter. Waiting for @gala1234.
-- **A test build with invented values finds the secrets** — proposed by an independent reviewer and repeated by us, 2027-01-01. The first draft said that nobody saw them. Waiting for @gala1234.
-- **Smaller than the first draft** — proposed by the same reviewer, 2027-01-01: links only for static sites, and fewer rules. Waiting for @gala1234.
+- **Rules from what goes wrong in Astro, and not a copy of the ones of Next.js** — proposed by an agent, 2027-01-01. Approved with the spec, @gala1234 2027-01-01.
+- **The build goes inside the guard here, and stays apart in Next.js** — proposed by an agent, 2027-01-01: links can only be checked on the built site, and it takes two or three seconds on the starter. Approved with the spec, @gala1234 2027-01-01.
+- **A test build with invented values finds the secrets** — proposed by an independent reviewer and repeated by us, 2027-01-01. The first draft said that nobody saw them. Approved with the spec, @gala1234 2027-01-01.
+- **Smaller than the first draft** — proposed by the same reviewer, 2027-01-01: links only for static sites, and fewer rules. Approved with the spec, @gala1234 2027-01-01.
