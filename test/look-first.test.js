@@ -147,24 +147,29 @@ describe("the review", () => {
   for (const out of ["/Users/me/Work final", "/Volumes/D/Work final/plan"]) test(`${out} is outside`, () => assert.deepEqual(checked({ "CLAUDE.md": `\`${out}\`\n` }).left, [`outside-path ${out}`]));
   test("over the limit of words, it does not say that it does not fail", () => assert.doesNotMatch(cli({ "a/x.md": "", "CLAUDE.md": "`a/gone.md` b c\n" }, "--max-words", "1").out, /Questions do not/));
   test("the same name on thousands of lines is looked for once", () => {
-    const said = (n) => [...Array(n).keys()].map(() => "`…/x.md` `Work plan` `y.md`").join("\n");
-    const files = { "CLAUDE.md": said(1) };
-    for (let i = 0; i < 1500; i++) Object.assign(files, { [`a${i}/x.md`]: "", [`a${i}/Work plan/y.md`]: "" });
-    const root = makeRepo(files);
-    const time = () => {
-      const from = performance.now();
-      inspect(root);
-      return performance.now() - from;
+    // How much the lines add, in a repository where that many folders have the name.
+    const added = (folders) => {
+      const said = (n) => [...Array(n).keys()].map(() => "`…/x.md` `Work plan` `y.md`").join("\n");
+      const files = { "CLAUDE.md": said(1) };
+      for (let i = 0; i < folders; i++) Object.assign(files, { [`a${i}/x.md`]: "", [`a${i}/Work plan/y.md`]: "" });
+      const root = makeRepo(files);
+      const time = () => {
+        const from = performance.now();
+        inspect(root);
+        return performance.now() - from;
+      };
+      try {
+        time();
+        const once = time();
+        fs.writeFileSync(path.join(root, "CLAUDE.md"), said(4000));
+        return time() - once;
+      } finally {
+        removeRepo(root);
+      }
     };
-    try {
-      // Reading the folders takes its time, more on a slow disk: what counts is what the lines add.
-      time();
-      const once = time();
-      fs.writeFileSync(path.join(root, "CLAUDE.md"), said(6000));
-      const more = time() - once;
-      assert.ok(more < 3000, `${Math.round(more)} ms more`);
-    } finally {
-      removeRepo(root);
-    }
+    // It is compared with the same machine, and not with a number of seconds: some are ten times slower.
+    const few = added(5);
+    const many = added(1500);
+    assert.ok(many < 4 * few + 300, `${Math.round(many)} ms with many folders, ${Math.round(few)} ms with few`);
   });
 });
