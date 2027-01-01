@@ -95,6 +95,15 @@ Most are sites with content. The main rules of the Next.js kit, about the databa
 - [ ] One ordinary task (a new page with content) done by an agent ends with the guard green and without a guard changed.
 - [ ] A person who works with Astro reviews the rules, or the README says that nobody has.
 
+### What the trial outside the starter showed (2027-01-01)
+
+- **Public projects.** 44 different ones, built with no network and no access to the files of the computer. 39 were looked at; the others did not install, or already had a file with the name of one of ours. Ten kinds of false alarm of the kit came out, and each one has a case now: fonts that a style sheet imports, icons asked for by name, links inside an example of code, a test of a page, a comment that turns off an unknown rule, functions of the host, modules that an integration makes, speculation rules, the type of what a page answers, and programs of `public/`.
+- **It also found real ones**: images and icons that are not there, and a link to `24.PNG` when the file is `24.png`, which works on a Mac and not on many servers.
+- **What this does not show.** We read the alarms that looked doubtful, and not every one: there is no count of right and wrong for each rule, so that criterion is not met. Several sites ask the network for something when they are built, and there links and secrets were not checked.
+- **Still wrong:** an address that only a server program answers is called broken, and a private variable that is published on purpose needs another name.
+- **A real website of the owner**, in a copy: one alarm, right and small. Of eight things broken on purpose, the kit saw eight. The checks that the website runs on the computer saw four, and a fifth, the copied component, only because nobody used it. Those checks also look at things that the kit does not: the colours, accessibility in a browser, and speed.
+- **An ordinary task.** An agent that did not know the kit added a page with content to the blog starter. It ended with the guard green and no guard changed. It is one task, so it does not show that the kit helps.
+
 ## What it will not do
 
 - Say that a page looks right, is fast, or is accessible. Of accessibility it sees only what can be read in the code.
