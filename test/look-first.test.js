@@ -1,6 +1,8 @@
 // specs/0013-look-first-and-say-it-all.md
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { inspect } from "../src/checks.js";
 import { run } from "../src/cli.js";
 import { link, makeRepo, removeRepo } from "./helpers.js";
@@ -144,15 +146,23 @@ describe("the review", () => {
   });
   for (const out of ["/Users/me/Work final", "/Volumes/D/Work final/plan"]) test(`${out} is outside`, () => assert.deepEqual(checked({ "CLAUDE.md": `\`${out}\`\n` }).left, [`outside-path ${out}`]));
   test("over the limit of words, it does not say that it does not fail", () => assert.doesNotMatch(cli({ "a/x.md": "", "CLAUDE.md": "`a/gone.md` b c\n" }, "--max-words", "1").out, /Questions do not/));
-  test("the same name on thousands of lines does not take long", () => {
-    const files = { "CLAUDE.md": [...Array(6000).keys()].map(() => "`…/x.md` `Work plan` `y.md`").join("\n") };
+  test("the same name on thousands of lines is looked for once", () => {
+    const said = (n) => [...Array(n).keys()].map(() => "`…/x.md` `Work plan` `y.md`").join("\n");
+    const files = { "CLAUDE.md": said(1) };
     for (let i = 0; i < 1500; i++) Object.assign(files, { [`a${i}/x.md`]: "", [`a${i}/Work plan/y.md`]: "" });
     const root = makeRepo(files);
-    try {
+    const time = () => {
       const from = performance.now();
       inspect(root);
-      const ms = performance.now() - from;
-      assert.ok(ms < 4000, `${Math.round(ms)} ms`);
+      return performance.now() - from;
+    };
+    try {
+      // Reading the folders takes its time, more on a slow disk: what counts is what the lines add.
+      time();
+      const once = time();
+      fs.writeFileSync(path.join(root, "CLAUDE.md"), said(6000));
+      const more = time() - once;
+      assert.ok(more < 3000, `${Math.round(more)} ms more`);
     } finally {
       removeRepo(root);
     }
