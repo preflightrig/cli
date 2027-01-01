@@ -92,3 +92,69 @@ describe("the whole answer", () => {
     assert.doesNotMatch(cli(files).out, says);
   });
 });
+
+function changed(before, after, ...args) {
+  // A list of names: what is not there any more was removed by the change.
+  const root = makeRepo(after);
+  try {
+    let out = "";
+    const names = Object.keys(before).filter((f) => !(f in after)).join("\n");
+    const code = run(["check", "--changed", "-", "--json", ...args], { cwd: root, env: {}, isTTY: false, stdin: () => `${names}\n`, stdout: (s) => (out += s), stderr: () => {} });
+    return { code, ...JSON.parse(out) };
+  } finally {
+    removeRepo(root);
+  }
+}
+
+// What an independent reviewer broke, 2027-01-01.
+describe("the review", () => {
+  test("…/guide.md is not the one of the root", () => {
+    const after = { "CLAUDE.md": "Each folder has `…/guide.md`.\n", "docs/guide.md": "" };
+    assert.equal(changed({ ...after, "guide.md": "" }, after).code, 0);
+  });
+  test("…/x does not hide the same path written whole", () => {
+    assert.deepEqual(checked({ "src/b.ts": "", "CLAUDE.md": "Read `…/src/a.ts` and `src/a.ts`.\n" }).asked, ["missing-path src/a.ts"]);
+    assert.deepEqual(checked({ "docs/specs/README.md": "", "CLAUDE.md": "Do not edit `.../docs/specs/`.\n\nThe specs are in `docs/specs/`.\n" }).asked, ["empty-spec-folder docs/specs"]);
+  });
+  for (const text of ["Press `Choose meal-plans`.", "Press `Open pre-tickets`.", "Each package keeps its own in `…/specs/`."])
+    test(`nothing is asked: ${text}`, () => assert.deepEqual(checked({ "src/a.ts": "", "CLAUDE.md": `${text}\n` }).asked, []));
+  test('"for example from" is an example', () => assert.deepEqual(checked({ "src/a.ts": "", "CLAUDE.md": "Use relative imports, for example from `src/thing.ts`.\n" }).left, ["later-path src/thing.ts"]));
+  test("generated from the file, and from two", () => {
+    assert.deepEqual(checked({ "src/a.ts": "", "CLAUDE.md": "It is generated from the file `src/gone.ts`.\n" }).asked, ["missing-path src/gone.ts"]);
+    assert.deepEqual(checked({ "src/a.ts": "", "CLAUDE.md": "It is generated from `src/one.ts` and `src/two.ts`.\n" }).asked, ["missing-path src/one.ts", "missing-path src/two.ts"]);
+  });
+  test("a source that the change removed is a line to read again, as in 0.5.0", () => {
+    const after = { "CLAUDE.md": "Generated from `src/old.ts`.\n", "src/a.ts": "" };
+    const out = changed({ ...after, "src/old.ts": "" }, after);
+    assert.deepEqual([out.code, out.review.map((i) => i.code)], [0, ["names-removed-file"]]);
+  });
+  test("--all has every line", () => {
+    const files = { "a/x.md": "", "CLAUDE.md": "Never use `a/n.md`.\n\nNever use `a/n.md`.\n" };
+    const [{ examples }] = JSON.parse(cli(files, "--json", "--all").out).notChecked.filter((i) => i.code === "negated-line");
+    assert.deepEqual(examples, [{ file: "CLAUDE.md", line: 1, value: "a/n.md", also: [{ file: "CLAUDE.md", line: 3 }] }]);
+  });
+  test("--all with --changed has what was found", () => {
+    const after = { "CLAUDE.md": "`docs/a.md`\n", "docs/a.md": "" };
+    assert.deepEqual(changed({ ...after, "b.md": "" }, after, "--all").found.map((i) => i.value), ["docs/a.md"]);
+  });
+  test("python_gen.py is not Python", () => {
+    const files = { "examples/x/.git/HEAD": "x", "CLAUDE.md": "`tools/bin/python_gen.py`\n" };
+    for (const d of ["examples/x", "p", "q"]) files[`${d}/tools/bin/python_gen.py`] = "";
+    assert.deepEqual(checked(files).left, ["partial-path tools/bin/python_gen.py"]);
+  });
+  for (const out of ["/Users/me/Work final", "/Volumes/D/Work final/plan"]) test(`${out} is outside`, () => assert.deepEqual(checked({ "CLAUDE.md": `\`${out}\`\n` }).left, [`outside-path ${out}`]));
+  test("over the limit of words, it does not say that it does not fail", () => assert.doesNotMatch(cli({ "a/x.md": "", "CLAUDE.md": "`a/gone.md` b c\n" }, "--max-words", "1").out, /Questions do not/));
+  test("the same name on thousands of lines does not take long", () => {
+    const files = { "CLAUDE.md": [...Array(6000).keys()].map(() => "`…/x.md` `Work plan` `y.md`").join("\n") };
+    for (let i = 0; i < 1500; i++) Object.assign(files, { [`a${i}/x.md`]: "", [`a${i}/Work plan/y.md`]: "" });
+    const root = makeRepo(files);
+    try {
+      const from = performance.now();
+      inspect(root);
+      const ms = performance.now() - from;
+      assert.ok(ms < 4000, `${Math.round(ms)} ms`);
+    } finally {
+      removeRepo(root);
+    }
+  });
+});

@@ -34,11 +34,11 @@ const header = (version) => ({ schemaVersion: SCHEMA_VERSION, tool: { name: "pre
 /** What was not checked, by reason: how many, and a few to look at. Files that were not read are all named. */
 function byReason(items, isAll) {
   const reasons = new Map();
-  for (const { code, file, line, value, places } of items) {
+  for (const { code, file, line, value, places, also } of items) {
     if (!reasons.has(code)) reasons.set(code, { code, count: 0, examples: [] });
     const reason = reasons.get(code);
     reason.count++;
-    if (isAll || reason.examples.length < (code === UNREAD ? MAX_ITEMS : MAX_EXAMPLES)) reason.examples.push({ file, line, value, ...(places && { places }) });
+    if (isAll || reason.examples.length < (code === UNREAD ? MAX_ITEMS : MAX_EXAMPLES)) reason.examples.push({ file, line, value, ...(places && { places }), ...(isAll && also?.length > 0 && { also }) });
   }
   return [...reasons.values()];
 }
@@ -149,7 +149,8 @@ export function formatText(report, { color = false } = {}) {
     ...(report.review ?? []).map((i) => lines(i, p("bold", "→"), p)),
     ...(report.alreadyThere?.length > 0 ? [report.alreadyThere.slice(0, MAX_PLACES).map((i) => p("dim", `· ${headOf(i)}`))] : []),
   ].flatMap((l) => [...l, ""]);
-  const isOnlyAsked = report.questions.length > 0 && report.problems.length === 0 && !report.isStrict;
+  const isOver = report.maxWords !== null && report.maxWords !== undefined && report.loaded?.words > report.maxWords;
+  const isOnlyAsked = !isOver && report.questions.length > 0 && report.problems.length === 0 && !report.isStrict;
   const note = isOnlyAsked ? " Questions do not make it fail; with --strict they do." : "";
   return `${[...out, summary(report, p) + note].join("\n")}\n`;
 }

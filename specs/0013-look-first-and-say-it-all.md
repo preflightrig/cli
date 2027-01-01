@@ -46,7 +46,7 @@ That agent checked the answer by hand. What `check` said it had found was right,
 
 - [x] On the 40 public repositories: every new question is read by hand, and there are not more wrong than right among them. There are no new ones: the same 8 results. 32 more paths are found in another folder. Proof: `docs/exam.md`
 - [x] No problem of 0.5.0 disappears. No question does, unless its path is in some folder. Proof: `docs/exam.md`
-- [ ] An independent reviewer compares it with 0.5.0 on generated repositories.
+- [x] An independent reviewer compares it with 0.5.0 on generated repositories. It broke the first version in nine ways; each one is corrected, and its generated repositories were run again with the final code: no result lost, and no new failure. Proof: `test/look-first.test.js`
 
 ## Out of scope
 
@@ -60,3 +60,4 @@ That agent checked the answer by hand. What `check` said it had found was right,
 - **Look first, excuse later** — proposed by an agent, 2027-01-01. Approved with the spec, @gala1234 2027-01-01.
 - **Links, other repositories and optional paths stay as they are** — found by an independent reviewer, 2027-01-01: with "look first" for everything, a broken link ended with exit 0 and all the tests passed.
 - **`--all` and not a longer `--json`** — proposed by an agent, 2027-01-01: a big repository would fill the context of the agent that asks. Approved with the spec, @gala1234 2027-01-01.
+- **Known limit: `/home/settings/profile` is said to be outside the project,** and it may be a route — 2027-01-01. It is only a reason for not checking it.
