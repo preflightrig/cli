@@ -32,30 +32,32 @@ function toJson(object) {
 const header = (version) => ({ schemaVersion: SCHEMA_VERSION, tool: { name: "preflightrig", version } });
 
 /** What was not checked, by reason: how many, and a few to look at. Files that were not read are all named. */
-function byReason(items) {
+function byReason(items, isAll) {
   const reasons = new Map();
   for (const { code, file, line, value, places } of items) {
     if (!reasons.has(code)) reasons.set(code, { code, count: 0, examples: [] });
     const reason = reasons.get(code);
     reason.count++;
-    if (reason.examples.length < (code === UNREAD ? MAX_ITEMS : MAX_EXAMPLES)) reason.examples.push({ file, line, value, ...(places && { places }) });
+    if (isAll || reason.examples.length < (code === UNREAD ? MAX_ITEMS : MAX_EXAMPLES)) reason.examples.push({ file, line, value, ...(places && { places }) });
   }
   return [...reasons.values()];
 }
 
-export function formatJson({ version, root, verified, changed, notChecked, paths, loaded, maxWords = null, ...lists }) {
+export function formatJson({ version, root, verified, changed, notChecked, paths, loaded, maxWords = null, found, isAll = false, ...lists }) {
+  const max = isAll ? Infinity : MAX_ITEMS;
   const present = LISTS.filter((name) => lists[name]);
-  const left = present.map((name) => [name, lists[name].length - MAX_ITEMS]).filter(([, n]) => n > 0);
+  const left = present.map((name) => [name, lists[name].length - max]).filter(([, n]) => n > 0);
   const used = new Set(present.flatMap((name) => lists[name].map((i) => i.code)));
   return toJson({
     ...header(version),
     root,
     ...(verified && { verified }),
     ...(paths && { paths }),
-    ...(loaded && { loaded: { ...loaded, ...(maxWords !== null && { limit: maxWords }), files: loaded.files.slice(0, MAX_ITEMS) } }),
+    ...(loaded && { loaded: { ...loaded, ...(maxWords !== null && { limit: maxWords }), files: loaded.files.slice(0, max) } }),
     ...(changed && { changed }),
-    ...Object.fromEntries(present.map((name) => [name, lists[name].slice(0, MAX_ITEMS)])),
-    notChecked: byReason(notChecked),
+    ...Object.fromEntries(present.map((name) => [name, lists[name].slice(0, max)])),
+    ...(isAll && { found }),
+    notChecked: byReason(notChecked, isAll),
     ...(left.length > 0 && { omitted: Object.fromEntries(left) }),
     help: Object.fromEntries([...used].map((code) => [code, `${CODES[code].says} ${CODES[code].advice}`])),
   });
@@ -147,5 +149,7 @@ export function formatText(report, { color = false } = {}) {
     ...(report.review ?? []).map((i) => lines(i, p("bold", "→"), p)),
     ...(report.alreadyThere?.length > 0 ? [report.alreadyThere.slice(0, MAX_PLACES).map((i) => p("dim", `· ${headOf(i)}`))] : []),
   ].flatMap((l) => [...l, ""]);
-  return `${[...out, summary(report, p)].join("\n")}\n`;
+  const isOnlyAsked = report.questions.length > 0 && report.problems.length === 0 && !report.isStrict;
+  const note = isOnlyAsked ? " Questions do not make it fail; with --strict they do." : "";
+  return `${[...out, summary(report, p) + note].join("\n")}\n`;
 }

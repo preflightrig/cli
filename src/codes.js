@@ -90,7 +90,7 @@ export const CODES = {
   "ignored-by-git": notChecked("paths ignored by git"),
   "other-repository": notChecked("paths and commands described as belonging to something else"),
   "unreadable-path": notChecked("paths behind a link out of the repository or without permission"),
-  "outside-path": notChecked("paths above the repository"),
+  "outside-path": notChecked("paths outside the repository"),
   "path-pattern": notChecked("paths written as patterns or templates"),
   "negated-line": notChecked("paths and commands in lines that may say they are not there, or not to use them"),
   "unknown-folder": notChecked("paths whose first folder is not here"),

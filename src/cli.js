@@ -31,6 +31,7 @@ Usage:
                                     tell old mistakes from new ones
 Options:
   --json      Print the result as JSON
+  --all       With --json: every path found and every one not checked
   --strict    Fail on questions too
   --max-words <n>  Fail when Claude Code always loads more words than that
   --no-animation  No test tube (only a person at a terminal sees it)
@@ -99,10 +100,11 @@ function dispatch(args, io) {
   if (limitAt >= 0 && at >= 0) return misused("--max-words is about all the instructions: use it without --changed");
   if (limitAt >= 0) rest.splice(limitAt, 2);
   const options = rest.filter((a) => a.startsWith("-"));
-  const unknown = options.find((o) => !["--json", "--strict", "--no-animation"].includes(o));
+  const unknown = options.find((o) => !["--json", "--all", "--strict", "--no-animation"].includes(o));
   if (unknown) {
     return misused(`Unknown option "${visible(unknown)}". Run: npx preflightrig --help`);
   }
+  if (options.includes("--all") && !options.includes("--json")) return misused("--all goes with --json");
   const dirs = rest.filter((a) => !a.startsWith("-"));
   if (dirs.length > 1) {
     return misused("Pass one directory at most.");
@@ -128,6 +130,8 @@ function dispatch(args, io) {
   }
   const report = {
     maxWords: maxWords === null ? null : Number(maxWords),
+    isAll: options.includes("--all"),
+    isStrict: options.includes("--strict"),
     version: VERSION,
     root,
     ...inspect(root, changed),

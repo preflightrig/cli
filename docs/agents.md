@@ -44,7 +44,7 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 ```json
 {
   "schemaVersion": 1,
-  "tool": { "name": "preflightrig", "version": "0.5.0" },
+  "tool": { "name": "preflightrig", "version": "0.5.1" },
   "root": "/work/app",
   "verified": { "paths": 12, "scripts": 2, "specs": 1 },
   "paths": { "checked": 14, "leftOut": 3, "reason": "unknown-folder" },
@@ -72,7 +72,8 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 - `paths` says how many were looked for and how many were left out, with the reason that most of them share. `loaded` is what Claude Code reads at the start of every session; `--max-words 2000` makes the command fail above that and adds `limit`. `isCut` is there when there was too much to count.
 - An example in `notChecked` has `places` when several folders end like the path.
 - With `--changed` there are also `review` and `changed` (`{ paths, outside }`), and there is no `verified`, `paths` or `loaded`. With a diff there is also `alreadyThere`.
-- A list has up to 200 items. When there are more, `omitted` says how many.
+- `--all` adds `found`, with every path that is where it is written (`{ file, line, value, place }`), and lifts the limits: three examples for each reason, and 200 items in each list.
+- Without `--all`, a list has up to 200 items. When there are more, `omitted` says how many.
 - An error is `{ schemaVersion, tool, error: { code, message } }`, where `code` is `usage` or `internal`.
 - Removing or renaming a field or a code raises `schemaVersion`. Adding one does not.
 

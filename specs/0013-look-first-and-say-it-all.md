@@ -23,29 +23,29 @@ That agent checked the answer by hand. What `check` said it had found was right,
 
 ### 1. Look first
 
-- [ ] A path in code marks that is in one other folder is `foundElsewhere`, also when the sentence has a "not" (`negated-line`) or a "creates" (`later-path`). Its text says that a file with that name is there, not that it is the one meant.
-- [ ] One that is in several folders is `partial-path`, also with those words.
-- [ ] **A link keeps its result.** `[guide](docs/guide.md)` is broken although `old/docs/guide.md` exists.
-- [ ] What the sentence places in another repository or another folder, or says that is optional, keeps its reason.
-- [ ] In "generated from X", X is what it is made from: if it is nowhere, it is a question. The same in Spanish, "se genera desde X".
-- [ ] With `--changed`, a path that the change removed gives the same result as in 0.5.0.
-- [ ] `.venv/bin/python` is found when it is in a repository inside the project, as it is now when it is at the root.
+- [x] A path in code marks that is in one other folder is `foundElsewhere`, also when the sentence has a "not" (`negated-line`) or a "creates" (`later-path`). Its text says that a file with that name is there, not that it is the one meant. Proof: `test/look-first.test.js`
+- [x] One that is in several folders is `partial-path`, also with those words. Proof: `test/look-first.test.js`
+- [x] **A link keeps its result.** `[guide](docs/guide.md)` is broken although `old/docs/guide.md` exists. Proof: `test/look-first.test.js`
+- [x] What the sentence places in another repository or another folder, or says that is optional, keeps its reason. Proof: `test/look-first.test.js`
+- [x] In "generated from X", X is what it is made from: if it is nowhere, it is a question. The same in Spanish, "se genera desde X". Proof: `test/look-first.test.js`
+- [x] With `--changed`, a path that the change removed gives the same result as in 0.5.0. Proof: `test/look-first.test.js`
+- [x] `.venv/bin/python` is found when it is in a repository inside the project, as it is now when it is at the root. Proof: `test/look-first.test.js`
 
 ### 2. Nothing without a trace
 
-- [ ] `…/guide.md` is looked for by its end, as `docs…/guide.md` is.
-- [ ] A path of the computer (`/Users/`, `/home/`, `/Volumes/`, `~/`, `C:\`) has its own reason: it is outside the project. It is never opened. `/api/users` is not one: it may be a route, and nothing is said of it, as now.
-- [ ] A name with spaces and without `/`, in code marks, is found when a folder has exactly that name. When none has it, nothing is said: code marks also hold the text of a button.
+- [x] `…/guide.md` is looked for by its end, as `docs…/guide.md` is. Proof: `test/look-first.test.js`
+- [x] A path of the computer (`/Users/`, `/home/`, `/Volumes/`, `~/`, `C:\`) has its own reason: it is outside the project. It is never opened. `/api/users` is not one: it may be a route, and nothing is said of it, as now. Proof: `test/look-first.test.js`
+- [x] A name with spaces and without `/`, in code marks, is found when a folder has exactly that name. When none has it, nothing is said: code marks also hold the text of a button. Proof: `test/look-first.test.js`
 
 ### 3. The whole answer
 
-- [ ] `--all`, with `--json`, lists every path found as stated and every result not checked, without the limit of three. Without `--all`, no field of `--json` changes its name or its meaning.
-- [ ] When there are questions and no problems, the text says that they do not make the command fail, and that `--strict` does. With `--strict`, it does not say it.
+- [x] `--all`, with `--json`, lists every path found as stated and every result not checked, without the limit of three. Without `--all`, no field of `--json` changes its name or its meaning. Proof: `test/look-first.test.js`
+- [x] When there are questions and no problems, the text says that they do not make the command fail, and that `--strict` does. With `--strict`, it does not say it. Proof: `test/look-first.test.js`
 
 ### 4. It does not get worse
 
-- [ ] On the 40 public repositories: every new question is read by hand, and there are not more wrong than right among them.
-- [ ] No problem of 0.5.0 disappears. No question does, unless its path is in some folder.
+- [x] On the 40 public repositories: every new question is read by hand, and there are not more wrong than right among them. There are no new ones: the same 8 results. 32 more paths are found in another folder. Proof: `docs/exam.md`
+- [x] No problem of 0.5.0 disappears. No question does, unless its path is in some folder. Proof: `docs/exam.md`
 - [ ] An independent reviewer compares it with 0.5.0 on generated repositories.
 
 ## Out of scope

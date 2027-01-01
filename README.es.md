@@ -86,6 +86,7 @@ npx preflightrig check ../otro      # otra carpeta
 npx preflightrig check --changed -  # solo lo que afecta a un cambio
 npx preflightrig check --json       # para programas y agentes
 npx preflightrig check --strict     # falla también si hay preguntas
+npx preflightrig check --json --all   # todas las rutas encontradas y las no comprobadas
 npx preflightrig check --max-words 2000  # falla si se cargan siempre más palabras
 npx preflightrig check --no-animation
 ```
@@ -143,7 +144,7 @@ npm audit signatures
 **`npx preflightrig` descarga del registro público en cada uso.** Donde eso esté bloqueado, replica el paquete en tu registro interno (Artifactory, Nexus, Verdaccio…) e instala una versión exacta como dependencia de desarrollo, para que tu lockfile fije su hash de integridad:
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts preflightrig@0.5.0
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.5.1
 npx --no-install preflightrig check   # nunca sale a la red
 ```
 

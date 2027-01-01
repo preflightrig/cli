@@ -86,6 +86,7 @@ npx preflightrig check ../other     # another directory
 npx preflightrig check --changed -  # only what a change concerns
 npx preflightrig check --json       # for programs and agents
 npx preflightrig check --strict     # fail on questions too
+npx preflightrig check --json --all   # every path found, and every one not checked
 npx preflightrig check --max-words 2000  # fail when more words than that are always loaded
 npx preflightrig check --no-animation
 ```
@@ -143,7 +144,7 @@ npm audit signatures
 **`npx preflightrig` downloads from the public registry on each run.** Where that is blocked, mirror the package in your internal registry (Artifactory, Nexus, Verdaccio…) and install an exact version as a dev dependency, so your lockfile pins its integrity hash:
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts preflightrig@0.5.0
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.5.1
 npx --no-install preflightrig check   # never reaches the network
 ```
 
