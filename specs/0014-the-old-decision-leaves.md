@@ -14,7 +14,7 @@ In a real project that is not software, the file that Claude Code always loads h
 
 `preflightrig check` finds nothing wrong there, and it is right: no path is broken.
 
-Anthropic says the same of any project: keep each file short, and when two instructions contradict each other, Claude may pick one arbitrarily ([documentation](https://code.claude.com/docs/en/memory)). It does not say how to keep a file that way when somebody decides something every day.
+Anthropic says the same of any project: keep each file short, and when two instructions contradict each other, Claude may pick one arbitrarily ([documentation](https://code.claude.com/docs/en/memory)). Claude Code also has `/doctor prompt-audit`, where Claude looks for outdated and conflicting instructions and proposes changes. We do not repeat that: it cleans a file now and then. This spec is about not piling up between one cleaning and the next.
 
 Tools that number decisions and link them exist already, for example [adrs](https://docs.rs/crate/adrs-core/0.7.4) and [decision-cli](https://github.com/kurdin/decision-cli). So we try the simplest thing first.
 
@@ -48,7 +48,8 @@ With these around it:
 
 ### 2. Moving a project that already has a pile
 
-- [ ] One page tells an agent how: it works on a copy, moves text and deletes nothing, and asks the owner about the pairs it is not sure of, ten at most each time.
+- [ ] First, `/doctor prompt-audit` on a copy, and what it finds is written down. If it is enough to move the pile, there is no page of ours.
+- [ ] If it is not, one page tells an agent how: it works on a copy, moves text and deletes nothing, and asks the owner about the pairs it is not sure of, ten at most each time.
 - [ ] Tried with an invented pile: every sentence is afterwards in the instructions or in the history.
 - [ ] The real project does it when its owner says so. After two weeks, they say how many times something old was used, and what got in the way.
 
