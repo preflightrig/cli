@@ -8,6 +8,8 @@ date: 2027-01-01
 
 The aim, as an agent wrote it down for the owner on 2026-12-31: a context that rots less, with instructions that are still true, decisions without old versions around them, and an always-loaded file that does not grow without control. The owner asked for this spec: "Sí, las dos" — @gala1234, 2027-01-01.
 
+Approved by @gala1234 on 2027-01-01. It waits here because only one spec is active at a time; its trial is prepared meanwhile.
+
 ## Why
 
 In a real project that is not software, the file that Claude Code always loads has many thousands of words. Dozens of sentences in it say that they replace or overrule something, and the old text stays beside the new. The agent that works there told us that it once applied an old rule, and the owner had to correct it. That is one case, told by the agent, not a measure.
@@ -72,6 +74,6 @@ With these around it:
 
 ## Decisions
 
-- **The simplest rule first, without numbers** — proposed by an independent reviewer, 2027-01-01. The first draft numbered each decision and checked the links with a program. Its trial could hardly fail, because it compared a file with the old text and one without it. Waiting for @gala1234.
-- **The owner never numbers or moves anything** — proposed by an agent, 2027-01-01. Waiting for @gala1234.
-- **A trial before publishing, which may say that nothing is needed** — proposed by an agent, 2027-01-01. Waiting for @gala1234.
+- **The simplest rule first, without numbers** — proposed by an independent reviewer, 2027-01-01. The first draft numbered each decision and checked the links with a program. Its trial could hardly fail, because it compared a file with the old text and one without it. Approved with the spec, @gala1234 2027-01-01.
+- **The owner never numbers or moves anything** — proposed by an agent, 2027-01-01. Approved with the spec, @gala1234 2027-01-01.
+- **A trial before publishing, which may say that nothing is needed** — proposed by an agent, 2027-01-01. Approved with the spec, @gala1234 2027-01-01.

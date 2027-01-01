@@ -1,7 +1,8 @@
 ---
-status: pending
+status: active
 owner: "@gala1234"
 date: 2027-01-01
+approved: "@gala1234 2027-01-01"
 version: 0.5.1
 ---
 
@@ -56,6 +57,6 @@ That agent checked the answer by hand. What `check` said it had found was right,
 
 ## Decisions
 
-- **Look first, excuse later** — proposed by an agent, 2027-01-01. Waiting for @gala1234.
+- **Look first, excuse later** — proposed by an agent, 2027-01-01. Approved with the spec, @gala1234 2027-01-01.
 - **Links, other repositories and optional paths stay as they are** — found by an independent reviewer, 2027-01-01: with "look first" for everything, a broken link ended with exit 0 and all the tests passed.
-- **`--all` and not a longer `--json`** — proposed by an agent, 2027-01-01: a big repository would fill the context of the agent that asks. Waiting for @gala1234.
+- **`--all` and not a longer `--json`** — proposed by an agent, 2027-01-01: a big repository would fill the context of the agent that asks. Approved with the spec, @gala1234 2027-01-01.

@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 owner: "@gala1234"
 date: 2026-12-31
 approved: "@gala1234 2026-12-31"
@@ -48,7 +48,7 @@ What happens there, measured on 2026-12-31:
 
 - [x] `test/any-project.test.js` has an invented project of that shape. Proof: `test/any-project.test.js`
 - [x] The 40 repositories of the study that were already open give no new false question. They were fetched again on this date. Proof: `docs/exam.md`
-- [ ] The real project is read again by its owner, who says if it is of use now.
+- [x] The real project is read again with 0.5.0. The agent that works there says "it is of some use": what it finds is right, and it does not touch what rots there. What follows is in specs 0013 and 0014. The owner closed the spec with that verdict. Proof: @gala1234 2027-01-01
 
 ## Out of scope
 
