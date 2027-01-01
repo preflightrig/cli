@@ -68,7 +68,7 @@ Most are sites with content. The main rules of the Next.js kit, about the databa
 - [ ] **Links and images inside the site** that are not there fail, also on a page that nobody links to. The network is never used: links to other websites are not looked at.
 - [ ] If the checker looked at no link, the guard fails.
 - [ ] `base`, `trailingSlash` and `build.format` have their own cases. An independent reviewer got 39 false alarms out of 56 links with only `base` in the configuration.
-- [ ] In a site with an adapter, links are "not checked", and the guard says so. It is never silent.
+- [ ] In a site with pages made on request, links are "not checked", and so are the secrets in those pages, and the guard says so. It is never silent.
 - [ ] **A secret in the published site fails.** The guard builds with an invented value in the place of each variable that the code reads and that is not `PUBLIC_`, and then looks for that value in the result. `.env` is not read, and the message names the variable and the page. We tried it: it found a secret that had passed through a constant.
 - [ ] That test build can break a site that needs the real key to fetch its content. Then the guard says that this was not checked, and why. It does not fail, and it does not pass in silence.
 
@@ -98,6 +98,8 @@ Most are sites with content. The main rules of the Next.js kit, about the databa
 ## What it will not do
 
 - Say that a page looks right, is fast, or is accessible. Of accessibility it sees only what can be read in the code.
+- See links with the full address of the site, the image for social networks, the address of a form, or a place inside a page (`#part`).
+- Stop an integration that sends something out when the site is built: the guard builds the site too, so it runs again.
 - See a secret that is changed before it is published (encoded, or cut), or one that is written by hand in the code.
 - See who may do what, or data that nobody validates, in the sites that run on a server.
 
@@ -118,4 +120,5 @@ Most are sites with content. The main rules of the Next.js kit, about the databa
 - **The build goes inside the guard here, and stays apart in Next.js** — proposed by an agent, 2027-01-01: links can only be checked on the built site, and it takes two or three seconds on the starter. Approved with the spec, @gala1234 2027-01-01.
 - **A test build with invented values finds the secrets** — proposed by an independent reviewer and repeated by us, 2027-01-01. The first draft said that nobody saw them. Approved with the spec, @gala1234 2027-01-01.
 - **The links are checked by a small program of the kit, and not by linkinator** — by an agent, 2027-01-01, while building it. linkinator gives false alarms as soon as the site has a `base` or makes its pages as files, because it does not know the configuration. Astro itself tells our program where the pages are and how they are made. It is offline, and one package less.
+- **The test build happens in a copy outside the project** — found by an independent reviewer, repeated and corrected by us, 2027-01-01. The first version shared the cache of Astro with the real build: an invented value could be published by the next real build, and the next run of the guard did not see the secret. Some hosts also wrote in the project.
 - **Smaller than the first draft** — proposed by the same reviewer, 2027-01-01: links only for static sites, and fewer rules. Approved with the spec, @gala1234 2027-01-01.
