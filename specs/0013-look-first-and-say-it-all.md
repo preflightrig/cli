@@ -11,9 +11,9 @@ An agent that works in a real project, not software, tried 0.5.0 and answered "i
 
 ## Why
 
-That agent checked the answer by hand. What `check` said it had found was right, all 33 paths and the count of words. What it said it had **not** checked was often wrong:
+That agent checked the answer by hand. What `check` said it had found was right, the paths and the count of words. What it said it had **not** checked was often wrong:
 
-- **The reason was wrong for at least seven paths that exist.** They are names without a folder, in sentences with a "not" about something else, in `a → b → c`, or in "generated from X". The cause is the order: when a path is not where it is written, the words of the sentence are read before looking in the other folders.
+- **The reason was wrong for several paths that exist.** They are names without a folder, in sentences with a "not" about something else, in `a → b → c`, or in "generated from X". The cause is the order: when a path is not where it is written, the words of the sentence are read before looking in the other folders.
 - **Some paths leave no trace**: one that starts with `…/`, and an absolute one outside the project. We reproduced both with an invented project.
 - **The answer cannot be audited.** `--json` gives three examples for each reason, and does not list the paths found as stated.
 - **It was read as a check that never fails.** `--strict` fails on questions since 0.3, and nothing in the answer says so.
@@ -22,8 +22,10 @@ That agent checked the answer by hand. What `check` said it had found was right,
 
 ### 1. Look first
 
-- [ ] A path that is in one other folder is `foundElsewhere`, whatever the sentence says. The words of the sentence only matter for a path that is nowhere.
+- [ ] A path in code marks that is in one other folder is `foundElsewhere`, also when the sentence has a "not" (`negated-line`) or a "creates" (`later-path`). Its text says that a file with that name is there, not that it is the one meant.
 - [ ] One that is in several folders is `partial-path`, also with those words.
+- [ ] **A link keeps its result.** `[guide](docs/guide.md)` is broken although `old/docs/guide.md` exists.
+- [ ] What the sentence places in another repository or another folder, or says that is optional, keeps its reason.
 - [ ] In "generated from X", X is what it is made from: if it is nowhere, it is a question. The same in Spanish, "se genera desde X".
 - [ ] With `--changed`, a path that the change removed gives the same result as in 0.5.0.
 - [ ] `.venv/bin/python` is found when it is in a repository inside the project, as it is now when it is at the root.
@@ -31,18 +33,18 @@ That agent checked the answer by hand. What `check` said it had found was right,
 ### 2. Nothing without a trace
 
 - [ ] `…/guide.md` is looked for by its end, as `docs…/guide.md` is.
-- [ ] An absolute path outside the project, and one in a synchronised disk, have their own reason: it is outside. It is never opened.
+- [ ] A path of the computer (`/Users/`, `/home/`, `/Volumes/`, `~/`, `C:\`) has its own reason: it is outside the project. It is never opened. `/api/users` is not one: it may be a route, and nothing is said of it, as now.
 - [ ] A name with spaces and without `/`, in code marks, is found when a folder has exactly that name. When none has it, nothing is said: code marks also hold the text of a button.
 
 ### 3. The whole answer
 
-- [ ] `--all`, with `--json`, lists every path found as stated and every result not checked, without the limit of three. Without `--all`, nothing that is in `--json` today changes its name or its place.
-- [ ] When there are questions and no problems, the text says that they do not make the command fail, and that `--strict` does.
+- [ ] `--all`, with `--json`, lists every path found as stated and every result not checked, without the limit of three. Without `--all`, no field of `--json` changes its name or its meaning.
+- [ ] When there are questions and no problems, the text says that they do not make the command fail, and that `--strict` does. With `--strict`, it does not say it.
 
 ### 4. It does not get worse
 
 - [ ] On the 40 public repositories: every new question is read by hand, and there are not more wrong than right among them.
-- [ ] No problem or question of 0.5.0 disappears without its path being in some folder.
+- [ ] No problem of 0.5.0 disappears. No question does, unless its path is in some folder.
 - [ ] An independent reviewer compares it with 0.5.0 on generated repositories.
 
 ## Out of scope
@@ -50,9 +52,10 @@ That agent checked the answer by hand. What `check` said it had found was right,
 - **Reading "not" clause by clause.** Once it looks first, those words only matter for paths that are nowhere. Spanish and English grammar is a well without a bottom.
 - **Leaving out folders called "old" or "superseded".** The answer already says how many places there are. Choosing for the reader by the name of a folder would be a guess.
 - **Broken paths as problems.** A path in a sentence may be an example or be made later ([decisions/0004](../decisions/0004-facts-decide-doubts-are-asked.md)). `--strict` is there for who wants a lock.
-- Decisions that contradict each other: [spec 0014](0014-a-decision-replaces-another-in-one-place.md).
+- Decisions that contradict each other: [spec 0014](0014-the-old-decision-leaves.md).
 
 ## Decisions
 
 - **Look first, excuse later** — proposed by an agent, 2027-01-01. Waiting for @gala1234.
+- **Links, other repositories and optional paths stay as they are** — found by an independent reviewer, 2027-01-01: with "look first" for everything, a broken link ended with exit 0 and all the tests passed.
 - **`--all` and not a longer `--json`** — proposed by an agent, 2027-01-01: a big repository would fill the context of the agent that asks. Waiting for @gala1234.
