@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 owner: "@gala1234"
 date: 2027-01-01
 approved: "@gala1234 2027-01-01"

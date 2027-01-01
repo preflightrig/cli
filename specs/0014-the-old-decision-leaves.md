@@ -1,14 +1,15 @@
 ---
-status: pending
+status: active
 owner: "@gala1234"
 date: 2027-01-01
+approved: "@gala1234 2027-01-01"
 ---
 
 # When a decision changes, the old one leaves the file that agents always read
 
 The aim, as an agent wrote it down for the owner on 2026-12-31: a context that rots less, with instructions that are still true, decisions without old versions around them, and an always-loaded file that does not grow without control. The owner asked for this spec: "Sí, las dos" — @gala1234, 2027-01-01.
 
-Approved by @gala1234 on 2027-01-01. It waits here because only one spec is active at a time; its trial is prepared meanwhile.
+Approved by @gala1234 on 2027-01-01.
 
 ## Why
 
@@ -20,11 +21,29 @@ Anthropic says the same of any project: keep each file short, and when two instr
 
 Tools that number decisions and link them exist already, for example [adrs](https://docs.rs/crate/adrs-core/0.7.4) and [decision-cli](https://github.com/kurdin/decision-cli). So we try the simplest thing first.
 
+## What the trial showed (2027-01-01)
+
+The same 15 messages, each in a new session with Claude Sonnet 5.6. What is counted is the old decisions that are still in the instructions after the last one, of 11 that changed.
+
+| The file at the start | Runs of each form | Without the rule | With it |
+|---|---|---|---|
+| Tidy, 947 words | 1 | 0 left | 0 left |
+| A pile of dated entries, 10 of them already replaced, 1,453 words | 3 | 11, 11 and 11 left; 2,018, 1,985 and 1,947 words | 0, 0 and 0 left; 1,433, 1,430 and 1,518 words |
+
+**An agent copies the form that it finds.** In a tidy file it corrects the line alone. In a pile it adds one more entry that says "this replaces", and touches no old one.
+
+- **We did not follow the plan written below.** After the first pair, which by its rule pointed to publishing nothing, we changed the starting file instead of repeating it. How the second one would be read was written before running it, and it was then repeated twice. Form C was never run.
+- **The rule had a flaw**, the same in the three runs: a sentence that still held went to the history with its entry. It now says to keep what still holds.
+- **The two lines that the kit writes are that rule, shortened and corrected.** Tried once with the same pile, with the name `HISTORY.md`: 0 old decisions left, 1,430 words, and the sentence stayed in its place.
+- **The rule does not clean.** Of the 10 decisions that were already replaced at the start, 6 stayed, because no message touched them. A pile has to be tidied once.
+- **A real project was tidied once** with these instructions, on a copy, by the agent that works there. It lost no word and asked about what it was not sure of. It also showed what the invented one could not: git ignored the new file, and a script copied only the old one.
+- **Not measured:** whether the old decisions make an agent do something wrong. One invented project, one model.
+
 ## How it would work
 
 **One rule, in the instructions of the project:**
 
-> When a decision changes, correct its line here. Move the old text to `HISTORY.md`, with the date, what replaces it and why. Never leave both.
+> When a decision changes, correct its line here. Keep what still holds of it, and move the rest to OLD-DECISIONS.md, with the date, what replaces it and why. Never leave both. Say in one sentence what you changed.
 
 With these around it:
 
@@ -38,7 +57,7 @@ With these around it:
 
 ### 1. The rule, and a trial
 
-- [ ] The rule and its four cases fit in one page, in English and Spanish.
+- [ ] The rule fits in two lines of the `AGENTS.md` that `npm create preflightrig` writes, and a page for projects that already have a pile is in `preflightrig/create`, in English and Spanish.
 - [ ] **The trial is about keeping the order, not about reading it.** An invented project starts with 20 decisions. Each run dictates 15 messages, one by one, each to a new session: ten change a decision, whole or in part, one withdraws one, and four are new or are not decisions.
 - [ ] Three forms, five runs each, same model and same tools: **A**, without a rule; **B**, with the rule above; **C**, with numbers and "replaces D-014".
 - [ ] A program, written before, counts after the last message: old values still in the instructions, decisions lost, and words always loaded. A reader who does not know the form checks the cases that the program is not sure of.
@@ -70,10 +89,12 @@ With these around it:
 - Finding one thing with two values by program. "12 seconds" and "15 seconds" may be of two lamps.
 - Declaring the source of every figure: the file would grow instead of shrinking.
 - Counting words such as "replaces". In 40 public repositories, none of the 12 lines that had one was a decision that replaces another ([spec 0012](0012-any-project-not-only-code.md)).
-- Installing it with `npm create preflightrig`. It enters the basic kit ([spec 0011](0011-one-place-for-each-truth.md), part 2) if both trials go well.
+- A new kind of project in `npm create preflightrig`. The two lines go in the `AGENTS.md` that it already writes; the basic kit is [spec 0011](0011-one-place-for-each-truth.md).
 
 ## Decisions
 
 - **The simplest rule first, without numbers** — proposed by an independent reviewer, 2027-01-01. The first draft numbered each decision and checked the links with a program. Its trial could hardly fail, because it compared a file with the old text and one without it. Approved with the spec, @gala1234 2027-01-01.
 - **The owner never numbers or moves anything** — proposed by an agent, 2027-01-01. Approved with the spec, @gala1234 2027-01-01.
 - **A trial before publishing, which may say that nothing is needed** — proposed by an agent, 2027-01-01. Approved with the spec, @gala1234 2027-01-01.
+- **Two lines in the kit and a page for piles, without the rest of the trial** — proposed by an agent after the results, 2027-01-01. In a new project the lines may add nothing, because agents already correct a tidy file; they are there so that the first pile does not start. Preparing it was approved by @gala1234, 2027-01-01; publishing it is not yet.
+- **The file is called OLD-DECISIONS.md and not HISTORY.md** — proposed by an agent, 2027-01-01. Many projects use `HISTORY.md` for the changes of each version. It is created when the first decision changes, so the kit adds no empty file.
