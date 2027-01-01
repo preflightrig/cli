@@ -45,6 +45,7 @@ export const RUNNERS = new Set(
 // Nobody writes a longer path with spaces, and each word is a place to look.
 const MAX_SPACED = 400;
 const MAX_WORDS = 40;
+const MAX_NAME_LENGTH = 80;
 const FILE_EXT = /\.(md|mdc|mdx|txt|js|mjs|cjs|jsx|ts|mts|cts|tsx|json|jsonc|ya?ml|toml|py|go|rs|rb|php|sh|sql|css|scss|html|astro|vue|svelte|java|kt|cs|swift)$/i;
 // What people keep in a project that is not code. Only for a name in code marks: a link to one may be made later.
 const DOCUMENT_EXT = /\.(pdf|docx?|xlsx?|pptx?|csv|dwg|dxf|odt|ods|ipynb|png|jpe?g|gif|webp|svg)$/i;
@@ -107,6 +108,14 @@ export function asLink(raw, from) {
  */
 export function asPath(raw) {
   let s = raw.trim();
+  // A place of somebody's computer. "/api/users" may be a route, and it says nothing.
+  if (s.length <= MAX_SPACED && OF_A_COMPUTER.test(s) && (isFileName(s) || !/\s/.test(s) || (s.startsWith("/") && !/\s-/.test(s))) && !/[*?<>{}[\]|$"`]/.test(s)) return { code: "outside-path", value: s };
+  // "…/guide.md" says how it ends.
+  const [, end] = s.match(/^(?:…|\.\.\.)\/([^…]+)$/) ?? [];
+  if (end && !end.includes("...")) {
+    const path = asPath(end);
+    return path?.ref && !path.ref.startsWith("…") ? { ref: s, isDir: path.isDir, isEnd: true, tail: path.ref } : { code: "path-pattern", value: s };
+  }
   // "Plans #2/1.pdf": more signs than a path usually has, but it may be one.
   if (s.length <= MAX_SPACED && (s.includes(" ") || (s.includes("/") && s.includes("!"))) && isFileName(s) && !(s.includes("#") && isFileName(s.split("#")[0].trim())) && /[#;=!]|\s\s/.test(s) && !/[<>{}[\]|$"`*?]|:\/\//.test(s)) return { code: "path-with-spaces", value: s };
   // "`file.md § Section`" and "`file.md#anchor`" name the file.
@@ -135,13 +144,15 @@ export function asPath(raw) {
  */
 function withSpaces(s, isDir) {
   if (/[*?<>{}[\]|$"=;`!\t]|\s\/|\s\s/.test(s) || !s.includes(" ") || s.split("/").includes("..")) return null;
-  if (!isFileName(s) && !s.includes("/")) return null;
+  // `Work plan` is a folder only when there is one: it may also be the text of a button.
+  if (!isFileName(s) && !s.includes("/")) return s.length <= MAX_NAME_LENGTH && /^[\p{L}\p{N}]/u.test(s) ? { ref: s, isDir, isName: true } : null;
   const parts = s.split(" ");
   if (s.length > MAX_SPACED || parts.length > MAX_WORDS) return { code: "path-with-spaces", value: s };
   const isSeveral = parts.some((part, i) => part.startsWith("-") && part.length > 1 ? true : i < parts.length - 1 && (isFileName(part) || part.endsWith("/")));
   return { ref: s, isDir, hasSpaces: true, isClear: !isSeveral && !/[()',]/.test(s) && (isDir || isFileName(s)), ...(s.includes("…") && { isShort: true }) };
 }
 
+const OF_A_COMPUTER = /^(\/(Users|home|Volumes)\/[^/]+\/.|~\/.|[A-Za-z]:\\.)/;
 const SCRIPT_FILE = /^(\.\/)?[\w.-]+(\/[\w.-]+)*\.(sh|bash|py|[cm]?js|[cm]?ts|rb|ps1)$/;
 const INTERPRETERS = new Set("bash sh node python python3 deno bun tsx ts-node ruby".split(" "));
 
@@ -188,6 +199,8 @@ const NOT_ELSEWHERE = new RegExp(
     "eliminad[oa]s?|n['’]existe|ne \\p{L}+ pas|supprimée?s?|não|removid[oa]s?)(?!\\p{L})",
   "iu",
 );
+// "generated from `a.py`": that one is not what is generated.
+const MADE_FROM = /\b(generate[ds]?|built|made|compiled|created|produced|derived|exported|gener(a|an|ad[oa]s?)|cread[oa]s?|hech[oa]s?)\b[^.;`]{0,60}\s(from|desde|a partir de)\s+((the|el|la|los|las)\s+)?((file|script|folder|archivo|carpeta)s?\s+)?(`[^`]*`\s*(,|and|y|,\s*and)\s+)*$/i;
 const LATER_ELSEWHERE = new RegExp(
   "生成|创建|新建|写入|保存|输出|产出|作成|出力|생성|저장|" +
     "(^|[^\\p{L}])(speicher\\p{L}*|erstell\\p{L}*|erzeug\\p{L}*|crea[nr]?|genera[nr]?|guarda[nr]?|escribe[n]?|" +
@@ -257,7 +270,8 @@ function flagsAt(lines, i, index, length, isCommand = false, isCopy = false) {
     owner: owner ?? null,
     within: after.match(IN_ANOTHER)?.[1] ?? null,
     negated: (!isCommand && IGNORE.test(before)) || NOT_BEFORE.test(denied) || (isCommand && WARNED_OF.test(clause)) || NOT_AFTER.test(isCommand ? rest.replace(/^\s*(→|->|=>)/, "") : rest) || NOT_ELSEWHERE.test(sentence),
-    later: isCommand ? LATER_COMMAND.test(clause) || HAS_SCRIPT.test(clause) || COMMAND_IF.test(after) || PLANNED_COMMAND.test(after) || NOT_YET.test(rest) : LATER.test(clause) || NOT_YET.test(rest) || LATER_ELSEWHERE.test(sentence),
+    later: isCommand ? LATER_COMMAND.test(clause) || HAS_SCRIPT.test(clause) || COMMAND_IF.test(after) || PLANNED_COMMAND.test(after) || NOT_YET.test(rest) : NOT_YET.test(rest) || LATER.test(clause) || LATER_ELSEWHERE.test(sentence),
+    isSource: !isCommand && MADE_FROM.test(before.slice(-400)) && !NOT_YET.test(rest),
     newOnesGo: NEW_ONES_GO.test(clause),
     // One of several places, or only when there is one.
     optional: IF_THERE.test(after) || (/\bif\s+$/i.test(before) && /^\s+exists?\b/.test(after)) || /^\s+or\b|^\s*或/.test(after) || /`\s+or\s+$|或\s*$/.test(before) || /^[^`]{0,80},\s+if (an?|any|one|there|it|you)\b/i.test(rest),

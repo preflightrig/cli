@@ -254,6 +254,8 @@ const MOUNT = /\(bind\)|\bbind[- ]mount|\b(docker|named) volume/i;
 const KINDS = new Set(["SKILL.md"]);
 
 // Reasons that come from the wording of the line, not from the files.
+/** Reasons that only count for a path that is nowhere. */
+const LOOK_FIRST = new Set(["ignored-by-git", "negated-line", "later-path"]);
 const WORDS_ONLY = new Set(["negated-line", "optional-path", "later-path", "other-repository", "other-folder"]);
 
 /** Why a cited path is not expected to be here, as a code, or null. */
@@ -288,8 +290,16 @@ const MAX_LOOKS = 300; // short paths: each one is compared with every name
 
 /** The places that end like a path that is not where it is written. `docs…/plan.md` says how it begins and ends. */
 function endingLike(ctx, p) {
-  if (!p.isShort) return byName(ctx, path.posix.basename(p.ref)).filter((rel) => rel.normalize("NFC").endsWith(`/${p.ref.normalize("NFC")}`));
   const ref = p.ref.normalize("NFC");
+  if (!p.isShort) {
+    ctx.endings ??= new Map();
+    if (!ctx.endings.has(ref)) {
+      const end = (p.tail ?? p.ref).normalize("NFC");
+      const isIt = (rel) => rel.endsWith(`/${end}`) || (p.isEnd && rel === end);
+      ctx.endings.set(ref, byName(ctx, path.posix.basename(end)).filter((rel) => isIt(rel.normalize("NFC"))));
+    }
+    return ctx.endings.get(ref);
+  }
   ctx.shortSeen ??= new Map();
   if (!ctx.shortSeen.has(ref)) ctx.shortSeen.set(ref, ctx.shortSeen.size < MAX_LOOKS ? matching(ctx, ref) : []);
   return ctx.shortSeen.get(ref);
@@ -340,6 +350,8 @@ function isNotTheOne(ctx, rel) {
 
 /** What to say of a path that is not where it is written, when something here ends like it; else null. */
 function lookElsewhere(ctx, p, at) {
+  const python = /(^|\/)bin\/python[\d.]*$/.test(p.ref) && indexOf(ctx).nested.map((folder) => path.posix.join(folder, p.ref)).filter((rel) => namesIn(ctx.root, path.posix.dirname(rel)).includes(path.posix.basename(rel)));
+  if (python?.length === 1) return item("found-elsewhere", at, [seenIn(python[0])]);
   const one = numbered(ctx, p.ref);
   const alike = one ? [one] : endingLike(ctx, p);
   if (alike.length === 0) return null;
@@ -415,7 +427,7 @@ function isShortHere(ctx, p) {
 }
 
 function checkPaths(ctx) {
-  return unique(ctx.own.paths, (p) => p.ref).map((p) => keepPlace(ctx, p, checkPath(ctx, p)));
+  return unique(ctx.own.paths, (p) => p.ref).map((p) => keepPlace(ctx, p, checkPath(ctx, p))).filter(Boolean);
 }
 
 function checkPath(ctx, p) {
@@ -426,12 +438,16 @@ function checkPath(ctx, p) {
   const isGone = gone >= 0;
   // The file of the package is gone, and another folder has one with that name.
   if (here && isGone && gone < places.indexOf(here)) return item("names-removed-file", at, [seenIn(here)]);
-  if (here) return found("paths", here);
-  const reason = excuse(ctx, p);
+  if (here) return { ...found("paths", here), file: p.file, line: p.line, named: p.ref };
+  if (p.isEnd) return lookElsewhere(ctx, p, at) ?? item("path-pattern", at);
+  if (p.isName) return isGone ? null : lookElsewhere(ctx, p, at);
+  const given = excuse(ctx, p);
+  // What something is made from is not made later; but when a change removes it, a reader has to look.
+  const reason = given === "later-path" && p.isSource && !isGone ? null : given;
   // It was here until this change, so the words around it do not excuse it: a reader has to look.
   if (isGone && WORDS_ONLY.has(reason)) return item("names-removed-file", at, [{ ...at, value: clip(p.text) }]);
-  // What is in some other folder is found, whatever git does with the place where it is written.
-  const isThere = reason === "ignored-by-git" && !p.isLink && !isGone ? lookElsewhere(ctx, p, at) : null;
+  // What is in some other folder is found, whatever git does with the place where it is written, or the sentence says.
+  const isThere = LOOK_FIRST.has(reason) && !p.isLink && !isGone ? lookElsewhere(ctx, p, at) : null;
   if (reason) return isThere ?? item(reason, at);
   if (p.isLink) return missingLink(ctx, p, at);
   const removed = () => item("removed-path", at, nearest(ctx, p.ref));
@@ -514,7 +530,7 @@ function checkSpecs(ctx) {
   const named = new Map();
   for (const p of ctx.all.paths) {
     const here = p.elsewhere ? null : placesFor(ctx, p).find((rel) => exists(root, rel));
-    if (!here && (p.hasSpaces || p.isShort)) continue;
+    if (p.isEnd || (!here && (p.hasSpaces || p.isShort || p.isName))) continue;
     const folder = specFolder(here ?? p.ref);
     if (folder && !named.has(folder)) named.set(folder, p);
   }
@@ -821,7 +837,7 @@ function checkChanged(ctx, answered) {
     if (p.elsewhere || p.foreign) return false;
     const here = locate(ctx, p);
     if (here) return isNews(here);
-    if (p.isShort) return endingLike(ctx, p).length === 1 && isNews(endingLike(ctx, p)[0]);
+    if (p.isShort || p.isEnd) return endingLike(ctx, p).length === 1 && isNews(endingLike(ctx, p)[0]);
     if (!changed.endings.has(p.ref)) return false;
     const alike = byName(ctx, path.posix.basename(p.ref)).filter((rel) => rel.endsWith(`/${p.ref}`));
     return alike.length === 1 && isNews(alike[0]);
@@ -989,6 +1005,7 @@ export function inspect(root, changed = null) {
   startReading();
   const ctx = { ...context(root, changed !== null && isAboutScripts(changed)), changed };
   let items = runChecks(ctx);
+  const inPlace = items.filter((i) => i.found === "paths" && i.file).map(({ file, line, named, value }) => ({ file, line, value: named, place: value }));
   const count = (what) => new Set(items.filter((i) => i.found === what).map((i) => i.value)).size;
   const stated = { paths: count("paths"), scripts: count("scripts"), specs: count("specs") };
   let before = [];
@@ -1023,6 +1040,7 @@ export function inspect(root, changed = null) {
     questions,
     foundElsewhere,
     notChecked,
+    found: inPlace,
     ...(!changed && { paths: countPaths({ aboutPaths: ctx.aboutPaths, stated, foundElsewhere, asked: [...problems, ...questions], notChecked }), loaded: alwaysLoaded(root) }),
     ...(changed && { review: of("review") }),
     ...(changed?.diff && { alreadyThere: grouped(before) }),

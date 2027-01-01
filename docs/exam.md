@@ -117,3 +117,7 @@ On 2026-12-31 we ran 0.4.0 and 0.5.0 on 40 public repositories that we had alrea
 - Problems and questions: 8 with each version, the same ones.
 - 141 paths that were "not checked" now say in which folder they are.
 - Only one of the 40 has skills of its own, so reading skills is hardly tested.
+
+### Version 0.5.1
+
+On 2027-01-01 we compared 0.5.0 and 0.5.1 on the same 40 repositories. The problems and questions are the same 8. 32 more paths are found in another folder: 0.5.0 left them out because of a word in the sentence. 37 paths of somebody's computer, such as `~/.claude/settings.json`, are now counted as not checked; before, nothing was said of them.
