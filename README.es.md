@@ -53,11 +53,16 @@ Para que tu agente lo ejecute, añade esto a tu `AGENTS.md`:
 | **? Pregunta** | Algo no está donde se nombra, y los archivos no dicen por qué | Una ruta que no está: puede haberse movido, o ser un ejemplo |
 | **Releer** (`Read again`) | Solo con `--changed`: una línea habla de un archivo que ha cambiado | Solo quien la lea sabe si sigue siendo verdad |
 | **Ya estaba** (`Already there`) | Solo con un diff entero: ya estaba mal antes de este cambio | No hace fallar el comando |
+| **Está en otra carpeta** (`Found in another folder`) | No está donde dice la línea, y solo hay un sitio que acabe igual | `--json` dice dónde |
 | **No comprobado** (`Not checked`) | Ha visto algo y no lo ha comprobado | Contado por motivo en `--json` |
 
 Solo los problemas hacen fallar el comando. No hay nota: un repositorio sin specs o sin linter no está mal, así que solo sale una línea diciendo que no se declara ninguno.
 
-Lee `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` y `.cursor/rules/`, y los archivos que importan con `@`. En cualquier carpeta lee también `AGENTS.md`, `CLAUDE.md` y `.claude/rules/`. Si encuentra instrucciones que no lee, como las skills, dice cuántas. Mira los enlaces, y las rutas y los comandos escritos entre comillas invertidas.
+Lee `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` y `.cursor/rules/`, y los archivos que importan con `@`. En cualquier carpeta lee también `AGENTS.md`, `CLAUDE.md` y `.claude/rules/`. De las skills de `.claude/skills/` lee las que escribió el proyecto, no las que trajo un instalador. Si encuentra instrucciones que no lee, dice cuántas. Mira los enlaces, y las rutas y los comandos escritos entre comillas invertidas, también con espacios o abreviados con `…`.
+
+También sirve en una carpeta que no es un proyecto de código: con un repositorio de git dentro de otro, o con un `.gitignore` que lo ignora todo menos unos pocos archivos. Si deja fuera más rutas de las que comprueba, es lo primero que dice.
+
+Además cuenta las palabras que Claude Code carga al empezar cada sesión. Da el número, sin opinar.
 
 ## Hasta dónde fiarse
 
@@ -81,6 +86,7 @@ npx preflightrig check ../otro      # otra carpeta
 npx preflightrig check --changed -  # solo lo que afecta a un cambio
 npx preflightrig check --json       # para programas y agentes
 npx preflightrig check --strict     # falla también si hay preguntas
+npx preflightrig check --max-words 2000  # falla si se cargan siempre más palabras
 npx preflightrig check --no-animation
 ```
 
@@ -93,7 +99,7 @@ Una persona ante una terminal ve una probeta que cuenta el resultado, en 1,6 seg
 | Código | Significado |
 | --- | --- |
 | `0` | Ningún problema (con `--strict`: tampoco preguntas) |
-| `1` | Al menos un problema (con `--strict`: o una pregunta) |
+| `1` | Al menos un problema (con `--strict`: o una pregunta; con `--max-words`: o más palabras) |
 | `2` | Error de uso: comando u opción desconocidos, o la ruta no es una carpeta o no se puede leer |
 | `3` | Error interno: ha fallado el propio preflightrig. Avísanos, por favor |
 
@@ -137,7 +143,7 @@ npm audit signatures
 **`npx preflightrig` descarga del registro público en cada uso.** Donde eso esté bloqueado, replica el paquete en tu registro interno (Artifactory, Nexus, Verdaccio…) e instala una versión exacta como dependencia de desarrollo, para que tu lockfile fije su hash de integridad:
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts preflightrig@0.4.0
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.5.0
 npx --no-install preflightrig check   # nunca sale a la red
 ```
 
@@ -156,6 +162,11 @@ enséñame el diff.
 ```
 
 El objetivo son instrucciones que digan la verdad, no un resultado limpio.
+
+## Si vienes de la 0.4
+
+- Puede preguntar donde la 0.4 callaba: una ruta con espacios que ya no está, una que tapaba un `.gitignore` que lo ignora todo, un archivo que ejecuta el Python de un entorno virtual y lo que nombran tus propias skills. Así que `--strict` puede fallar donde antes pasaba, y un enlace roto en una skill es un problema.
+- `--json` trae `foundElsewhere`, `paths` y `loaded`. Una ruta citada en parte que está en un solo sitio sale ahora ahí, y no en `notChecked`. No se ha quitado nada más.
 
 ## Si vienes de la 0.3
 

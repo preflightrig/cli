@@ -289,7 +289,7 @@ describe("every way git writes it", () => {
     test(name, () => {
       const r = after(files, edits, { config });
       assert.deepEqual(r.changed, { paths: 4, outside: 0 });
-      assert.deepEqual(brief(r.problems), ["removed-path AGENTS.md:1 src/a.js"]);
+      assert.deepEqual(brief(r.problems), ["removed-path AGENTS.md:1 src/a.js", "removed-path AGENTS.md:2 docs/año nuevo.js"]);
     });
   }
 

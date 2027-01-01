@@ -53,11 +53,16 @@ To have your agent run it, add this to your `AGENTS.md`:
 | **? Question** | Something is not where it is named, and the files cannot say why | A path that is not there: it may have moved, or be an example |
 | **Read again** | Only with `--changed`: a line is about a file that changed | Only a reader can tell if it is still true |
 | **Already there** | Only with a whole diff: it was wrong before this change | It does not fail the command |
+| **Found in another folder** | It is not where the line says, and only one place ends like that | `--json` says where |
 | **Not checked** | It saw something and did not check it | Counted by reason in `--json` |
 
 Only problems fail the command. There is no score: a repo without specs or a linter is not wrong, so it gets one line saying that none is declared.
 
-It reads `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` and `.cursor/rules/`, and the files they import with `@`. In any folder, it also reads `AGENTS.md`, `CLAUDE.md` and `.claude/rules/`. When it finds instructions that it does not read, such as skills, it says how many. It looks at links, and at paths and commands in backticks.
+It reads `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` and `.cursor/rules/`, and the files they import with `@`. In any folder, it also reads `AGENTS.md`, `CLAUDE.md` and `.claude/rules/`. Of the skills in `.claude/skills/`, it reads those that the project wrote, not the ones that an installer brought. When it finds instructions that it does not read, it says how many. It looks at links, and at paths and commands in backticks, also with spaces or cut short with `…`.
+
+It works in a folder that is not a code project too: one with a git repository inside another, or a `.gitignore` that ignores everything but a few files. When it leaves out more paths than it checks, it says so first.
+
+It also counts the words that Claude Code loads at the start of every session. It gives the number, and no opinion.
 
 ## How far to trust it
 
@@ -81,6 +86,7 @@ npx preflightrig check ../other     # another directory
 npx preflightrig check --changed -  # only what a change concerns
 npx preflightrig check --json       # for programs and agents
 npx preflightrig check --strict     # fail on questions too
+npx preflightrig check --max-words 2000  # fail when more words than that are always loaded
 npx preflightrig check --no-animation
 ```
 
@@ -93,7 +99,7 @@ A person at a terminal sees a test tube tell the result, for 1.6 seconds at most
 | Code | Meaning |
 | --- | --- |
 | `0` | No problems (with `--strict`: no questions either) |
-| `1` | At least one problem (with `--strict`: or a question) |
+| `1` | At least one problem (with `--strict`: or a question; with `--max-words`: or more words) |
 | `2` | Usage error: unknown command or option, or the path is not a directory or cannot be read |
 | `3` | Internal error: preflightrig itself failed. Please report it |
 
@@ -137,7 +143,7 @@ npm audit signatures
 **`npx preflightrig` downloads from the public registry on each run.** Where that is blocked, mirror the package in your internal registry (Artifactory, Nexus, Verdaccio…) and install an exact version as a dev dependency, so your lockfile pins its integrity hash:
 
 ```bash
-npm install --save-dev --save-exact --ignore-scripts preflightrig@0.4.0
+npm install --save-dev --save-exact --ignore-scripts preflightrig@0.5.0
 npx --no-install preflightrig check   # never reaches the network
 ```
 
@@ -156,6 +162,11 @@ Then show me the diff.
 ```
 
 The goal is instructions that are true, not a clean result.
+
+## Coming from 0.4
+
+- It can ask where 0.4 kept silent: a path with spaces that is gone, one that a `.gitignore` for everything was hiding, a file run by the Python of a virtual environment, and what your own skills name. So `--strict` can fail where it passed, and a broken link in a skill is a problem.
+- `--json` has `foundElsewhere`, `paths` and `loaded`. A path cited in part that is in one place is there now, and not in `notChecked`. Nothing else was removed.
 
 ## Coming from 0.3
 

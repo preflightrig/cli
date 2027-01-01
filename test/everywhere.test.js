@@ -158,7 +158,7 @@ describe("copies and examples are not this repository's instructions", () => {
 });
 
 describe("it says what it did not read", () => {
-  const unread = [".claude/agents/a.md", ".claude/commands/b.md", ".claude/skills/c/SKILL.md", ".github/instructions/d.instructions.md", "CLAUDE.local.md"];
+  const unread = [".claude/agents/a.md", ".claude/commands/b.md", "web/.claude/skills/c/SKILL.md", ".github/instructions/d.instructions.md", "CLAUDE.local.md"];
   const files = { "AGENTS.md": "# A\n", ...Object.fromEntries(unread.map((f) => [f, "[x](no.md)\n"])) };
 
   test("each file is named in --json", () => {

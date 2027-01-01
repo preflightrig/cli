@@ -143,6 +143,15 @@ function followed(root, rel, target) {
   return insideRepo(to) ? realInside(root, to) : null;
 }
 
+/** The path with the bytes that the disk has: "é" can be one letter or two, and some systems tell them apart. */
+function asSpelled(root, rel) {
+  if (!isPlain(rel) || !/[^\x00-\x7f]/.test(rel)) return null; // eslint-disable-line no-control-regex
+  const folder = path.posix.dirname(rel);
+  const real = realInside(root, folder);
+  const name = real && (namesAt(root, real) ?? []).find((n) => sameName(n, path.posix.basename(rel)));
+  return name ? path.posix.join(relOf(root, real), name) : null;
+}
+
 function resolveInside(root, rel) {
   // Nothing is in a folder that is not there, or that is outside.
   if (isPlain(rel) && rel.includes("/") && !realInside(root, path.posix.dirname(rel))) return null;
@@ -164,7 +173,8 @@ function resolveInside(root, rel) {
     const outside = fromBase === ".." || fromBase.startsWith(`..${path.sep}`) || path.isAbsolute(fromBase);
     return outside ? null : real;
   } catch {
-    return null;
+    const same = asSpelled(root, rel);
+    return same && same !== rel ? realInside(root, same) : null;
   }
 }
 
@@ -197,7 +207,7 @@ function cutText(text) {
 }
 
 /** { text } of a file, isCut when it is over the limit, { text: null } if absent, or { error } with the reason if it cannot be read. */
-export function readText(root, rel) {
+export function readText(root, rel, limit = MAX_FILE_BYTES) {
   const real = realInside(root, rel);
   const st = real && stat(root, rel);
   if (!st?.isFile()) return { text: null, error: null };
@@ -206,10 +216,10 @@ export function readText(root, rel) {
     // Open the vetted real path, not the link the repo names.
     const fd = fs.openSync(real, "r");
     try {
-      const buf = Buffer.alloc(Math.min(st.size, MAX_FILE_BYTES));
+      const buf = Buffer.alloc(Math.min(st.size, limit));
       const n = fs.readSync(fd, buf, 0, buf.length, 0);
       const text = buf.subarray(0, n).toString("utf8").replace(/^\uFEFF/, "");
-      const isCut = st.size > MAX_FILE_BYTES;
+      const isCut = st.size > limit;
       if (past?.isChanged(relOf(root, real))) return cutText(past.text(relOf(root, real), buf.subarray(0, n), text));
       return { text, error: null, isCut };
     } finally {
@@ -239,7 +249,7 @@ export function namesIn(root, rel) {
   return names.get(real);
 }
 
-const sameName = (a, b) => a === b || a.normalize("NFC") === b.normalize("NFC");
+export const sameName = (a, b) => a === b || a.normalize("NFC") === b.normalize("NFC");
 
 /**
  * root/rel as it is written on disk, or null. Some systems find "README.MD"
@@ -297,19 +307,34 @@ export function filesIn(root, rel, accept = () => true, limit = Infinity, enter 
 }
 
 const MAX_INDEXED = 40_000;
+const MAX_NESTED = 20;
 
 /** A name without its last extension or its case: Setup.md and setup.txt are alike. */
-export const stem = (name) => name.replace(/(?<=.)\.\w+$/, "").toLowerCase();
+export const stem = (name) => name.normalize("NFC").replace(/(?<=.)\.\w+$/, "").toLowerCase();
 
-/** Every file and folder of the repo by its stem, nearest first. node_modules and .git are left out. */
+// Made or brought by a tool: a file there is not the one that someone wrote about.
+const BROUGHT = new Set(["node_modules", ".git", ".venv", "venv", "site-packages", "__pycache__"]);
+
+/** True for a work copy (`git worktree`): it has the same files as the repository, maybe older. */
+const isWorkCopy = (root, dir) => /^gitdir:.*[\\/]worktrees[\\/]/.test(readText(root, path.posix.join(dir, ".git")).text ?? "");
+
+/**
+ * Every file and folder of the repo by its stem, nearest first, without what tools bring and work copies.
+ * `index.nested` are the folders with a git repository of their own; `index.isCut` is true when there were too many files.
+ */
 export function indexNames(root) {
   const index = new Map();
+  index.nested = [];
   const pending = ["."];
   let seen = 0;
   for (let at = 0; at < pending.length && seen < MAX_INDEXED; at++) {
     const dir = pending[at];
-    for (const entry of entriesOf(root, dir)) {
-      if (entry.name === "node_modules" || entry.name === ".git") continue;
+    const entries = entriesOf(root, dir);
+    const git = dir !== "." && entries.find((e) => e.name === ".git");
+    if (git && !git.isFolder && isWorkCopy(root, dir)) continue;
+    if (git && git.isFolder && index.nested.length < MAX_NESTED) index.nested.push(dir);
+    for (const entry of entries) {
+      if (BROUGHT.has(entry.name)) continue;
       const child = dir === "." ? entry.name : `${dir}/${entry.name}`;
       const key = stem(entry.name);
       if (!index.has(key)) index.set(key, []);
@@ -318,5 +343,6 @@ export function indexNames(root) {
       if (entry.isFolder) pending.push(child);
     }
   }
+  index.isCut = seen >= MAX_INDEXED;
   return index;
 }

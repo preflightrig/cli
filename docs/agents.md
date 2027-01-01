@@ -2,7 +2,7 @@
 
 `preflightrig check` compares what a repository's agent instructions say (`AGENTS.md`, `CLAUDE.md`, Cursor rules and similar) with its files. It only reads: no network, no git, no commands from the repository.
 
-It reads them at the root and, as Claude Code loads them, `AGENTS.md`, `CLAUDE.md` and `.claude/rules/` in any folder. There, a path or command is right if it is so from the folder of that file, one of the seven above it, or the root. `unread-instructions` names the ones it found and left out.
+It reads them at the root and, as Claude Code loads them, `AGENTS.md`, `CLAUDE.md` and `.claude/rules/` in any folder, and the project's own skills in `.claude/skills/`, but not those that an installer brought. There, a path or command is right if it is so from the folder of that file, one of the seven above it, or the root. `unread-instructions` names the ones it found and left out.
 
 ## When to run it
 
@@ -23,6 +23,7 @@ Run it at the root of the repository, where the instructions are. `HEAD` compare
 |---|---|---|
 | `problems` | The files contradict the instructions. Exit code 1. | Correct the instruction, or the change that broke it. |
 | `questions` | Something named is not where it should be, and the files cannot say why. | Look, and decide. Leave it if it is an example or is created later. |
+| `foundElsewhere` | It is not where the line says, and only one place here ends like that. `evidence` says where. | Nothing. If you go there often, write the whole path. |
 | `review` | Only with `--changed`: lines about files that changed. | Read the line again. If your change made it false, correct it in the same change. |
 | `alreadyThere` | Only with a diff: wrong before your change. It does not fail. | Nothing is needed for your change. Correct it apart, or tell a person. |
 | `notChecked` | What it saw and did not check, by reason. | Nothing. Do not read it as "correct". |
@@ -43,9 +44,11 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 ```json
 {
   "schemaVersion": 1,
-  "tool": { "name": "preflightrig", "version": "0.4.0" },
+  "tool": { "name": "preflightrig", "version": "0.5.0" },
   "root": "/work/app",
   "verified": { "paths": 12, "scripts": 2, "specs": 1 },
+  "paths": { "checked": 14, "leftOut": 3, "reason": "unknown-folder" },
+  "loaded": { "words": 640, "files": [{ "file": "CLAUDE.md", "words": 640 }] },
   "problems": [
     {
       "code": "broken-link",
@@ -57,6 +60,7 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
     }
   ],
   "questions": [],
+  "foundElsewhere": [],
   "notChecked": [{ "code": "linked-doc", "count": 3, "examples": [{ "file": "docs/api.md", "line": null, "value": null }] }],
   "help": { "broken-link": "The instructions link to a file that is not there. Correct the link or remove it." }
 }
@@ -65,7 +69,9 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 - `also` has the other lines with the same result. `evidence` has the places it is based on: `{ file, line, value }`.
 - A command after a change of folder has that folder in its `value`, from the root: `cd web && npm run dev`. Look for it by `line`, not by that text.
 - A field that does not apply is `null`. `help` explains the codes in this result.
-- With `--changed` there are also `review` and `changed` (`{ paths, outside }`), and there is no `verified`. With a diff there is also `alreadyThere`.
+- `paths` says how many were looked for and how many were left out, with the reason that most of them share. `loaded` is what Claude Code reads at the start of every session; `--max-words 2000` makes the command fail above that and adds `limit`. `isCut` is there when there was too much to count.
+- An example in `notChecked` has `places` when several folders end like the path.
+- With `--changed` there are also `review` and `changed` (`{ paths, outside }`), and there is no `verified`, `paths` or `loaded`. With a diff there is also `alreadyThere`.
 - A list has up to 200 items. When there are more, `omitted` says how many.
 - An error is `{ schemaVersion, tool, error: { code, message } }`, where `code` is `usage` or `internal`.
 - Removing or renaming a field or a code raises `schemaVersion`. Adding one does not.
@@ -76,8 +82,9 @@ Exit codes: `0` no problems, `1` problems (or questions, with `--strict`), `2` w
 |---|---|
 | `broken-link`, `local-link`, `removed-path`, `missing-script`, `placeholder-script` | `problems` |
 | `missing-path`, `missing-spec-folder`, `empty-spec-folder`, `script-in-other-package`, `no-package-json`, `missing-target`, `no-makefile`, `no-instructions` | `questions` |
+| `found-elsewhere` | `foundElsewhere` |
 | `cites-changed-file`, `names-removed-file`, `runs-changed-script` | `review` |
-| `unclear-link`, `hidden-text`, `partial-path`, `submodule-path`, `later-path`, `optional-path`, `ignored-by-git`, `other-repository`, `unreadable-path`, `outside-path`, `path-pattern`, `negated-line`, `unknown-folder`, `other-folder`, `runs-elsewhere`, `command-pattern`, `code-block`, `make-rule`, `tool-command`, `other-command`, `linked-doc`, `long-line`, `large-file`, `unread-instructions`, `too-many-files`, `unreadable-file`, `invalid-json`, `specs-not-declared`, `tests-not-declared`, `linter-not-declared` | `notChecked` |
+| `path-with-spaces`, `skill-command`, `unclear-link`, `hidden-text`, `partial-path`, `submodule-path`, `later-path`, `optional-path`, `ignored-by-git`, `other-repository`, `unreadable-path`, `outside-path`, `path-pattern`, `negated-line`, `unknown-folder`, `other-folder`, `runs-elsewhere`, `command-pattern`, `code-block`, `make-rule`, `tool-command`, `other-command`, `linked-doc`, `long-line`, `large-file`, `unread-instructions`, `too-many-files`, `unreadable-file`, `invalid-json`, `specs-not-declared`, `tests-not-declared`, `linter-not-declared` | `notChecked` |
 
 ## Three uses
 

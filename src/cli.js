@@ -32,6 +32,7 @@ Usage:
 Options:
   --json      Print the result as JSON
   --strict    Fail on questions too
+  --max-words <n>  Fail when Claude Code always loads more words than that
   --no-animation  No test tube (only a person at a terminal sees it)
   --version   --help
 
@@ -41,7 +42,8 @@ Read again:  a line about a file that changed; only you can tell if it is true.
 Already there: wrong before this change. It does not fail.
 Not checked: it saw something and did not check it.
 
-Exit codes: 0 no problems · 1 problems (or questions, with --strict)
+Exit codes: 0 no problems · 1 problems (or questions, with --strict; or more
+            words than --max-words)
             2 usage error · 3 internal error.
 For agents: https://github.com/preflightrig/cli/blob/main/docs/agents.md
 More:       https://galacalero.com/preflightrig/
@@ -91,6 +93,11 @@ function dispatch(args, io) {
     return misused("--changed reads a diff or a list of paths from standard input: --changed -");
   }
   if (at >= 0) rest.splice(at, 2);
+  const limitAt = rest.indexOf("--max-words");
+  const maxWords = limitAt >= 0 ? rest[limitAt + 1] : null;
+  if (limitAt >= 0 && !/^\d{1,9}$/.test(maxWords ?? "")) return misused("--max-words needs a whole number, for example --max-words 2000");
+  if (limitAt >= 0 && at >= 0) return misused("--max-words is about all the instructions: use it without --changed");
+  if (limitAt >= 0) rest.splice(limitAt, 2);
   const options = rest.filter((a) => a.startsWith("-"));
   const unknown = options.find((o) => !["--json", "--strict", "--no-animation"].includes(o));
   if (unknown) {
@@ -120,6 +127,7 @@ function dispatch(args, io) {
     return misused("This diff names files in a way that cannot be read. Use: git diff --no-ext-diff --no-renames --relative HEAD");
   }
   const report = {
+    maxWords: maxWords === null ? null : Number(maxWords),
     version: VERSION,
     root,
     ...inspect(root, changed),
@@ -133,6 +141,7 @@ function dispatch(args, io) {
     if (io.show && !options.includes("--no-animation")) io.show(viewOf(report));
   }
   const strict = options.includes("--strict");
-  const failing = report.problems.length + (strict ? report.questions.length : 0);
+  const isOver = report.maxWords !== null && report.loaded.words > report.maxWords;
+  const failing = Number(isOver) + report.problems.length + (strict ? report.questions.length : 0);
   return failing === 0 ? EXIT.OK : EXIT.PROBLEMS;
 }
